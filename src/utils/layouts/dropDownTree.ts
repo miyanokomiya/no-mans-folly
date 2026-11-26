@@ -161,12 +161,11 @@ export function getTreeBranchSizeMap(
 
   const rootNode = srcMap[treeRoot.id];
   let rootW = rootNode.rect.width;
-  let rootH = rootNode.rect.height;
 
   const targets = treeRoot.children;
   targets.forEach((t) => _getTreeBranchSize(branchSizeMap, srcMap, t, siblingMargin, childMargin));
   rootW = Math.max(rootW, rootW / 2 + childMargin + Math.max(...targets.map((t) => branchSizeMap.get(t.id)!.width)));
-  rootH =
+  const rootH =
     siblingMargin * (targets.length - 1) + Array.from(targets).reduce((m, t) => m + branchSizeMap.get(t.id)!.height, 0);
 
   branchSizeMap.set(rootNode.id, { width: rootW, height: rootH });

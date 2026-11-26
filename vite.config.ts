@@ -4,8 +4,9 @@ import react from "@vitejs/plugin-react";
 import handlebars from "vite-plugin-handlebars";
 import { VitePWA } from "vite-plugin-pwa";
 
-const root = resolve(__dirname, "src", "pages");
-const outDir = resolve(__dirname, "dist");
+const dirname = import.meta.dirname;
+const root = resolve(dirname, "src", "pages");
+const outDir = resolve(dirname, "dist");
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -14,9 +15,9 @@ export default defineConfig(({ mode }) => ({
     outDir,
     rollupOptions: {
       input: {
-        index: resolve(__dirname, "src", "pages", "index.html"),
-        "auth-result": resolve(__dirname, "src", "pages", "auth-result", "index.html"),
-        "privacy-policy": resolve(__dirname, "src", "pages", "terms", "privacy-policy", "index.html"),
+        index: resolve(dirname, "src", "pages", "index.html"),
+        "auth-result": resolve(dirname, "src", "pages", "auth-result", "index.html"),
+        "privacy-policy": resolve(dirname, "src", "pages", "terms", "privacy-policy", "index.html"),
       },
     },
   },
@@ -24,15 +25,15 @@ export default defineConfig(({ mode }) => ({
     alias:
       mode === "production"
         ? {
-            "y-indexeddb": resolve(__dirname, "src", "stubs", "y-indexeddb.ts"),
+            "y-indexeddb": resolve(dirname, "src", "stubs", "y-indexeddb.ts"),
           }
-        : {},
+        : undefined,
   },
-  publicDir: resolve(__dirname, "public"),
+  publicDir: resolve(dirname, "public"),
   plugins: [
     react(),
     handlebars({
-      partialDirectory: resolve(__dirname, "src", "partials"),
+      partialDirectory: resolve(dirname, "src", "partials"),
       context: {
         title: "No-man's folly",
       },

@@ -117,6 +117,11 @@ function App() {
     return context;
   }, [workspaceType, diagramStore, sheetStore, layerStore, shapeStore, documentStore, undoManager, userSetting]);
 
+  const [workspaceActionType, setWorkspaceActionType] = useState<"open" | "save" | "export">();
+  const [openDialog, setOpenDialog] = useState<undefined | "entrance" | "workspace">(
+    !indexedDBMode ? "entrance" : undefined,
+  );
+
   const handleNoWorkspace = useCallback(() => {
     setOpenDialog(undefined);
     setWorkspaceType("");
@@ -174,11 +179,6 @@ function App() {
   const handleRealtimeClick = useCallback(() => {
     setRightPanel("Realtime");
   }, [setRightPanel]);
-
-  const [workspaceActionType, setWorkspaceActionType] = useState<"open" | "save" | "export">();
-  const [openDialog, setOpenDialog] = useState<undefined | "entrance" | "workspace">(
-    !indexedDBMode ? "entrance" : undefined,
-  );
 
   const closeDialog = useCallback(() => {
     setOpenDialog(undefined);

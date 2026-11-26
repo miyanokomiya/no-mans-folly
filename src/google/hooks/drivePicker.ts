@@ -1,6 +1,8 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
-import useGoogleDrivePicker from "react-google-drive-picker";
 import { GoogleDriveFolder } from "../types";
+import useDrivePickerImport from "react-google-drive-picker";
+const useGoogleDrivePicker =
+  ((useDrivePickerImport as any).default as typeof useDrivePickerImport) || useDrivePickerImport;
 
 interface Props {
   token?: string;

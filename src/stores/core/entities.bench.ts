@@ -1,9 +1,9 @@
-import { describe, bench } from "vitest";
+import { describe, test } from "vitest";
 import * as Y from "yjs";
 import { newEntityStore } from "./entities";
 
 describe("newEntityStore", () => {
-  describe("patchEntities", () => {
+  test("patchEntities", ({ bench }) => {
     const ydoc = new Y.Doc();
     const store = newEntityStore({ name: "test", ydoc });
 

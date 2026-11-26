@@ -54,7 +54,7 @@ export function newShapeSVGRenderer(option: Option) {
         assetDataMap.set(assetId, { width: assetData.img.width, height: assetData.img.height, base64 });
       } catch (e: any) {
         console.error(e);
-        throw new Error(`Failed to load image file: ${assetId}. ${e.message}`);
+        throw new Error(`Failed to load image file: ${assetId}. ${e.message}`, { cause: e });
       }
     }
 

@@ -19,7 +19,7 @@ export function useIncrementalKeyMemo(label: string, deps: any[]) {
   return useMemo(() => {
     count.current++;
     return `${label}-${count.current}`;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/use-memo
   }, [label, ...deps]);
 }
 

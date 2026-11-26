@@ -145,10 +145,7 @@ export interface ShapeHighlightEvent extends ModeStateEventBase {
 }
 
 export type HighlightShapeMeta =
-  | HighlightOutline
-  | HighlightLineVertexMeta
-  | HighlightLineSegmentMeta
-  | HighlightLineBezierMeta;
+  HighlightOutline | HighlightLineVertexMeta | HighlightLineSegmentMeta | HighlightLineBezierMeta;
 
 export type HighlightOutline = {
   type: "outline";

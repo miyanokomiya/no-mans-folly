@@ -216,7 +216,6 @@ export function getClosestOutlineOnRectangle(rect: IRectangle, p: IVec2, thresho
     const dyb = Math.abs(p.y - bottom);
     if (dyb <= threshold && dyb < d) {
       candidate = { x: p.x, y: bottom };
-      d = dyb;
     }
   }
 
@@ -560,7 +559,7 @@ export function isPointCloseToCurveSpline(
   for (let i = 0; i < points.length - 1; i++) {
     const seg: ISegment = [points[i], points[i + 1]];
     const control = controls[i];
-    let hit = false;
+    let hit: boolean;
     if (!control) {
       hit = isPointCloseToSegment(seg, p, threshold);
     } else if ("d" in control) {

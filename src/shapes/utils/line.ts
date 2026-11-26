@@ -128,8 +128,7 @@ export function getShapePatchInfoBySplittingLineAt(
   p: IVec2,
   threshold: number,
 ):
-  | [newLineSrc: Partial<LineShape>, currentLinePatch: Partial<LineShape>, rate: number, rateInEdge: number]
-  | undefined {
+  [newLineSrc: Partial<LineShape>, currentLinePatch: Partial<LineShape>, rate: number, rateInEdge: number] | undefined {
   const edges = getEdges(line);
   const edge = edges[index];
   const curve = line.curves?.[index];
@@ -221,7 +220,7 @@ export function getShapePatchInfoBySplittingLineThrough(
   const newSrcList: Partial<LineShape>[] = [];
   let patch: Partial<LineShape> | undefined;
   let latestLine = line;
-  let originalIndex = 0;
+  let originalIndex: number;
 
   let index = getSegmentIndexCloseAt(line, p, threshold);
   while (index !== -1) {

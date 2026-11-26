@@ -1631,13 +1631,11 @@ function getDocItemUnitRange(
   location: IVec2,
   isUnitFn: (val: DocDeltaInsert) => boolean,
 ): [from: number, to: number] {
-  const item = lines[location.y].outputs[location.x];
   const index = getLocationIndex(lines, location);
   let fromIndex = index;
   {
     let x = location.x;
     let y = location.y;
-    let current = item;
 
     while (true) {
       if (x === 0) {
@@ -1651,8 +1649,7 @@ function getDocItemUnitRange(
         x--;
       }
 
-      current = lines[y].outputs[x];
-      if (isUnitFn(current)) {
+      if (isUnitFn(lines[y].outputs[x])) {
         fromIndex--;
       } else {
         break;
@@ -1664,7 +1661,6 @@ function getDocItemUnitRange(
   {
     let x = location.x;
     let y = location.y;
-    let current = item;
 
     while (true) {
       if (x === lines[y].outputs.length - 1) {
@@ -1678,8 +1674,7 @@ function getDocItemUnitRange(
         x++;
       }
 
-      current = lines[y].outputs[x];
-      if (isUnitFn(current)) {
+      if (isUnitFn(lines[y].outputs[x])) {
         toIndex++;
       } else {
         break;

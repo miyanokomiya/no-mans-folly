@@ -59,13 +59,7 @@ type RTPing = {
 };
 
 export type RTMessageData =
-  | RTPing
-  | RTAwareness
-  | RTUpdateData
-  | RTRoomData
-  | RTConnectionData
-  | RTInitialData
-  | RTAssetData;
+  RTPing | RTAwareness | RTUpdateData | RTRoomData | RTConnectionData | RTInitialData | RTAssetData;
 
 export type RealtimeHandler = (props: {
   roomId: string;

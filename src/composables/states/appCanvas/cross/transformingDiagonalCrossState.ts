@@ -4,7 +4,6 @@ import { IVec2, add, clamp, sub } from "okageo";
 import { getPatchByLayouts } from "../../../shapeLayoutHandler";
 import { DiagonalCrossShape } from "../../../../shapes/polygons/diagonalCross";
 import { renderMovingCrossAnchor } from "../../../shapeHandlers/crossHandler";
-import { renderValueLabel } from "../../../../utils/renderer";
 import { COMMAND_EXAM_SRC } from "../commandExams";
 
 interface Option {
@@ -15,7 +14,6 @@ export function newTransformingDiagonalCrossState(option: Option): AppCanvasStat
   let targetShape: DiagonalCrossShape;
   let srcControlP: IVec2;
   let rotateFn: ReturnType<typeof getRotateFn>;
-  let snappedAngle: number | undefined;
 
   return {
     getLabel: () => "TransformingDiagonalCross",
@@ -75,16 +73,6 @@ export function newTransformingDiagonalCrossState(option: Option): AppCanvasStat
     render: (ctx, renderCtx) => {
       const tmpShape: DiagonalCrossShape = { ...targetShape, ...ctx.getTmpShapeMap()[targetShape.id] };
       renderMovingCrossAnchor(renderCtx, ctx.getStyleScheme(), ctx.getScale(), tmpShape);
-
-      if (snappedAngle !== undefined) {
-        renderValueLabel(
-          renderCtx,
-          snappedAngle,
-          rotateFn({ x: targetShape.p.x + targetShape.width / 2, y: targetShape.p.y + targetShape.height / 2 }),
-          0,
-          ctx.getScale(),
-        );
-      }
     },
   };
 }
