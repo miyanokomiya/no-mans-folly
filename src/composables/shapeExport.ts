@@ -42,7 +42,10 @@ export function getExportParamsForSelectedShapes(
 
   // Get target range based on target shapes.
   // Shapes sticking out frames can be cut off since the range is based on directly selected shapes.
-  const rangeShapeComposite = shapeComposite.getSubShapeComposite(omitNoExportShapeIds(shapeComposite, targetIds));
+  // "noExport" property of frames and frame groups only hides themselves, so their bounds still define the range.
+  const rangeShapeComposite = shapeComposite.getSubShapeComposite(
+    omitNoExportShapeIds(shapeComposite, targetIds, true),
+  );
   const range = getIntRectFromFloatRect(getAllShapeRangeWithinComposite(rangeShapeComposite, true));
 
   // Ignore "noExport" property when meta info is required.
@@ -77,10 +80,15 @@ export function getExportParamsForSelectedRange(
   return { targetShapeComposite, range };
 }
 
-function omitNoExportShapeIds(shapeComposite: ShapeComposite, ids: string[]): string[] {
+/**
+ * Shapes on frames aren't children of the frames, so they remain regardless of the frames' "noExport" property.
+ * When "keepFrames" is true, frames and frame groups having "noExport" property are kept as well.
+ */
+function omitNoExportShapeIds(shapeComposite: ShapeComposite, ids: string[], keepFrames = false): string[] {
   const noExportIds = ids.filter((id) => {
     const s = shapeComposite.shapeMap[id];
-    return !!s.noExport;
+    if (!s.noExport) return false;
+    return !keepFrames || !(isFrameShape(s) || isFrameAlignGroupShape(s));
   });
   const noExportAllIdSet = new Set(shapeComposite.getAllBranchMergedShapes(noExportIds).map((s) => s.id));
   return ids.filter((id) => !noExportAllIdSet.has(id));

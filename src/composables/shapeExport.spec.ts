@@ -3,6 +3,7 @@ import { getExportParamsForSelectedRange, getExportParamsForSelectedShapes } fro
 import { newShapeComposite } from "./shapeComposite";
 import { createShape, getCommonStruct } from "../shapes";
 import { RectangleShape } from "../shapes/rectangle";
+import { FrameAlignGroupShape } from "../shapes/frameGroups/frameAlignGroup";
 import { createStrokeStyle } from "../utils/strokeStyle";
 
 describe("getExportParamsForSelectedShapes", () => {
@@ -101,6 +102,94 @@ describe("getExportParamsForSelectedShapes", () => {
     expect(targetShapeComposite.shapeMap).toHaveProperty("shape2");
     expect(targetShapeComposite.shapeMap).toHaveProperty("shape2");
     expect(range).toEqual({ x: 0, y: 0, width: 100, height: 100 });
+  });
+
+  describe("noExport frames", () => {
+    const getShapes = (frameAttrs: { noExport?: boolean } = {}) => [
+      createShape<RectangleShape>(getCommonStruct, "frame", {
+        id: "frame",
+        p: { x: 0, y: 0 },
+        width: 100,
+        height: 100,
+        stroke: createStrokeStyle({ disabled: true }),
+        ...frameAttrs,
+      }),
+      createShape<RectangleShape>(getCommonStruct, "rectangle", {
+        id: "shape1",
+        p: { x: 10, y: 10 },
+        width: 10,
+        height: 10,
+        stroke: createStrokeStyle({ disabled: true }),
+      }),
+      createShape<RectangleShape>(getCommonStruct, "rectangle", {
+        id: "shape2",
+        p: { x: 20, y: 20 },
+        width: 10,
+        height: 10,
+        noExport: true,
+        stroke: createStrokeStyle({ disabled: true }),
+      }),
+    ];
+
+    test("should exclude only the frame and use its bounds as the range", () => {
+      const shapeComposite = newShapeComposite({
+        getStruct: getCommonStruct,
+        shapes: getShapes({ noExport: true }),
+      });
+
+      const { targetShapeComposite, range } = getExportParamsForSelectedShapes(shapeComposite, ["frame"]);
+      expect(targetShapeComposite.shapeMap).not.toHaveProperty("frame");
+      expect(targetShapeComposite.shapeMap).toHaveProperty("shape1");
+      expect(targetShapeComposite.shapeMap, "noExport shapes on the frame are still excluded").not.toHaveProperty(
+        "shape2",
+      );
+      expect(range).toEqual({ x: 0, y: 0, width: 100, height: 100 });
+
+      const { targetShapeComposite: withMeta } = getExportParamsForSelectedShapes(shapeComposite, ["frame"], true);
+      expect(withMeta.shapeMap).toHaveProperty("frame");
+      expect(withMeta.shapeMap).toHaveProperty("shape2");
+    });
+
+    test("should regard the frame's bounds when it's selected with other shapes", () => {
+      const shapeComposite = newShapeComposite({
+        getStruct: getCommonStruct,
+        shapes: [
+          ...getShapes({ noExport: true }),
+          createShape<RectangleShape>(getCommonStruct, "rectangle", {
+            id: "outside",
+            p: { x: 200, y: 0 },
+            width: 10,
+            height: 10,
+            stroke: createStrokeStyle({ disabled: true }),
+          }),
+        ],
+      });
+
+      const { targetShapeComposite, range } = getExportParamsForSelectedShapes(shapeComposite, ["frame", "outside"]);
+      expect(Object.keys(targetShapeComposite.shapeMap).sort()).toEqual(["outside", "shape1"]);
+      expect(range).toEqual({ x: 0, y: 0, width: 210, height: 100 });
+    });
+
+    test("should exclude only the frame group and its frames, and use its bounds as the range", () => {
+      const shapeComposite = newShapeComposite({
+        getStruct: getCommonStruct,
+        shapes: [
+          createShape<FrameAlignGroupShape>(getCommonStruct, "frame_align_group", {
+            id: "group",
+            p: { x: 0, y: 0 },
+            width: 100,
+            height: 100,
+            noExport: true,
+            stroke: createStrokeStyle({ disabled: true }),
+          }),
+          ...getShapes().map((s) => (s.id === "frame" ? { ...s, parentId: "group" } : s)),
+        ],
+      });
+
+      const { targetShapeComposite, range } = getExportParamsForSelectedShapes(shapeComposite, ["group"]);
+      expect(Object.keys(targetShapeComposite.shapeMap)).toEqual(["shape1"]);
+      expect(range).toEqual({ x: 0, y: 0, width: 100, height: 100 });
+    });
   });
 });
 
