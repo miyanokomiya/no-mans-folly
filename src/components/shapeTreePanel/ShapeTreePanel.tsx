@@ -152,6 +152,7 @@ export const ShapeTreePanel: React.FC = () => {
             options: {
               ids: [id],
               duration: 150,
+              ensureVisible: true,
             },
           },
         });
