@@ -15,7 +15,8 @@ export const newSymbolSelectedState = defineSingleSelectedHandlerState<SymbolSha
       // Duplicated symbol shapes refer to the original asset files
       // => Update their "assetId" if it contradicts with their "src".
       const shape = getters.getTargetShape();
-      await createSymbolAsset(ctx, shape.src);
+      const assetId = await createSymbolAsset(ctx, shape.src);
+      if (!assetId) return;
       await updateSymbolAssetIdBySrc(ctx, shape.src);
     }
 

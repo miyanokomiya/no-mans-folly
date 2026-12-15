@@ -286,4 +286,37 @@ describe("getExportParamsForSelectedRange", () => {
     const { targetShapeComposite } = getExportParamsForSelectedRange(shapeComposite, ["group"]);
     expect(Object.keys(targetShapeComposite.shapeMap).sort()).toEqual(["child1", "group"]);
   });
+
+  test("should exclude frame groups and noExport frames in them", () => {
+    const shapeComposite = newShapeComposite({
+      getStruct: getCommonStruct,
+      shapes: [
+        createShape<FrameAlignGroupShape>(getCommonStruct, "frame_align_group", {
+          id: "group",
+          p: { x: 0, y: 0 },
+          width: 300,
+          height: 300,
+        }),
+        createShape<RectangleShape>(getCommonStruct, "frame", {
+          id: "frame",
+          parentId: "group",
+          p: { x: 0, y: 0 },
+          width: 100,
+          height: 100,
+          noExport: true,
+        }),
+      ],
+    });
+
+    const { targetShapeComposite } = getExportParamsForSelectedRange(shapeComposite, ["frame"]);
+    expect(targetShapeComposite.shapes).toHaveLength(0);
+
+    const { targetShapeComposite: withMeta } = getExportParamsForSelectedRange(
+      shapeComposite,
+      ["frame"],
+      undefined,
+      true,
+    );
+    expect(Object.keys(withMeta.shapeMap)).toEqual(["frame"]);
+  });
 });

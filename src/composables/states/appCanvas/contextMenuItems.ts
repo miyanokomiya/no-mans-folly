@@ -517,6 +517,7 @@ export function handleContextItemEvent(
 
 async function copyShapesAsPNG(ctx: AppCanvasStateContext): Promise<void> {
   const builder = getImageBuilderForSelectedShapes(ctx);
+  if (!builder) return;
   try {
     const blob = await builder.toBlob();
     const item = new ClipboardItem({ "image/png": blob });
@@ -542,7 +543,9 @@ function exportShapesAsPNG(ctx: AppCanvasStateContext) {
     });
     return;
   }
-  exportAsPNG(ctx, getImageBuilderForSelectedShapes(ctx));
+  const builder = getImageBuilderForSelectedShapes(ctx);
+  if (!builder) return;
+  exportAsPNG(ctx, builder);
 }
 
 function exportRangeAsPNG(ctx: AppCanvasStateContext) {
@@ -553,7 +556,9 @@ function exportRangeAsPNG(ctx: AppCanvasStateContext) {
     });
     return;
   }
-  exportAsPNG(ctx, getImageBuilderForSelectedRange(ctx));
+  const builder = getImageBuilderForSelectedRange(ctx);
+  if (!builder) return;
+  exportAsPNG(ctx, builder);
 }
 
 function exportAsPNG(ctx: AppCanvasStateContext, builder: ImageBuilder) {
@@ -568,13 +573,29 @@ function exportAsPNG(ctx: AppCanvasStateContext, builder: ImageBuilder) {
   }
 }
 
+/**
+ * Returns false and shows a warning when there's no shape to export.
+ * e.g. Only a frame having "noExport" property is the target.
+ */
+function hasExportTarget(ctx: AppCanvasStateContext, targetShapeComposite: ShapeComposite): boolean {
+  if (targetShapeComposite.shapes.length > 0) return true;
+
+  ctx.showToastMessage({
+    text: i18n.t("contextmenu.export.noshape"),
+    type: "warn",
+  });
+  return false;
+}
+
 function getImageBuilderForSelectedShapes(ctx: AppCanvasStateContext) {
   const info = getExportParamsForSelectedShapes(ctx.getShapeComposite(), Object.keys(ctx.getSelectedShapeIdMap()));
+  if (!hasExportTarget(ctx, info.targetShapeComposite)) return;
   return getImageBuilderForShapesWithRange(ctx, info.targetShapeComposite, info.range);
 }
 
 function getImageBuilderForSelectedRange(ctx: AppCanvasStateContext) {
   const info = getExportParamsForSelectedRange(ctx.getShapeComposite(), Object.keys(ctx.getSelectedShapeIdMap()));
+  if (!hasExportTarget(ctx, info.targetShapeComposite)) return;
   return getImageBuilderForShapesWithRange(ctx, info.targetShapeComposite, info.range);
 }
 
@@ -584,6 +605,7 @@ function getSVGBuilderForShapes(ctx: AppCanvasStateContext, withMeta = false) {
     Object.keys(ctx.getSelectedShapeIdMap()),
     withMeta,
   );
+  if (!hasExportTarget(ctx, info.targetShapeComposite)) return;
   return getSVGBuilderForShapesWithRange(ctx, info.targetShapeComposite, info.range, withMeta);
 }
 
@@ -594,6 +616,7 @@ function getSVGBuilderForRange(ctx: AppCanvasStateContext, withMeta = false) {
     undefined,
     withMeta,
   );
+  if (!hasExportTarget(ctx, info.targetShapeComposite)) return;
   return getSVGBuilderForShapesWithRange(ctx, info.targetShapeComposite, info.range, withMeta);
 }
 
@@ -635,9 +658,12 @@ async function exportShapesAsSVG(ctx: AppCanvasStateContext, withMeta = false): 
     return;
   }
 
+  const builder = getSVGBuilderForShapes(ctx, withMeta);
+  if (!builder) return;
+
   await exportAsSVG(
     ctx,
-    getSVGBuilderForShapes(ctx, withMeta),
+    builder,
     withMeta ? `${generateShapeFileName()}${FOLLY_SVG_PREFIX}` : `${generateShapeFileName()}.svg`,
   );
 }
@@ -651,7 +677,10 @@ async function exportRangeAsSVG(ctx: AppCanvasStateContext): Promise<void> {
     return;
   }
 
-  await exportAsSVG(ctx, getSVGBuilderForRange(ctx), `${generateShapeFileName()}.svg`);
+  const builder = getSVGBuilderForRange(ctx);
+  if (!builder) return;
+
+  await exportAsSVG(ctx, builder, `${generateShapeFileName()}.svg`);
 }
 
 export async function exportAsSVG(ctx: AppCanvasStateContext, builder: SVGImageBuilder, name: string): Promise<void> {
@@ -802,8 +831,10 @@ export async function createSymbolAsset(ctx: AppCanvasStateContext, targetIds: s
   if (targetIds.length === 0) return;
 
   try {
-    const assetId = await generateSymbolAssetId(targetIds);
     const info = getExportParamsForSelectedShapes(ctx.getShapeComposite(), targetIds);
+    if (!hasExportTarget(ctx, info.targetShapeComposite)) return;
+
+    const assetId = await generateSymbolAssetId(targetIds);
     const builder = getSVGBuilderForShapesWithRange(ctx, info.targetShapeComposite, info.range);
     const blob = await builder.toBlob();
     await ctx.assetAPI.saveAsset(assetId, blob);

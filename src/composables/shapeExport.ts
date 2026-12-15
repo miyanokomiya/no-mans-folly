@@ -65,9 +65,10 @@ export function getExportParamsForSelectedRange(
   // Unlike "getExportParamsForSelectedShapes", this function prioritizes visually selected range.
   // => Even if target shapes have "noExport" property, their bounds affect the range.
   const range = getIntRectFromFloatRect(shapeComposite.getWrapperRectForShapes(srcShapes, true));
+  // Frame groups are just containers of frames, so they shouldn't be the targets.
   const rangeTargetIds = shapeComposite
     .getShapesOverlappingRect(shapeComposite.shapes, range)
-    .filter((s) => !excludeIdSet?.has(s.id))
+    .filter((s) => !excludeIdSet?.has(s.id) && !isFrameAlignGroupShape(s))
     .map((s) => s.id);
   const targetShapeComposite = withMeta
     ? shapeComposite.getSubShapeComposite(rangeTargetIds)

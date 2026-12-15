@@ -118,6 +118,62 @@ describe("handleContextItemEvent", () => {
       expect(ctx.multiSelectShapes).toHaveBeenNthCalledWith(1, [rect.id]);
     });
   });
+
+  describe("export actions without any shape to export", () => {
+    function getNoExportFrameCtx(inFrameGroup = false) {
+      const ctx = getMockCtx();
+      return {
+        ...ctx,
+        getShapeComposite: () =>
+          newShapeComposite({
+            shapes: [
+              ...(inFrameGroup ? [createShape(getCommonStruct, "frame_align_group", { id: "group" })] : []),
+              createShape<RectangleShape>(getCommonStruct, "frame", {
+                id: "frame",
+                parentId: inFrameGroup ? "group" : undefined,
+                width: 100,
+                height: 100,
+                noExport: true,
+              }),
+            ],
+            getStruct: getCommonStruct,
+          }),
+        getSelectedShapeIdMap: vi.fn().mockReturnValue({ frame: true }),
+        getLastSelectedShapeId: () => "frame",
+        showToastMessage: vi.fn(),
+      };
+    }
+
+    test.each([
+      CONTEXT_MENU_ITEM_SRC.COPY_AS_PNG.key,
+      "EXPORT_AS_PNG",
+      "EXPORT_AS_SVG",
+      "EXPORT_RANGE_AS_PNG",
+      "EXPORT_RANGE_AS_SVG",
+    ])("%s: should cancel and show a warning", (key) => {
+      for (const inFrameGroup of [false, true]) {
+        const ctx = getNoExportFrameCtx(inFrameGroup);
+        handleContextItemEvent(ctx, { type: "contextmenu-item", data: { key } });
+        expect(ctx.showToastMessage, `inFrameGroup: ${inFrameGroup}`).toHaveBeenCalledTimes(1);
+        expect(ctx.showToastMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "warn" }));
+      }
+    });
+
+    test("CREATE_SYMBOL: should cancel and show a warning", async () => {
+      const ctx = getNoExportFrameCtx();
+      handleContextItemEvent(ctx, { type: "contextmenu-item", data: { key: CONTEXT_MENU_ITEM_SRC.CREATE_SYMBOL.key } });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(ctx.showToastMessage).toHaveBeenCalledTimes(1);
+      expect(ctx.showToastMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "warn" }));
+      expect(ctx.addShapes).not.toHaveBeenCalled();
+    });
+
+    test("EXPORT_AS_FOLLY_SVG: should not warn since it ignores noExport property", () => {
+      const ctx = getNoExportFrameCtx();
+      handleContextItemEvent(ctx, { type: "contextmenu-item", data: { key: "EXPORT_AS_FOLLY_SVG" } });
+      expect(ctx.showToastMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "warn" }));
+    });
+  });
 });
 
 describe("groupShapes", () => {
