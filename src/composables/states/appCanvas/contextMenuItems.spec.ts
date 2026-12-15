@@ -159,6 +159,35 @@ describe("handleContextItemEvent", () => {
       }
     });
 
+    test("should cancel and show a warning when a group has only noExport children", () => {
+      const ctx = {
+        ...getNoExportFrameCtx(),
+        getShapeComposite: () =>
+          newShapeComposite({
+            shapes: [
+              createShape(getCommonStruct, "group", { id: "group" }),
+              createShape(getCommonStruct, "rectangle", { id: "child", parentId: "group", noExport: true }),
+            ],
+            getStruct: getCommonStruct,
+          }),
+        getSelectedShapeIdMap: vi.fn().mockReturnValue({ group: true }),
+        getLastSelectedShapeId: () => "group",
+      };
+      handleContextItemEvent(ctx, { type: "contextmenu-item", data: { key: "EXPORT_AS_PNG" } });
+      expect(ctx.showToastMessage).toHaveBeenCalledTimes(1);
+      expect(ctx.showToastMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "warn" }));
+    });
+
+    test("COPY_AS_PNG: should show an error when no shape is selected", () => {
+      const ctx = {
+        ...getNoExportFrameCtx(),
+        getSelectedShapeIdMap: vi.fn().mockReturnValue({}),
+        getLastSelectedShapeId: () => undefined,
+      };
+      handleContextItemEvent(ctx, { type: "contextmenu-item", data: { key: CONTEXT_MENU_ITEM_SRC.COPY_AS_PNG.key } });
+      expect(ctx.showToastMessage).toHaveBeenCalledWith({ text: "No shape is selected", type: "error" });
+    });
+
     test("CREATE_SYMBOL: should cancel and show a warning", async () => {
       const ctx = getNoExportFrameCtx();
       handleContextItemEvent(ctx, { type: "contextmenu-item", data: { key: CONTEXT_MENU_ITEM_SRC.CREATE_SYMBOL.key } });

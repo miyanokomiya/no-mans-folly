@@ -516,6 +516,14 @@ export function handleContextItemEvent(
 }
 
 async function copyShapesAsPNG(ctx: AppCanvasStateContext): Promise<void> {
+  if (!ctx.getLastSelectedShapeId()) {
+    ctx.showToastMessage({
+      text: "No shape is selected",
+      type: "error",
+    });
+    return;
+  }
+
   const builder = getImageBuilderForSelectedShapes(ctx);
   if (!builder) return;
   try {
