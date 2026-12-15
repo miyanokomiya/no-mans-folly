@@ -191,6 +191,22 @@ describe("getExportParamsForSelectedShapes", () => {
       expect(range).toEqual({ x: 0, y: 0, width: 100, height: 100 });
     });
   });
+  test("should exclude noExport children of target parents", () => {
+    const shapeComposite = newShapeComposite({
+      getStruct: getCommonStruct,
+      shapes: [
+        createShape(getCommonStruct, "group", { id: "group" }),
+        createShape(getCommonStruct, "rectangle", { id: "child1", parentId: "group" }),
+        createShape(getCommonStruct, "rectangle", { id: "child2", parentId: "group", noExport: true }),
+      ],
+    });
+
+    const { targetShapeComposite } = getExportParamsForSelectedShapes(shapeComposite, ["group"]);
+    expect(Object.keys(targetShapeComposite.shapeMap).sort()).toEqual(["child1", "group"]);
+
+    const { targetShapeComposite: withMeta } = getExportParamsForSelectedShapes(shapeComposite, ["group"], true);
+    expect(withMeta.shapeMap).toHaveProperty("child2");
+  });
 });
 
 describe("getExportParamsForSelectedRange", () => {
@@ -255,5 +271,19 @@ describe("getExportParamsForSelectedRange", () => {
       shapeComposite.shapes.map((s) => s.id),
     );
     expect(range).toEqualRect({ x: 0, y: 0, width: 20, height: 20 });
+  });
+
+  test("should exclude noExport children of target parents", () => {
+    const shapeComposite = newShapeComposite({
+      getStruct: getCommonStruct,
+      shapes: [
+        createShape(getCommonStruct, "group", { id: "group" }),
+        createShape(getCommonStruct, "rectangle", { id: "child1", parentId: "group" }),
+        createShape(getCommonStruct, "rectangle", { id: "child2", parentId: "group", noExport: true }),
+      ],
+    });
+
+    const { targetShapeComposite } = getExportParamsForSelectedRange(shapeComposite, ["group"]);
+    expect(Object.keys(targetShapeComposite.shapeMap).sort()).toEqual(["child1", "group"]);
   });
 });
