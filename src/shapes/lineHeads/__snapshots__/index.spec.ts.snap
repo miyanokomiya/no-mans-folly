@@ -221,7 +221,6 @@ exports[`line heads > should keep the behavior of closed_filled 1`] = `
       "svg": {
         "attributes": {
           "d": "M 10 20 L 2.607695 8.803848 L -3.392305 19.196152 Z",
-          "fill": undefined,
         },
         "tag": "path",
       },
@@ -304,7 +303,6 @@ exports[`line heads > should keep the behavior of closed_filled 1`] = `
       "svg": {
         "attributes": {
           "d": "M 10 20 L 6.303848 14.401924 L 3.303848 19.598076 Z",
-          "fill": undefined,
         },
         "tag": "path",
       },
@@ -387,17 +385,6 @@ exports[`line heads > should keep the behavior of diamond_blank 1`] = `
           "closePath",
         ],
         [
-          "set:fillStyle",
-          "stroke-color",
-        ],
-        [
-          "fill",
-        ],
-        [
-          "set:fillStyle",
-          "fill-color",
-        ],
-        [
           "stroke",
         ],
       ],
@@ -406,7 +393,7 @@ exports[`line heads > should keep the behavior of diamond_blank 1`] = `
       "svg": {
         "attributes": {
           "d": "M 10 20 L 7.803848 11.803848 L -0.392305 14 L 1.803848 22.196152 Z",
-          "fill": undefined,
+          "fill": "none",
         },
         "tag": "path",
       },
@@ -484,17 +471,6 @@ exports[`line heads > should keep the behavior of diamond_blank 1`] = `
           "closePath",
         ],
         [
-          "set:fillStyle",
-          "stroke-color",
-        ],
-        [
-          "fill",
-        ],
-        [
-          "set:fillStyle",
-          "fill-color",
-        ],
-        [
           "stroke",
         ],
       ],
@@ -503,7 +479,7 @@ exports[`line heads > should keep the behavior of diamond_blank 1`] = `
       "svg": {
         "attributes": {
           "d": "M 10 20 L 8.901924 15.901924 L 4.803848 17 L 5.901924 21.098076 Z",
-          "fill": undefined,
+          "fill": "none",
         },
         "tag": "path",
       },
@@ -609,7 +585,6 @@ exports[`line heads > should keep the behavior of diamond_filled 1`] = `
       "svg": {
         "attributes": {
           "d": "M 10 20 L 7.803848 11.803848 L -0.392305 14 L 1.803848 22.196152 Z",
-          "fill": undefined,
         },
         "tag": "path",
       },
@@ -706,7 +681,6 @@ exports[`line heads > should keep the behavior of diamond_filled 1`] = `
       "svg": {
         "attributes": {
           "d": "M 10 20 L 8.901924 15.901924 L 4.803848 17 L 5.901924 21.098076 Z",
-          "fill": undefined,
         },
         "tag": "path",
       },
@@ -3548,7 +3522,6 @@ exports[`line heads > should keep the behavior of star_stiff_filled 1`] = `
       "svg": {
         "attributes": {
           "d": "M 10 14 L 11.763356 17.572949 L 15.706339 18.145898 L 12.85317 20.927051 L 13.526712 24.854102 L 10 23 L 6.473288 24.854102 L 7.14683 20.927051 L 4.293661 18.145898 L 8.236644 17.572949 Z",
-          "fill": undefined,
         },
         "tag": "path",
       },
@@ -3729,7 +3702,6 @@ exports[`line heads > should keep the behavior of star_stiff_filled 1`] = `
       "svg": {
         "attributes": {
           "d": "M 10 17 L 10.881678 18.786475 L 12.85317 19.072949 L 11.426585 20.463525 L 11.763356 22.427051 L 10 21.5 L 8.236644 22.427051 L 8.573415 20.463525 L 7.14683 19.072949 L 9.118322 18.786475 Z",
-          "fill": undefined,
         },
         "tag": "path",
       },
