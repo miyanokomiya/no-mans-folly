@@ -1,0 +1,3782 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`line heads > should keep the behavior of closed_blank 1`] = `
+{
+  "createdType": "closed_blank",
+  "label": "ClosedBlank",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          2.607695,
+          8.803848,
+        ],
+        [
+          "lineTo",
+          -3.392305,
+          19.196152,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          2.607695,
+          8.803848,
+        ],
+        [
+          "lineTo",
+          -3.392305,
+          19.196152,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 12,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "d": "M 10 20 L 2.607695 8.803848 L -3.392305 19.196152 Z",
+          "fill": "none",
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 20 L 2.607695 8.803848 L -3.392305 19.196152 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": 0,
+        },
+        {
+          "x": -12,
+          "y": -6,
+        },
+        {
+          "x": -12,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          6.303848,
+          14.401924,
+        ],
+        [
+          "lineTo",
+          3.303848,
+          19.598076,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          6.303848,
+          14.401924,
+        ],
+        [
+          "lineTo",
+          3.303848,
+          19.598076,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 6,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "d": "M 10 20 L 6.303848 14.401924 L 3.303848 19.598076 Z",
+          "fill": "none",
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 20 L 6.303848 14.401924 L 3.303848 19.598076 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": 0,
+        },
+        {
+          "x": -6,
+          "y": -3,
+        },
+        {
+          "x": -6,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of closed_filled 1`] = `
+{
+  "createdType": "closed_filled",
+  "label": "ClosedFilled",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          2.607695,
+          8.803848,
+        ],
+        [
+          "lineTo",
+          -3.392305,
+          19.196152,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          2.607695,
+          8.803848,
+        ],
+        [
+          "lineTo",
+          -3.392305,
+          19.196152,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 12,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "d": "M 10 20 L 2.607695 8.803848 L -3.392305 19.196152 Z",
+          "fill": undefined,
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 20 L 2.607695 8.803848 L -3.392305 19.196152 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": 0,
+        },
+        {
+          "x": -12,
+          "y": -6,
+        },
+        {
+          "x": -12,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          6.303848,
+          14.401924,
+        ],
+        [
+          "lineTo",
+          3.303848,
+          19.598076,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          6.303848,
+          14.401924,
+        ],
+        [
+          "lineTo",
+          3.303848,
+          19.598076,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 6,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "d": "M 10 20 L 6.303848 14.401924 L 3.303848 19.598076 Z",
+          "fill": undefined,
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 20 L 6.303848 14.401924 L 3.303848 19.598076 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": 0,
+        },
+        {
+          "x": -6,
+          "y": -3,
+        },
+        {
+          "x": -6,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of diamond_blank 1`] = `
+{
+  "createdType": "diamond_filled",
+  "label": "DiamondFilled",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          7.803848,
+          11.803848,
+        ],
+        [
+          "lineTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          1.803848,
+          22.196152,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          7.803848,
+          11.803848,
+        ],
+        [
+          "lineTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          1.803848,
+          22.196152,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 12,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "d": "M 10 20 L 7.803848 11.803848 L -0.392305 14 L 1.803848 22.196152 Z",
+          "fill": undefined,
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 20 L 7.803848 11.803848 L -0.392305 14 L 1.803848 22.196152 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": 0,
+        },
+        {
+          "x": -6,
+          "y": -6,
+        },
+        {
+          "x": -12,
+          "y": 0,
+        },
+        {
+          "x": -6,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          8.901924,
+          15.901924,
+        ],
+        [
+          "lineTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          5.901924,
+          21.098076,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          8.901924,
+          15.901924,
+        ],
+        [
+          "lineTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          5.901924,
+          21.098076,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 6,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "d": "M 10 20 L 8.901924 15.901924 L 4.803848 17 L 5.901924 21.098076 Z",
+          "fill": undefined,
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 20 L 8.901924 15.901924 L 4.803848 17 L 5.901924 21.098076 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": 0,
+        },
+        {
+          "x": -3,
+          "y": -3,
+        },
+        {
+          "x": -6,
+          "y": 0,
+        },
+        {
+          "x": -3,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of diamond_filled 1`] = `
+{
+  "createdType": "diamond_filled",
+  "label": "DiamondFilled",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          7.803848,
+          11.803848,
+        ],
+        [
+          "lineTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          1.803848,
+          22.196152,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          7.803848,
+          11.803848,
+        ],
+        [
+          "lineTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          1.803848,
+          22.196152,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 12,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "d": "M 10 20 L 7.803848 11.803848 L -0.392305 14 L 1.803848 22.196152 Z",
+          "fill": undefined,
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 20 L 7.803848 11.803848 L -0.392305 14 L 1.803848 22.196152 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": 0,
+        },
+        {
+          "x": -6,
+          "y": -6,
+        },
+        {
+          "x": -12,
+          "y": 0,
+        },
+        {
+          "x": -6,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          8.901924,
+          15.901924,
+        ],
+        [
+          "lineTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          5.901924,
+          21.098076,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          8.901924,
+          15.901924,
+        ],
+        [
+          "lineTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          5.901924,
+          21.098076,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 6,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "d": "M 10 20 L 8.901924 15.901924 L 4.803848 17 L 5.901924 21.098076 Z",
+          "fill": undefined,
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 20 L 8.901924 15.901924 L 4.803848 17 L 5.901924 21.098076 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": 0,
+        },
+        {
+          "x": -3,
+          "y": -3,
+        },
+        {
+          "x": -6,
+          "y": 0,
+        },
+        {
+          "x": -3,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of dot_blank 1`] = `
+{
+  "createdType": "dot_blank",
+  "label": "DotBlank",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          16,
+          20,
+        ],
+        [
+          "arc",
+          10,
+          20,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          10,
+          20,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "cx": 10,
+          "cy": 20,
+          "fill": "none",
+          "rx": 6,
+          "ry": 6,
+        },
+        "tag": "ellipse",
+      },
+      "svgClip": "M 4 20 a 6 6 0 0 0 12 0 a 6 6 0 0 0 -12 0",
+      "wrapperSrcPath": [
+        {
+          "x": -6,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": 6,
+        },
+        {
+          "x": -6,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          13,
+          20,
+        ],
+        [
+          "arc",
+          10,
+          20,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          10,
+          20,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "cx": 10,
+          "cy": 20,
+          "fill": "none",
+          "rx": 3,
+          "ry": 3,
+        },
+        "tag": "ellipse",
+      },
+      "svgClip": "M 7 20 a 3 3 0 0 0 6 0 a 3 3 0 0 0 -6 0",
+      "wrapperSrcPath": [
+        {
+          "x": -3,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": 3,
+        },
+        {
+          "x": -3,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of dot_filled 1`] = `
+{
+  "createdType": "dot_filled",
+  "label": "DotFilled",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          16,
+          20,
+        ],
+        [
+          "arc",
+          10,
+          20,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          10,
+          20,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "cx": 10,
+          "cy": 20,
+          "rx": 6,
+          "ry": 6,
+        },
+        "tag": "ellipse",
+      },
+      "svgClip": "M 4 20 a 6 6 0 0 0 12 0 a 6 6 0 0 0 -12 0",
+      "wrapperSrcPath": [
+        {
+          "x": -6,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": 6,
+        },
+        {
+          "x": -6,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          13,
+          20,
+        ],
+        [
+          "arc",
+          10,
+          20,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          10,
+          20,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "cx": 10,
+          "cy": 20,
+          "rx": 3,
+          "ry": 3,
+        },
+        "tag": "ellipse",
+      },
+      "svgClip": "M 7 20 a 3 3 0 0 0 6 0 a 3 3 0 0 0 -6 0",
+      "wrapperSrcPath": [
+        {
+          "x": -3,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": 3,
+        },
+        {
+          "x": -3,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of dot_top_blank 1`] = `
+{
+  "createdType": "dot_top_blank",
+  "label": "DotTopBlank",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          10.803848,
+          17,
+        ],
+        [
+          "arc",
+          4.803848,
+          17,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          4.803848,
+          17,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "cx": 4.803848,
+          "cy": 17,
+          "fill": "none",
+          "rx": 6,
+          "ry": 6,
+        },
+        "tag": "ellipse",
+      },
+      "svgClip": "M -1.196152 17 a 6 6 0 0 0 12 0 a 6 6 0 0 0 -12 0",
+      "wrapperSrcPath": [
+        {
+          "x": -12,
+          "y": -6,
+        },
+        {
+          "x": 0,
+          "y": -6,
+        },
+        {
+          "x": 0,
+          "y": 6,
+        },
+        {
+          "x": -12,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          10.401924,
+          18.5,
+        ],
+        [
+          "arc",
+          7.401924,
+          18.5,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          7.401924,
+          18.5,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "cx": 7.401924,
+          "cy": 18.5,
+          "fill": "none",
+          "rx": 3,
+          "ry": 3,
+        },
+        "tag": "ellipse",
+      },
+      "svgClip": "M 4.401924 18.5 a 3 3 0 0 0 6 0 a 3 3 0 0 0 -6 0",
+      "wrapperSrcPath": [
+        {
+          "x": -6,
+          "y": -3,
+        },
+        {
+          "x": 0,
+          "y": -3,
+        },
+        {
+          "x": 0,
+          "y": 3,
+        },
+        {
+          "x": -6,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of dot_top_filled 1`] = `
+{
+  "createdType": "dot_top_filled",
+  "label": "DotTopFilled",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          10.803848,
+          17,
+        ],
+        [
+          "arc",
+          4.803848,
+          17,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          4.803848,
+          17,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "cx": 4.803848,
+          "cy": 17,
+          "rx": 6,
+          "ry": 6,
+        },
+        "tag": "ellipse",
+      },
+      "svgClip": "M -1.196152 17 a 6 6 0 0 0 12 0 a 6 6 0 0 0 -12 0",
+      "wrapperSrcPath": [
+        {
+          "x": -12,
+          "y": -6,
+        },
+        {
+          "x": 0,
+          "y": -6,
+        },
+        {
+          "x": 0,
+          "y": 6,
+        },
+        {
+          "x": -12,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          10.401924,
+          18.5,
+        ],
+        [
+          "arc",
+          7.401924,
+          18.5,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          7.401924,
+          18.5,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "cx": 7.401924,
+          "cy": 18.5,
+          "rx": 3,
+          "ry": 3,
+        },
+        "tag": "ellipse",
+      },
+      "svgClip": "M 4.401924 18.5 a 3 3 0 0 0 6 0 a 3 3 0 0 0 -6 0",
+      "wrapperSrcPath": [
+        {
+          "x": -6,
+          "y": -3,
+        },
+        {
+          "x": 0,
+          "y": -3,
+        },
+        {
+          "x": 0,
+          "y": 3,
+        },
+        {
+          "x": -6,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of er_many 1`] = `
+{
+  "createdType": "er_many",
+  "label": "ERMany",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          2.607695,
+          8.803848,
+        ],
+        [
+          "lineTo",
+          13.866025,
+          15.303848,
+        ],
+        [
+          "lineTo",
+          7.866025,
+          25.696152,
+        ],
+        [
+          "lineTo",
+          -3.392305,
+          19.196152,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          13,
+          14.803848,
+        ],
+        [
+          "lineTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          7,
+          25.196152,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 12,
+      "size": undefined,
+      "svg": {
+        "children": [
+          {
+            "attributes": {
+              "d": "M -0.392305 14 L 10 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 13 14.803848 L -0.392305 14 L 7 25.196152",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 2.607695 8.803848 L 13.866025 15.303848 L 7.866025 25.696152 L -3.392305 19.196152 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": -6,
+        },
+        {
+          "x": -12,
+          "y": 0,
+        },
+        {
+          "x": 0,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          6.303848,
+          14.401924,
+        ],
+        [
+          "lineTo",
+          12.366025,
+          17.901924,
+        ],
+        [
+          "lineTo",
+          9.366025,
+          23.098076,
+        ],
+        [
+          "lineTo",
+          3.303848,
+          19.598076,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          11.5,
+          17.401924,
+        ],
+        [
+          "lineTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          8.5,
+          22.598076,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 6,
+      "size": 3,
+      "svg": {
+        "children": [
+          {
+            "attributes": {
+              "d": "M 4.803848 17 L 10 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 11.5 17.401924 L 4.803848 17 L 8.5 22.598076",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 6.303848 14.401924 L 12.366025 17.901924 L 9.366025 23.098076 L 3.303848 19.598076 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": -3,
+        },
+        {
+          "x": -6,
+          "y": 0,
+        },
+        {
+          "x": 0,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of er_one 1`] = `
+{
+  "createdType": "er_one",
+  "label": "EROne",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          2.607695,
+          8.803848,
+        ],
+        [
+          "lineTo",
+          13.866025,
+          15.303848,
+        ],
+        [
+          "lineTo",
+          7.866025,
+          25.696152,
+        ],
+        [
+          "lineTo",
+          -3.392305,
+          19.196152,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          2.607695,
+          8.803848,
+        ],
+        [
+          "lineTo",
+          -3.392305,
+          19.196152,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 12,
+      "size": undefined,
+      "svg": {
+        "children": [
+          {
+            "attributes": {
+              "d": "M -0.392305 14 L 10 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 2.607695 8.803848 L -3.392305 19.196152",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 2.607695 8.803848 L 13.866025 15.303848 L 7.866025 25.696152 L -3.392305 19.196152 Z",
+      "wrapperSrcPath": [
+        {
+          "x": -12,
+          "y": -6,
+        },
+        {
+          "x": -12,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          6.303848,
+          14.401924,
+        ],
+        [
+          "lineTo",
+          12.366025,
+          17.901924,
+        ],
+        [
+          "lineTo",
+          9.366025,
+          23.098076,
+        ],
+        [
+          "lineTo",
+          3.303848,
+          19.598076,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          6.303848,
+          14.401924,
+        ],
+        [
+          "lineTo",
+          3.303848,
+          19.598076,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 6,
+      "size": 3,
+      "svg": {
+        "children": [
+          {
+            "attributes": {
+              "d": "M 4.803848 17 L 10 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 6.303848 14.401924 L 3.303848 19.598076",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 6.303848 14.401924 L 12.366025 17.901924 L 9.366025 23.098076 L 3.303848 19.598076 Z",
+      "wrapperSrcPath": [
+        {
+          "x": -6,
+          "y": -3,
+        },
+        {
+          "x": -6,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of er_one_many 1`] = `
+{
+  "createdType": "er_one_many",
+  "label": "EROneMany",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          2.607695,
+          8.803848,
+        ],
+        [
+          "lineTo",
+          13.866025,
+          15.303848,
+        ],
+        [
+          "lineTo",
+          7.866025,
+          25.696152,
+        ],
+        [
+          "lineTo",
+          -3.392305,
+          19.196152,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          2.607695,
+          8.803848,
+        ],
+        [
+          "lineTo",
+          -3.392305,
+          19.196152,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          13,
+          14.803848,
+        ],
+        [
+          "lineTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          7,
+          25.196152,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 12,
+      "size": undefined,
+      "svg": {
+        "children": [
+          {
+            "children": [
+              {
+                "attributes": {
+                  "d": "M -0.392305 14 L 10 20",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+              {
+                "attributes": {
+                  "d": "M 2.607695 8.803848 L -3.392305 19.196152",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+            ],
+            "tag": "g",
+          },
+          {
+            "children": [
+              {
+                "attributes": {
+                  "d": "M -0.392305 14 L 10 20",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+              {
+                "attributes": {
+                  "d": "M 13 14.803848 L -0.392305 14 L 7 25.196152",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+            ],
+            "tag": "g",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 2.607695 8.803848 L 13.866025 15.303848 L 7.866025 25.696152 L -3.392305 19.196152 Z",
+      "wrapperSrcPath": [
+        {
+          "x": -12,
+          "y": -6,
+        },
+        {
+          "x": 0,
+          "y": -6,
+        },
+        {
+          "x": 0,
+          "y": 6,
+        },
+        {
+          "x": -12,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          6.303848,
+          14.401924,
+        ],
+        [
+          "lineTo",
+          12.366025,
+          17.901924,
+        ],
+        [
+          "lineTo",
+          9.366025,
+          23.098076,
+        ],
+        [
+          "lineTo",
+          3.303848,
+          19.598076,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          6.303848,
+          14.401924,
+        ],
+        [
+          "lineTo",
+          3.303848,
+          19.598076,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          11.5,
+          17.401924,
+        ],
+        [
+          "lineTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          8.5,
+          22.598076,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 6,
+      "size": 3,
+      "svg": {
+        "children": [
+          {
+            "children": [
+              {
+                "attributes": {
+                  "d": "M 4.803848 17 L 10 20",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+              {
+                "attributes": {
+                  "d": "M 6.303848 14.401924 L 3.303848 19.598076",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+            ],
+            "tag": "g",
+          },
+          {
+            "children": [
+              {
+                "attributes": {
+                  "d": "M 4.803848 17 L 10 20",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+              {
+                "attributes": {
+                  "d": "M 11.5 17.401924 L 4.803848 17 L 8.5 22.598076",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+            ],
+            "tag": "g",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 6.303848 14.401924 L 12.366025 17.901924 L 9.366025 23.098076 L 3.303848 19.598076 Z",
+      "wrapperSrcPath": [
+        {
+          "x": -6,
+          "y": -3,
+        },
+        {
+          "x": 0,
+          "y": -3,
+        },
+        {
+          "x": 0,
+          "y": 3,
+        },
+        {
+          "x": -6,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of er_one_only 1`] = `
+{
+  "createdType": "er_one_only",
+  "label": "EROneOnly",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          2.607695,
+          8.803848,
+        ],
+        [
+          "lineTo",
+          13.866025,
+          15.303848,
+        ],
+        [
+          "lineTo",
+          7.866025,
+          25.696152,
+        ],
+        [
+          "lineTo",
+          -3.392305,
+          19.196152,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          2.607695,
+          8.803848,
+        ],
+        [
+          "lineTo",
+          -3.392305,
+          19.196152,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          7.803848,
+          11.803848,
+        ],
+        [
+          "lineTo",
+          1.803848,
+          22.196152,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 12,
+      "size": undefined,
+      "svg": {
+        "children": [
+          {
+            "children": [
+              {
+                "attributes": {
+                  "d": "M -0.392305 14 L 10 20",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+              {
+                "attributes": {
+                  "d": "M 2.607695 8.803848 L -3.392305 19.196152",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+            ],
+            "tag": "g",
+          },
+          {
+            "attributes": {
+              "d": "M 7.803848 11.803848 L 1.803848 22.196152",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 2.607695 8.803848 L 13.866025 15.303848 L 7.866025 25.696152 L -3.392305 19.196152 Z",
+      "wrapperSrcPath": [
+        {
+          "x": -12,
+          "y": -6,
+        },
+        {
+          "x": -6,
+          "y": -6,
+        },
+        {
+          "x": 0,
+          "y": 0,
+        },
+        {
+          "x": -6,
+          "y": 6,
+        },
+        {
+          "x": -12,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          6.303848,
+          14.401924,
+        ],
+        [
+          "lineTo",
+          12.366025,
+          17.901924,
+        ],
+        [
+          "lineTo",
+          9.366025,
+          23.098076,
+        ],
+        [
+          "lineTo",
+          3.303848,
+          19.598076,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          6.303848,
+          14.401924,
+        ],
+        [
+          "lineTo",
+          3.303848,
+          19.598076,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          8.901924,
+          15.901924,
+        ],
+        [
+          "lineTo",
+          5.901924,
+          21.098076,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 6,
+      "size": 3,
+      "svg": {
+        "children": [
+          {
+            "children": [
+              {
+                "attributes": {
+                  "d": "M 4.803848 17 L 10 20",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+              {
+                "attributes": {
+                  "d": "M 6.303848 14.401924 L 3.303848 19.598076",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+            ],
+            "tag": "g",
+          },
+          {
+            "attributes": {
+              "d": "M 8.901924 15.901924 L 5.901924 21.098076",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 6.303848 14.401924 L 12.366025 17.901924 L 9.366025 23.098076 L 3.303848 19.598076 Z",
+      "wrapperSrcPath": [
+        {
+          "x": -6,
+          "y": -3,
+        },
+        {
+          "x": -3,
+          "y": -3,
+        },
+        {
+          "x": 0,
+          "y": 0,
+        },
+        {
+          "x": -3,
+          "y": 3,
+        },
+        {
+          "x": -6,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of er_zero_many 1`] = `
+{
+  "createdType": "er_zero_many",
+  "label": "ERZeroMany",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          2.607695,
+          8.803848,
+        ],
+        [
+          "lineTo",
+          13.866025,
+          15.303848,
+        ],
+        [
+          "lineTo",
+          7.866025,
+          25.696152,
+        ],
+        [
+          "lineTo",
+          -3.392305,
+          19.196152,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "moveTo",
+          0.411543,
+          11,
+        ],
+        [
+          "arc",
+          -5.588457,
+          11,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          13,
+          14.803848,
+        ],
+        [
+          "lineTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          7,
+          25.196152,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          -5.588457,
+          11,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 18,
+      "size": undefined,
+      "svg": {
+        "children": [
+          {
+            "children": [
+              {
+                "attributes": {
+                  "d": "M -0.392305 14 L 10 20",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+              {
+                "attributes": {
+                  "d": "M 13 14.803848 L -0.392305 14 L 7 25.196152",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+            ],
+            "tag": "g",
+          },
+          {
+            "attributes": {
+              "cx": -5.588457,
+              "cy": 11,
+              "fill": "none",
+              "rx": 6,
+              "ry": 6,
+            },
+            "tag": "ellipse",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 2.607695 8.803848 L 13.866025 15.303848 L 7.866025 25.696152 L -3.392305 19.196152 Z M -11.588457 11 a 6 6 0 0 0 12 0 a 6 6 0 0 0 -12 0",
+      "wrapperSrcPath": [
+        {
+          "x": -24,
+          "y": -6,
+        },
+        {
+          "x": 0,
+          "y": -6,
+        },
+        {
+          "x": 0,
+          "y": 6,
+        },
+        {
+          "x": -24,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          6.303848,
+          14.401924,
+        ],
+        [
+          "lineTo",
+          12.366025,
+          17.901924,
+        ],
+        [
+          "lineTo",
+          9.366025,
+          23.098076,
+        ],
+        [
+          "lineTo",
+          3.303848,
+          19.598076,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "moveTo",
+          5.205771,
+          15.5,
+        ],
+        [
+          "arc",
+          2.205771,
+          15.5,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          11.5,
+          17.401924,
+        ],
+        [
+          "lineTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          8.5,
+          22.598076,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          2.205771,
+          15.5,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 9,
+      "size": 3,
+      "svg": {
+        "children": [
+          {
+            "children": [
+              {
+                "attributes": {
+                  "d": "M 4.803848 17 L 10 20",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+              {
+                "attributes": {
+                  "d": "M 11.5 17.401924 L 4.803848 17 L 8.5 22.598076",
+                  "fill": "none",
+                },
+                "tag": "path",
+              },
+            ],
+            "tag": "g",
+          },
+          {
+            "attributes": {
+              "cx": 2.205771,
+              "cy": 15.5,
+              "fill": "none",
+              "rx": 3,
+              "ry": 3,
+            },
+            "tag": "ellipse",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 6.303848 14.401924 L 12.366025 17.901924 L 9.366025 23.098076 L 3.303848 19.598076 Z M -0.794229 15.5 a 3 3 0 0 0 6 0 a 3 3 0 0 0 -6 0",
+      "wrapperSrcPath": [
+        {
+          "x": -12,
+          "y": -3,
+        },
+        {
+          "x": 0,
+          "y": -3,
+        },
+        {
+          "x": 0,
+          "y": 3,
+        },
+        {
+          "x": -12,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of er_zero_one 1`] = `
+{
+  "createdType": "er_zero_one",
+  "label": "ERZeroOne",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          2.607695,
+          8.803848,
+        ],
+        [
+          "lineTo",
+          13.866025,
+          15.303848,
+        ],
+        [
+          "lineTo",
+          7.866025,
+          25.696152,
+        ],
+        [
+          "lineTo",
+          -3.392305,
+          19.196152,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "moveTo",
+          0.411543,
+          11,
+        ],
+        [
+          "arc",
+          -5.588457,
+          11,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          7.803848,
+          11.803848,
+        ],
+        [
+          "lineTo",
+          1.803848,
+          22.196152,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          -5.588457,
+          11,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 18,
+      "size": undefined,
+      "svg": {
+        "children": [
+          {
+            "attributes": {
+              "d": "M 7.803848 11.803848 L 1.803848 22.196152",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M -0.392305 14 L 10 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "cx": -5.588457,
+              "cy": 11,
+              "fill": "none",
+              "rx": 6,
+              "ry": 6,
+            },
+            "tag": "ellipse",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 2.607695 8.803848 L 13.866025 15.303848 L 7.866025 25.696152 L -3.392305 19.196152 Z M -11.588457 11 a 6 6 0 0 0 12 0 a 6 6 0 0 0 -12 0",
+      "wrapperSrcPath": [
+        {
+          "x": -24,
+          "y": -6,
+        },
+        {
+          "x": -6,
+          "y": -6,
+        },
+        {
+          "x": -6,
+          "y": 6,
+        },
+        {
+          "x": -24,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          6.303848,
+          14.401924,
+        ],
+        [
+          "lineTo",
+          12.366025,
+          17.901924,
+        ],
+        [
+          "lineTo",
+          9.366025,
+          23.098076,
+        ],
+        [
+          "lineTo",
+          3.303848,
+          19.598076,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "moveTo",
+          5.205771,
+          15.5,
+        ],
+        [
+          "arc",
+          2.205771,
+          15.5,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          8.901924,
+          15.901924,
+        ],
+        [
+          "lineTo",
+          5.901924,
+          21.098076,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          2.205771,
+          15.5,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 9,
+      "size": 3,
+      "svg": {
+        "children": [
+          {
+            "attributes": {
+              "d": "M 8.901924 15.901924 L 5.901924 21.098076",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 4.803848 17 L 10 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "cx": 2.205771,
+              "cy": 15.5,
+              "fill": "none",
+              "rx": 3,
+              "ry": 3,
+            },
+            "tag": "ellipse",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 6.303848 14.401924 L 12.366025 17.901924 L 9.366025 23.098076 L 3.303848 19.598076 Z M -0.794229 15.5 a 3 3 0 0 0 6 0 a 3 3 0 0 0 -6 0",
+      "wrapperSrcPath": [
+        {
+          "x": -12,
+          "y": -3,
+        },
+        {
+          "x": -3,
+          "y": -3,
+        },
+        {
+          "x": -3,
+          "y": 3,
+        },
+        {
+          "x": -12,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of open 1`] = `
+{
+  "createdType": "open",
+  "label": "Open",
+  "results": [
+    {
+      "clip": [],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          2.607695,
+          8.803848,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          -3.392305,
+          19.196152,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 12,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "d": "M 2.607695 8.803848 L 10 20 L -3.392305 19.196152",
+          "fill": "none",
+        },
+        "tag": "path",
+      },
+      "svgClip": undefined,
+      "wrapperSrcPath": [
+        {
+          "x": -12,
+          "y": -6,
+        },
+        {
+          "x": 0,
+          "y": 0,
+        },
+        {
+          "x": -12,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          6.303848,
+          14.401924,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "lineTo",
+          3.303848,
+          19.598076,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 6,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "d": "M 6.303848 14.401924 L 10 20 L 3.303848 19.598076",
+          "fill": "none",
+        },
+        "tag": "path",
+      },
+      "svgClip": undefined,
+      "wrapperSrcPath": [
+        {
+          "x": -6,
+          "y": -3,
+        },
+        {
+          "x": 0,
+          "y": 0,
+        },
+        {
+          "x": -6,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of star_stiff_blank 1`] = `
+{
+  "createdType": "star_stiff_blank",
+  "label": "StarStiffBlank",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          14,
+        ],
+        [
+          "lineTo",
+          11.763356,
+          17.572949,
+        ],
+        [
+          "lineTo",
+          15.706339,
+          18.145898,
+        ],
+        [
+          "lineTo",
+          12.85317,
+          20.927051,
+        ],
+        [
+          "lineTo",
+          13.526712,
+          24.854102,
+        ],
+        [
+          "lineTo",
+          10,
+          23,
+        ],
+        [
+          "lineTo",
+          6.473288,
+          24.854102,
+        ],
+        [
+          "lineTo",
+          7.14683,
+          20.927051,
+        ],
+        [
+          "lineTo",
+          4.293661,
+          18.145898,
+        ],
+        [
+          "lineTo",
+          8.236644,
+          17.572949,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          14,
+        ],
+        [
+          "lineTo",
+          11.763356,
+          17.572949,
+        ],
+        [
+          "lineTo",
+          15.706339,
+          18.145898,
+        ],
+        [
+          "lineTo",
+          12.85317,
+          20.927051,
+        ],
+        [
+          "lineTo",
+          13.526712,
+          24.854102,
+        ],
+        [
+          "lineTo",
+          10,
+          23,
+        ],
+        [
+          "lineTo",
+          6.473288,
+          24.854102,
+        ],
+        [
+          "lineTo",
+          7.14683,
+          20.927051,
+        ],
+        [
+          "lineTo",
+          4.293661,
+          18.145898,
+        ],
+        [
+          "lineTo",
+          8.236644,
+          17.572949,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "d": "M 10 14 L 11.763356 17.572949 L 15.706339 18.145898 L 12.85317 20.927051 L 13.526712 24.854102 L 10 23 L 6.473288 24.854102 L 7.14683 20.927051 L 4.293661 18.145898 L 8.236644 17.572949 Z",
+          "fill": "none",
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 14 L 11.763356 17.572949 L 15.706339 18.145898 L 12.85317 20.927051 L 13.526712 24.854102 L 10 23 L 6.473288 24.854102 L 7.14683 20.927051 L 4.293661 18.145898 L 8.236644 17.572949 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": -6,
+        },
+        {
+          "x": 1.763356,
+          "y": -2.427051,
+        },
+        {
+          "x": 5.706339,
+          "y": -1.854102,
+        },
+        {
+          "x": 2.85317,
+          "y": 0.927051,
+        },
+        {
+          "x": 3.526712,
+          "y": 4.854102,
+        },
+        {
+          "x": 0,
+          "y": 3,
+        },
+        {
+          "x": -3.526712,
+          "y": 4.854102,
+        },
+        {
+          "x": -2.85317,
+          "y": 0.927051,
+        },
+        {
+          "x": -5.706339,
+          "y": -1.854102,
+        },
+        {
+          "x": -1.763356,
+          "y": -2.427051,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          17,
+        ],
+        [
+          "lineTo",
+          10.881678,
+          18.786475,
+        ],
+        [
+          "lineTo",
+          12.85317,
+          19.072949,
+        ],
+        [
+          "lineTo",
+          11.426585,
+          20.463525,
+        ],
+        [
+          "lineTo",
+          11.763356,
+          22.427051,
+        ],
+        [
+          "lineTo",
+          10,
+          21.5,
+        ],
+        [
+          "lineTo",
+          8.236644,
+          22.427051,
+        ],
+        [
+          "lineTo",
+          8.573415,
+          20.463525,
+        ],
+        [
+          "lineTo",
+          7.14683,
+          19.072949,
+        ],
+        [
+          "lineTo",
+          9.118322,
+          18.786475,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          17,
+        ],
+        [
+          "lineTo",
+          10.881678,
+          18.786475,
+        ],
+        [
+          "lineTo",
+          12.85317,
+          19.072949,
+        ],
+        [
+          "lineTo",
+          11.426585,
+          20.463525,
+        ],
+        [
+          "lineTo",
+          11.763356,
+          22.427051,
+        ],
+        [
+          "lineTo",
+          10,
+          21.5,
+        ],
+        [
+          "lineTo",
+          8.236644,
+          22.427051,
+        ],
+        [
+          "lineTo",
+          8.573415,
+          20.463525,
+        ],
+        [
+          "lineTo",
+          7.14683,
+          19.072949,
+        ],
+        [
+          "lineTo",
+          9.118322,
+          18.786475,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "d": "M 10 17 L 10.881678 18.786475 L 12.85317 19.072949 L 11.426585 20.463525 L 11.763356 22.427051 L 10 21.5 L 8.236644 22.427051 L 8.573415 20.463525 L 7.14683 19.072949 L 9.118322 18.786475 Z",
+          "fill": "none",
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 17 L 10.881678 18.786475 L 12.85317 19.072949 L 11.426585 20.463525 L 11.763356 22.427051 L 10 21.5 L 8.236644 22.427051 L 8.573415 20.463525 L 7.14683 19.072949 L 9.118322 18.786475 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": -3,
+        },
+        {
+          "x": 0.881678,
+          "y": -1.213525,
+        },
+        {
+          "x": 2.85317,
+          "y": -0.927051,
+        },
+        {
+          "x": 1.426585,
+          "y": 0.463525,
+        },
+        {
+          "x": 1.763356,
+          "y": 2.427051,
+        },
+        {
+          "x": 0,
+          "y": 1.5,
+        },
+        {
+          "x": -1.763356,
+          "y": 2.427051,
+        },
+        {
+          "x": -1.426585,
+          "y": 0.463525,
+        },
+        {
+          "x": -2.85317,
+          "y": -0.927051,
+        },
+        {
+          "x": -0.881678,
+          "y": -1.213525,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of star_stiff_filled 1`] = `
+{
+  "createdType": "star_stiff_filled",
+  "label": "StartStiffFilled",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          14,
+        ],
+        [
+          "lineTo",
+          11.763356,
+          17.572949,
+        ],
+        [
+          "lineTo",
+          15.706339,
+          18.145898,
+        ],
+        [
+          "lineTo",
+          12.85317,
+          20.927051,
+        ],
+        [
+          "lineTo",
+          13.526712,
+          24.854102,
+        ],
+        [
+          "lineTo",
+          10,
+          23,
+        ],
+        [
+          "lineTo",
+          6.473288,
+          24.854102,
+        ],
+        [
+          "lineTo",
+          7.14683,
+          20.927051,
+        ],
+        [
+          "lineTo",
+          4.293661,
+          18.145898,
+        ],
+        [
+          "lineTo",
+          8.236644,
+          17.572949,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          14,
+        ],
+        [
+          "lineTo",
+          11.763356,
+          17.572949,
+        ],
+        [
+          "lineTo",
+          15.706339,
+          18.145898,
+        ],
+        [
+          "lineTo",
+          12.85317,
+          20.927051,
+        ],
+        [
+          "lineTo",
+          13.526712,
+          24.854102,
+        ],
+        [
+          "lineTo",
+          10,
+          23,
+        ],
+        [
+          "lineTo",
+          6.473288,
+          24.854102,
+        ],
+        [
+          "lineTo",
+          7.14683,
+          20.927051,
+        ],
+        [
+          "lineTo",
+          4.293661,
+          18.145898,
+        ],
+        [
+          "lineTo",
+          8.236644,
+          17.572949,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "d": "M 10 14 L 11.763356 17.572949 L 15.706339 18.145898 L 12.85317 20.927051 L 13.526712 24.854102 L 10 23 L 6.473288 24.854102 L 7.14683 20.927051 L 4.293661 18.145898 L 8.236644 17.572949 Z",
+          "fill": undefined,
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 14 L 11.763356 17.572949 L 15.706339 18.145898 L 12.85317 20.927051 L 13.526712 24.854102 L 10 23 L 6.473288 24.854102 L 7.14683 20.927051 L 4.293661 18.145898 L 8.236644 17.572949 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": -6,
+        },
+        {
+          "x": 1.763356,
+          "y": -2.427051,
+        },
+        {
+          "x": 5.706339,
+          "y": -1.854102,
+        },
+        {
+          "x": 2.85317,
+          "y": 0.927051,
+        },
+        {
+          "x": 3.526712,
+          "y": 4.854102,
+        },
+        {
+          "x": 0,
+          "y": 3,
+        },
+        {
+          "x": -3.526712,
+          "y": 4.854102,
+        },
+        {
+          "x": -2.85317,
+          "y": 0.927051,
+        },
+        {
+          "x": -5.706339,
+          "y": -1.854102,
+        },
+        {
+          "x": -1.763356,
+          "y": -2.427051,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          17,
+        ],
+        [
+          "lineTo",
+          10.881678,
+          18.786475,
+        ],
+        [
+          "lineTo",
+          12.85317,
+          19.072949,
+        ],
+        [
+          "lineTo",
+          11.426585,
+          20.463525,
+        ],
+        [
+          "lineTo",
+          11.763356,
+          22.427051,
+        ],
+        [
+          "lineTo",
+          10,
+          21.5,
+        ],
+        [
+          "lineTo",
+          8.236644,
+          22.427051,
+        ],
+        [
+          "lineTo",
+          8.573415,
+          20.463525,
+        ],
+        [
+          "lineTo",
+          7.14683,
+          19.072949,
+        ],
+        [
+          "lineTo",
+          9.118322,
+          18.786475,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          17,
+        ],
+        [
+          "lineTo",
+          10.881678,
+          18.786475,
+        ],
+        [
+          "lineTo",
+          12.85317,
+          19.072949,
+        ],
+        [
+          "lineTo",
+          11.426585,
+          20.463525,
+        ],
+        [
+          "lineTo",
+          11.763356,
+          22.427051,
+        ],
+        [
+          "lineTo",
+          10,
+          21.5,
+        ],
+        [
+          "lineTo",
+          8.236644,
+          22.427051,
+        ],
+        [
+          "lineTo",
+          8.573415,
+          20.463525,
+        ],
+        [
+          "lineTo",
+          7.14683,
+          19.072949,
+        ],
+        [
+          "lineTo",
+          9.118322,
+          18.786475,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "d": "M 10 17 L 10.881678 18.786475 L 12.85317 19.072949 L 11.426585 20.463525 L 11.763356 22.427051 L 10 21.5 L 8.236644 22.427051 L 8.573415 20.463525 L 7.14683 19.072949 L 9.118322 18.786475 Z",
+          "fill": undefined,
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 17 L 10.881678 18.786475 L 12.85317 19.072949 L 11.426585 20.463525 L 11.763356 22.427051 L 10 21.5 L 8.236644 22.427051 L 8.573415 20.463525 L 7.14683 19.072949 L 9.118322 18.786475 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": -3,
+        },
+        {
+          "x": 0.881678,
+          "y": -1.213525,
+        },
+        {
+          "x": 2.85317,
+          "y": -0.927051,
+        },
+        {
+          "x": 1.426585,
+          "y": 0.463525,
+        },
+        {
+          "x": 1.763356,
+          "y": 2.427051,
+        },
+        {
+          "x": 0,
+          "y": 1.5,
+        },
+        {
+          "x": -1.763356,
+          "y": 2.427051,
+        },
+        {
+          "x": -1.426585,
+          "y": 0.463525,
+        },
+        {
+          "x": -2.85317,
+          "y": -0.927051,
+        },
+        {
+          "x": -0.881678,
+          "y": -1.213525,
+        },
+      ],
+    },
+  ],
+}
+`;
