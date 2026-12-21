@@ -1,18 +1,23 @@
 import { AffineMatrix, IVec2 } from "okageo";
 import { LineHead } from "../../models";
 import { LineHeadFallbackStruct, LineHeadStruct } from "./core";
-import { LineHeadOpen } from "./open";
-import { LineHeadClosedFilledStruct, LineHeadClosedBlankStruct } from "./closed";
-import { LineHeadDotBlank, LineHeadDotFilled } from "./dot";
-import { LineHeadDotTopFilled, LineHeadDotTopBlank } from "./dot_top";
-import { LineHeadDiamondFilled, LineHeadDiamondBlank } from "./diamond";
+import {
+  LineHeadOpen,
+  LineHeadClosedFilledStruct,
+  LineHeadClosedBlankStruct,
+  LineHeadDiamondFilled,
+  LineHeadDiamondBlank,
+} from "./arrow";
+import { LineHeadDotBlank, LineHeadDotFilled, LineHeadDotTopFilled, LineHeadDotTopBlank } from "./dot";
 import { LineHeadStarStiffFilled, LineHeadStarStiffBlank } from "./star_stiff";
-import { LineHeadErOne } from "./er_one";
-import { LineHeadErMany } from "./er_many";
-import { LineHeadErOneOnly } from "./er_one_only";
-import { LineHeadErOneMany } from "./er_one_many";
-import { LineHeadErZeroOne } from "./er_zero_one";
-import { LineHeadErZeroMany } from "./er_zero_many";
+import {
+  LineHeadErOne,
+  LineHeadErMany,
+  LineHeadErOneOnly,
+  LineHeadErOneMany,
+  LineHeadErZeroOne,
+  LineHeadErZeroMany,
+} from "./er";
 import { CanvasCTX } from "../../utils/types";
 
 const STRUCTS: { [type: string]: LineHeadStruct<any> } = {

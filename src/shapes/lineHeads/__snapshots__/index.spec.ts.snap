@@ -328,8 +328,8 @@ exports[`line heads > should keep the behavior of closed_filled 1`] = `
 
 exports[`line heads > should keep the behavior of diamond_blank 1`] = `
 {
-  "createdType": "diamond_filled",
-  "label": "DiamondFilled",
+  "createdType": "diamond_blank",
+  "label": "DiamondBlank",
   "results": [
     {
       "clip": [
@@ -1789,22 +1789,6 @@ exports[`line heads > should keep the behavior of er_one_many 1`] = `
         ],
         [
           "moveTo",
-          -0.392305,
-          14,
-        ],
-        [
-          "lineTo",
-          10,
-          20,
-        ],
-        [
-          "stroke",
-        ],
-        [
-          "beginPath",
-        ],
-        [
-          "moveTo",
           13,
           14.803848,
         ],
@@ -1827,42 +1811,25 @@ exports[`line heads > should keep the behavior of er_one_many 1`] = `
       "svg": {
         "children": [
           {
-            "children": [
-              {
-                "attributes": {
-                  "d": "M -0.392305 14 L 10 20",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-              {
-                "attributes": {
-                  "d": "M 2.607695 8.803848 L -3.392305 19.196152",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-            ],
-            "tag": "g",
+            "attributes": {
+              "d": "M -0.392305 14 L 10 20",
+              "fill": "none",
+            },
+            "tag": "path",
           },
           {
-            "children": [
-              {
-                "attributes": {
-                  "d": "M -0.392305 14 L 10 20",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-              {
-                "attributes": {
-                  "d": "M 13 14.803848 L -0.392305 14 L 7 25.196152",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-            ],
-            "tag": "g",
+            "attributes": {
+              "d": "M 2.607695 8.803848 L -3.392305 19.196152",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 13 14.803848 L -0.392305 14 L 7 25.196152",
+              "fill": "none",
+            },
+            "tag": "path",
           },
         ],
         "tag": "g",
@@ -1951,22 +1918,6 @@ exports[`line heads > should keep the behavior of er_one_many 1`] = `
         ],
         [
           "moveTo",
-          4.803848,
-          17,
-        ],
-        [
-          "lineTo",
-          10,
-          20,
-        ],
-        [
-          "stroke",
-        ],
-        [
-          "beginPath",
-        ],
-        [
-          "moveTo",
           11.5,
           17.401924,
         ],
@@ -1989,42 +1940,25 @@ exports[`line heads > should keep the behavior of er_one_many 1`] = `
       "svg": {
         "children": [
           {
-            "children": [
-              {
-                "attributes": {
-                  "d": "M 4.803848 17 L 10 20",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-              {
-                "attributes": {
-                  "d": "M 6.303848 14.401924 L 3.303848 19.598076",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-            ],
-            "tag": "g",
+            "attributes": {
+              "d": "M 4.803848 17 L 10 20",
+              "fill": "none",
+            },
+            "tag": "path",
           },
           {
-            "children": [
-              {
-                "attributes": {
-                  "d": "M 4.803848 17 L 10 20",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-              {
-                "attributes": {
-                  "d": "M 11.5 17.401924 L 4.803848 17 L 8.5 22.598076",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-            ],
-            "tag": "g",
+            "attributes": {
+              "d": "M 6.303848 14.401924 L 3.303848 19.598076",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 11.5 17.401924 L 4.803848 17 L 8.5 22.598076",
+              "fill": "none",
+            },
+            "tag": "path",
           },
         ],
         "tag": "g",
@@ -2139,23 +2073,18 @@ exports[`line heads > should keep the behavior of er_one_only 1`] = `
       "svg": {
         "children": [
           {
-            "children": [
-              {
-                "attributes": {
-                  "d": "M -0.392305 14 L 10 20",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-              {
-                "attributes": {
-                  "d": "M 2.607695 8.803848 L -3.392305 19.196152",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-            ],
-            "tag": "g",
+            "attributes": {
+              "d": "M -0.392305 14 L 10 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 2.607695 8.803848 L -3.392305 19.196152",
+              "fill": "none",
+            },
+            "tag": "path",
           },
           {
             "attributes": {
@@ -2272,23 +2201,18 @@ exports[`line heads > should keep the behavior of er_one_only 1`] = `
       "svg": {
         "children": [
           {
-            "children": [
-              {
-                "attributes": {
-                  "d": "M 4.803848 17 L 10 20",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-              {
-                "attributes": {
-                  "d": "M 6.303848 14.401924 L 3.303848 19.598076",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-            ],
-            "tag": "g",
+            "attributes": {
+              "d": "M 4.803848 17 L 10 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 6.303848 14.401924 L 3.303848 19.598076",
+              "fill": "none",
+            },
+            "tag": "path",
           },
           {
             "attributes": {
@@ -2432,23 +2356,18 @@ exports[`line heads > should keep the behavior of er_zero_many 1`] = `
       "svg": {
         "children": [
           {
-            "children": [
-              {
-                "attributes": {
-                  "d": "M -0.392305 14 L 10 20",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-              {
-                "attributes": {
-                  "d": "M 13 14.803848 L -0.392305 14 L 7 25.196152",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-            ],
-            "tag": "g",
+            "attributes": {
+              "d": "M -0.392305 14 L 10 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 13 14.803848 L -0.392305 14 L 7 25.196152",
+              "fill": "none",
+            },
+            "tag": "path",
           },
           {
             "attributes": {
@@ -2582,23 +2501,18 @@ exports[`line heads > should keep the behavior of er_zero_many 1`] = `
       "svg": {
         "children": [
           {
-            "children": [
-              {
-                "attributes": {
-                  "d": "M 4.803848 17 L 10 20",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-              {
-                "attributes": {
-                  "d": "M 11.5 17.401924 L 4.803848 17 L 8.5 22.598076",
-                  "fill": "none",
-                },
-                "tag": "path",
-              },
-            ],
-            "tag": "g",
+            "attributes": {
+              "d": "M 4.803848 17 L 10 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 11.5 17.401924 L 4.803848 17 L 8.5 22.598076",
+              "fill": "none",
+            },
+            "tag": "path",
           },
           {
             "attributes": {

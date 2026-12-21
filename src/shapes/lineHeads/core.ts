@@ -1,4 +1,4 @@
-import { AffineMatrix, IVec2, add, applyAffine, getOuterRectangle, pathSegmentRawsToString } from "okageo";
+import { AffineMatrix, IVec2, applyAffine, getOuterRectangle, pathSegmentRawsToString } from "okageo";
 import { LineHead } from "../../models";
 import { SVGElementInfo } from "../../utils/svgElements";
 import { applyPath, createSVGCurvePath } from "../../utils/renderer";
@@ -40,111 +40,6 @@ export const LineHeadFallbackStruct: LineHeadStruct<LineHead> = {
 
 export function getHeadBaseHeight(lineWidth: number, size = DEFAULT_HEAD_SIZE): number {
   return lineWidth * size;
-}
-
-export function defineLineHeadPolygon<T extends LineHead>(option: {
-  label: string;
-  create: (arg: Partial<T>) => T;
-  getSrcPath: (lineWidth: number, size?: number) => IVec2[];
-  filled?: boolean;
-}) {
-  const struct: LineHeadStruct<T> = {
-    label: option.label,
-    create(arg = {}) {
-      return option.create(arg);
-    },
-    render(ctx, head, transform, lineWidth) {
-      ctx.beginPath();
-      applyPath(ctx, getPath(transform, lineWidth, head.size), true);
-
-      if (option.filled) {
-        const tmp = ctx.fillStyle;
-        ctx.fillStyle = ctx.strokeStyle;
-        ctx.fill();
-        ctx.fillStyle = tmp;
-      }
-
-      ctx.stroke();
-    },
-    createSVGElementInfo(head, transform, lineWidth) {
-      return {
-        tag: "path",
-        attributes: {
-          d: pathSegmentRawsToString(createSVGCurvePath(getPath(transform, lineWidth, head.size), [], true)),
-          fill: option.filled ? undefined : "none",
-        },
-      };
-    },
-    clip(region, head, transform, lineWidth) {
-      applyPath(region, getPath(transform, lineWidth, head.size), true);
-    },
-    createSVGClipPathCommand(head, transform, lineWidth) {
-      return pathSegmentRawsToString(createSVGCurvePath(getPath(transform, lineWidth, head.size), [], true));
-    },
-    getWrapperSrcPath(head, lineWidth) {
-      return option.getSrcPath(lineWidth, head.size);
-    },
-    getRotationOriginDistance(head, lineWidth) {
-      return getHeadBaseHeight(lineWidth, head.size);
-    },
-  };
-
-  function getPath(transform: AffineMatrix, lineWidth: number, size?: number) {
-    return option.getSrcPath(lineWidth, size).map((p) => applyAffine(transform, p));
-  }
-
-  return struct;
-}
-
-export function defineLineHeadStiffPolygon<T extends LineHead>(option: {
-  label: string;
-  create: (arg: Partial<T>) => T;
-  getSrcPath: (lineWidth: number, size?: number) => IVec2[];
-  filled?: boolean;
-}) {
-  const struct: LineHeadStruct<T> = {
-    label: option.label,
-    create(arg = {}) {
-      return option.create(arg);
-    },
-    render(ctx, head, transform, lineWidth) {
-      ctx.beginPath();
-      applyPath(ctx, getPath(transform, lineWidth, head.size), true);
-
-      if (option.filled) {
-        const tmp = ctx.fillStyle;
-        ctx.fillStyle = ctx.strokeStyle;
-        ctx.fill();
-        ctx.fillStyle = tmp;
-      }
-
-      ctx.stroke();
-    },
-    createSVGElementInfo(head, transform, lineWidth) {
-      return {
-        tag: "path",
-        attributes: {
-          d: pathSegmentRawsToString(createSVGCurvePath(getPath(transform, lineWidth, head.size), [], true)),
-          fill: option.filled ? undefined : "none",
-        },
-      };
-    },
-    clip(region, head, transform, lineWidth) {
-      applyPath(region, getPath(transform, lineWidth, head.size), true);
-    },
-    createSVGClipPathCommand(head, transform, lineWidth) {
-      return pathSegmentRawsToString(createSVGCurvePath(getPath(transform, lineWidth, head.size), [], true));
-    },
-    getWrapperSrcPath(head, lineWidth) {
-      return option.getSrcPath(lineWidth, head.size);
-    },
-  };
-
-  function getPath(transform: AffineMatrix, lineWidth: number, size?: number) {
-    return option.getSrcPath(lineWidth, size).map((p) => add({ x: transform[4], y: transform[5] }, p));
-  }
-
-  return struct;
 }
 
 /**

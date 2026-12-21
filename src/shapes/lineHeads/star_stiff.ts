@@ -1,25 +1,24 @@
 import { IVec2 } from "okageo";
-import { defineLineHeadStiffPolygon, getHeadBaseHeight } from "./core";
+import { LineHead } from "../../models";
+import { defineLineHead, getHeadBaseHeight } from "./core";
 
-export const LineHeadStarStiffFilled = defineLineHeadStiffPolygon({
-  label: "StartStiffFilled",
-  create(arg = {}) {
-    return { ...arg, type: "star_stiff_filled" };
-  },
-  getSrcPath,
-  filled: true,
-});
+function defineStarStiffHead(type: string, label: string, filled: boolean) {
+  return defineLineHead<LineHead>({
+    label,
+    create: (arg) => ({ ...arg, type }),
+    getShape(head, lineWidth) {
+      return {
+        draw: [{ kind: "path", points: getStarPoints(getHeadBaseHeight(lineWidth, head.size)), closed: true, filled }],
+        fixedRotation: true,
+      };
+    },
+  });
+}
 
-export const LineHeadStarStiffBlank = defineLineHeadStiffPolygon({
-  label: "StarStiffBlank",
-  create(arg = {}) {
-    return { ...arg, type: "star_stiff_blank" };
-  },
-  getSrcPath,
-});
+export const LineHeadStarStiffFilled = defineStarStiffHead("star_stiff_filled", "StartStiffFilled", true);
+export const LineHeadStarStiffBlank = defineStarStiffHead("star_stiff_blank", "StarStiffBlank", false);
 
-function getSrcPath(lineWidth: number, size?: number) {
-  const height = getHeadBaseHeight(lineWidth, size);
+function getStarPoints(height: number): IVec2[] {
   const unitR = (Math.PI * 2) / 5;
 
   const outerRadius = height / 2;

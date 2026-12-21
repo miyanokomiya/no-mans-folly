@@ -266,6 +266,7 @@ exports[`struct > createSVGElementInfo > should return SVG info of line heads > 
           "attributes": {
             "cx": 100,
             "cy": 100,
+            "fill": undefined,
             "rx": 6,
             "ry": 6,
           },
@@ -344,6 +345,7 @@ exports[`struct > createSVGElementInfo > should return SVG info of line heads > 
           "attributes": {
             "cx": 100,
             "cy": 100,
+            "fill": undefined,
             "rx": 6,
             "ry": 6,
           },
