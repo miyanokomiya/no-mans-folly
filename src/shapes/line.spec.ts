@@ -22,6 +22,8 @@ import { createLineHead } from "./lineHeads";
 import { struct as groupStruct } from "./group";
 import { newShapeComposite } from "../composables/shapeComposite";
 import { TextShape } from "./text";
+import { createFillStyle } from "../utils/fillStyle";
+import { createStrokeStyle } from "../utils/strokeStyle";
 
 describe("struct", () => {
   describe("create", () => {
@@ -52,6 +54,68 @@ describe("struct", () => {
         attachmentMap: new Map(),
       });
       expect(ctx.stroke).toHaveBeenCalled();
+    });
+
+    describe("line heads", () => {
+      function renderAndGetHeadWidth(shape: ReturnType<typeof struct.create>) {
+        const lineWidths: number[] = [];
+        const ctx: any = {
+          beginPath: vi.fn(),
+          closePath: vi.fn(),
+          lineTo: vi.fn(),
+          moveTo: vi.fn(),
+          fill: vi.fn(),
+          stroke: vi.fn(() => lineWidths.push(ctx._lineWidth)),
+          setLineDash: vi.fn(),
+          save: vi.fn(() => ctx._stack.push(ctx._lineWidth)),
+          restore: vi.fn(() => (ctx._lineWidth = ctx._stack.pop())),
+          _stack: [] as number[],
+          clip: vi.fn(),
+          rect: vi.fn(),
+          get lineWidth() {
+            return ctx._lineWidth;
+          },
+          set lineWidth(v: number) {
+            // Canvas ignores non-positive values.
+            if (v > 0) ctx._lineWidth = v;
+          },
+          _lineWidth: 99,
+        };
+        vi.stubGlobal(
+          "Path2D",
+          class {
+            rect() {}
+            moveTo() {}
+            lineTo() {}
+            closePath() {}
+          },
+        );
+        struct.render(ctx, shape, {
+          shapeMap: { [shape.id]: shape },
+          treeNodeMap: { [shape.id]: { id: shape.id, children: [] } },
+          getStruct: getCommonStruct,
+          lineJumpMap: new Map(),
+          renderingPaths: new Set(),
+          attachmentMap: new Map(),
+        });
+        vi.unstubAllGlobals();
+        // The last stroke belongs to the head.
+        return lineWidths[lineWidths.length - 1];
+      }
+
+      test.each([
+        [false, false],
+        [false, true],
+        [true, false],
+        [true, true],
+      ])("should render heads based on the stroke width: fill.disabled=%s, stroke.disabled=%s", (f, s) => {
+        const shape = struct.create({
+          fill: createFillStyle({ disabled: f }),
+          stroke: createStrokeStyle({ width: 3, disabled: s }),
+          qHead: createLineHead("closed_blank"),
+        });
+        expect(renderAndGetHeadWidth(shape)).toBe(3);
+      });
     });
   });
 

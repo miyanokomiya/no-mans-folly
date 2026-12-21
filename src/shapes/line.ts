@@ -134,6 +134,7 @@ export const struct: ShapeStruct<LineShape> = {
     const treeNode = shapeContext?.treeNodeMap[shape.id];
     const hasLabels = treeNode && treeNode.children.length > 0;
     const { pAffine, qAffine } = getHeadAffines(shape);
+    const headWidth = getLineHeadWidth(shape);
     const attachments = shapeContext?.attachmentMap
       .get(shape.id)
       ?.filter((id) => shapeContext.shapeMap[id].attachment?.clipout);
@@ -152,13 +153,13 @@ export const struct: ShapeStruct<LineShape> = {
 
     if (clipoutRenderer && pAffine) {
       clipoutRenderer.applyClip((region) => {
-        clipLineHead(region, shape.pHead!, pAffine, ctx.lineWidth);
+        clipLineHead(region, shape.pHead!, pAffine, headWidth);
       });
     }
 
     if (clipoutRenderer && qAffine) {
       clipoutRenderer.applyClip((region) => {
-        clipLineHead(region, shape.qHead!, qAffine, ctx.lineWidth);
+        clipLineHead(region, shape.qHead!, qAffine, headWidth);
       });
     }
 
@@ -198,12 +199,18 @@ export const struct: ShapeStruct<LineShape> = {
       ctx.restore();
     }
 
+    if (pAffine || qAffine) {
+      // Set the head style explicitly so it doesn't depend on the context's state.
+      // => "ctx.lineWidth = 0" is ignored by canvas, so disabled stroke would leave the previous width.
+      applyStrokeStyle(ctx, { ...shape.stroke, dash: undefined, disabled: false, width: headWidth });
+    }
+
     if (pAffine) {
-      renderLineHead(ctx, shape.pHead!, pAffine, ctx.lineWidth);
+      renderLineHead(ctx, shape.pHead!, pAffine, headWidth);
     }
 
     if (qAffine) {
-      renderLineHead(ctx, shape.qHead!, qAffine, ctx.lineWidth);
+      renderLineHead(ctx, shape.qHead!, qAffine, headWidth);
     }
   },
   createSVGElementInfo(shape, shapeContext) {
@@ -215,7 +222,7 @@ export const struct: ShapeStruct<LineShape> = {
     const attachments = shapeContext?.attachmentMap
       .get(shape.id)
       ?.filter((id) => shapeContext.shapeMap[id].attachment?.clipout);
-    const defaultWidth = getStrokeWidth({ ...shape.stroke, disabled: false });
+    const defaultWidth = getLineHeadWidth(shape);
 
     const clipoutRenderer = newSVGClipoutRenderer({
       clipId: `clip-${shape.id}`,
@@ -313,12 +320,12 @@ export const struct: ShapeStruct<LineShape> = {
   isPointOn(shape, p, shapeContext, scale = 1) {
     const affines = getHeadAffines(shape);
     if (shape.pHead && affines.pAffine) {
-      const srcPath = getLineHeadWrapperSrcPath(shape.pHead, shape.stroke.width ?? 1);
+      const srcPath = getLineHeadWrapperSrcPath(shape.pHead, getLineHeadWidth(shape));
       const polygon = srcPath.map((p) => applyAffine(affines.pAffine!, p));
       if (isOnPolygon(p, polygon)) return true;
     }
     if (shape.qHead && affines.qAffine) {
-      const srcPath = getLineHeadWrapperSrcPath(shape.qHead, shape.stroke.width ?? 1);
+      const srcPath = getLineHeadWrapperSrcPath(shape.qHead, getLineHeadWidth(shape));
       const polygon = srcPath.map((p) => applyAffine(affines.qAffine!, p));
       if (isOnPolygon(p, polygon)) return true;
     }
@@ -876,11 +883,19 @@ function getLineStrokeWidth(shape: Pick<LineShape, "fill" | "stroke">): number {
   return getStrokeWidth(shape.stroke) * (shape.fill.disabled ? 1 : 0.8);
 }
 
+/**
+ * Returns the line width that line heads are based on.
+ * Heads always follow the stroke width regardless of "disabled" of the stroke and the fill.
+ */
+export function getLineHeadWidth(shape: Pick<LineShape, "stroke">): number {
+  return getStrokeWidth({ ...shape.stroke, disabled: false });
+}
+
 function getHeadAffines(shape: LineShape): { pAffine?: AffineMatrix; qAffine?: AffineMatrix } {
   let pAffine: AffineMatrix | undefined;
   if (shape.pHead) {
     const p = shape.p;
-    const r = getRadianP(shape, getLineHeadRotationOriginDistance(shape.pHead, getLineStrokeWidth(shape)));
+    const r = getRadianP(shape, getLineHeadRotationOriginDistance(shape.pHead, getLineHeadWidth(shape)));
     const sin = Math.sin(r);
     const cos = Math.cos(r);
     pAffine = multiAffines([
@@ -892,7 +907,7 @@ function getHeadAffines(shape: LineShape): { pAffine?: AffineMatrix; qAffine?: A
   let qAffine: AffineMatrix | undefined;
   if (shape.qHead) {
     const q = shape.q;
-    const r = getRadianQ(shape, getLineHeadRotationOriginDistance(shape.qHead, getLineStrokeWidth(shape)));
+    const r = getRadianQ(shape, getLineHeadRotationOriginDistance(shape.qHead, getLineHeadWidth(shape)));
     const sin = Math.sin(r);
     const cos = Math.cos(r);
     qAffine = multiAffines([
@@ -984,11 +999,11 @@ function getWrapperRectWithoutRotation(
     const affines = getHeadAffines(shape);
     const headRects: IRectangle[] = [];
     if (shape.pHead && affines.pAffine) {
-      const srcPath = getLineHeadWrapperSrcPath(shape.pHead, shape.stroke.width ?? 1);
+      const srcPath = getLineHeadWrapperSrcPath(shape.pHead, getLineHeadWidth(shape));
       headRects.push(getOuterRectangle([srcPath.map((p) => applyAffine(affines.pAffine!, p))]));
     }
     if (shape.qHead && affines.qAffine) {
-      const srcPath = getLineHeadWrapperSrcPath(shape.qHead, shape.stroke.width ?? 1);
+      const srcPath = getLineHeadWrapperSrcPath(shape.qHead, getLineHeadWidth(shape));
       headRects.push(getOuterRectangle([srcPath.map((p) => applyAffine(affines.qAffine!, p))]));
     }
     rect = headRects.length > 0 ? getWrapperRect([rect, ...headRects]) : rect;
