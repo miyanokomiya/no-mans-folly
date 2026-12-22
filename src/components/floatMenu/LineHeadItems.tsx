@@ -1,4 +1,5 @@
-import { useCallback, useMemo } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { LineHead } from "../../models";
 import { PopupButton, PopupDirection } from "../atoms/PopupButton";
 
@@ -26,27 +27,41 @@ import iconHeadOneMany from "../../assets/icons/head_one_many.svg";
 import iconHeadZeroOne from "../../assets/icons/head_zero_one.svg";
 import iconHeadZeroMany from "../../assets/icons/head_zero_many.svg";
 import { SliderInput } from "../atoms/inputs/SliderInput";
+import { RadioSelectInput } from "../atoms/inputs/RadioSelectInput";
 import { DEFAULT_HEAD_SIZE } from "../../shapes/lineHeads/core";
 import { HighlightShapeMeta } from "../../composables/states/appCanvas/core";
 import { getLinePath, LineShape } from "../../shapes/line";
 
-const HEAD_TYPES = [
-  [
-    "none",
-    "open",
-    "closed_filled",
-    "closed_blank",
-    "diamond_filled",
-    "diamond_blank",
-    "dot_top_filled",
-    "dot_top_blank",
-    "dot_filled",
-    "dot_blank",
-    "star_stiff_filled",
-    "star_stiff_blank",
-  ],
-  ["er_one", "er_many", "er_one_only", "er_one_many", "er_zero_one", "er_zero_many"],
+const BASIC_HEAD_TYPES = [
+  "none",
+  "open",
+  "closed_filled",
+  "closed_blank",
+  "diamond_filled",
+  "diamond_blank",
+  "dot_top_filled",
+  "dot_top_blank",
+  "dot_filled",
+  "dot_blank",
+  "star_stiff_filled",
+  "star_stiff_blank",
 ];
+
+/**
+ * ER heads laid out by cardinality.
+ * Rows: minimum (zero, one, unspecified), columns: maximum (one, many).
+ */
+const ER_HEAD_ROWS: { label: string; types: [string, string] }[] = [
+  { label: "floatmenu.line_head.er_min_zero", types: ["er_zero_one", "er_zero_many"] },
+  { label: "floatmenu.line_head.er_min_one", types: ["er_one_only", "er_one_many"] },
+  { label: "floatmenu.line_head.er_min_unspecified", types: ["er_one", "er_many"] },
+];
+
+const ER_HEAD_TYPES = new Set(ER_HEAD_ROWS.flatMap((row) => row.types));
+
+type HeadTab = "basic" | "er";
+
+const INACTIVE_TAB_CLASS = " invisible h-0 -mt-2 overflow-hidden";
 
 const HEAD_ICONS = {
   none: iconHeadNone,
@@ -173,10 +188,17 @@ interface LineHeadPanelProps {
 }
 
 const LineHeadPanel: React.FC<LineHeadPanelProps> = ({ head, onChange, flip }) => {
+  const { t, i18n } = useTranslation();
+  const [hoveredType, setHoveredType] = useState<string>();
+  const selectedType = head?.type ?? "none";
+  // Open the tab containing the selected head.
+  const [tab, setTab] = useState<HeadTab>(() => (ER_HEAD_TYPES.has(selectedType) ? "er" : "basic"));
+
   const handleTypeChange = useCallback(
     (e: React.MouseEvent) => {
       const type = e.currentTarget.getAttribute("data-type");
-      if (!type || type === "none") {
+      // Clicking the selected head again clears it.
+      if (!type || type === "none" || type === head?.type) {
         onChange?.(undefined);
       } else {
         onChange?.({ ...head, type });
@@ -193,38 +215,45 @@ const LineHeadPanel: React.FC<LineHeadPanelProps> = ({ head, onChange, flip }) =
     [head, onChange],
   );
 
+  const handleTypeEnter = useCallback((e: React.PointerEvent) => {
+    setHoveredType(e.currentTarget.getAttribute("data-type") ?? undefined);
+  }, []);
+
+  const handleTypeLeave = useCallback(() => {
+    setHoveredType(undefined);
+  }, []);
+
   const iconStyle = useMemo(() => {
     return flip ? { transform: "scaleX(-1)" } : {};
   }, [flip]);
 
-  const items = useMemo(() => {
-    return HEAD_TYPES.map((group, i) => {
-      const groupItems = group.map((t) => {
-        const selected = head?.type ? head.type === t : t === "none";
-        return (
-          <button
-            key={t}
-            type="button"
-            className={"w-10 h-10 p-1 rounded-xs border" + (selected ? " border-cyan-400" : "")}
-            data-type={t}
-            onClick={handleTypeChange}
-          >
-            <img src={getHeadIcon(t)} alt={t} style={iconStyle} />
-          </button>
-        );
-      });
-      return (
-        <div key={i} className="w-max grid grid-cols-6">
-          {groupItems}
-        </div>
-      );
-    });
-  }, [head, handleTypeChange, iconStyle]);
+  const renderTypeButton = (type: string) => {
+    const selected = type === selectedType;
+    return (
+      <button
+        key={type}
+        type="button"
+        className={"w-10 h-10 p-1 rounded-xs border" + (selected ? " border-cyan-400" : "")}
+        data-type={type}
+        aria-label={t(`floatmenu.line_head.name.${type}`)}
+        onClick={handleTypeChange}
+        onPointerEnter={handleTypeEnter}
+        onPointerLeave={handleTypeLeave}
+      >
+        <img src={getHeadIcon(type)} alt={type} style={iconStyle} />
+      </button>
+    );
+  };
+
+  // Describe the hovered head, or the selected one when nothing is hovered.
+  // => The latter works for touch devices as well.
+  const describedType = hoveredType ?? selectedType;
+  const descKey = `floatmenu.line_head.desc.${describedType}`;
 
   return (
-    <div className="p-2">
-      <div className="flex items-center mb-1">
-        <span>Size:</span>
+    <div className="p-2 w-max flex flex-col gap-2">
+      <div className="flex items-center">
+        <span>{t("floatmenu.line_head.size")}:</span>
         <div className="ml-4 flex-1">
           <SliderInput
             value={head?.size ?? DEFAULT_HEAD_SIZE}
@@ -236,7 +265,44 @@ const LineHeadPanel: React.FC<LineHeadPanelProps> = ({ head, onChange, flip }) =
           />
         </div>
       </div>
-      <div>{items}</div>
+      <RadioSelectInput
+        value={tab}
+        options={[
+          {
+            value: "basic",
+            element: <span className="px-2 py-1 text-sm">{t("floatmenu.line_head.group_basic")}</span>,
+          },
+          { value: "er", element: <span className="px-2 py-1 text-sm">{t("floatmenu.line_head.group_er")}</span> },
+        ]}
+        onChange={setTab}
+      />
+      {/*
+        Keep both tabs rendered so that the panel keeps the width of the wider one.
+        The inactive one is collapsed so that the panel height follows the active one.
+      */}
+      <div className={"grid grid-cols-6" + (tab === "basic" ? "" : INACTIVE_TAB_CLASS)}>
+        {BASIC_HEAD_TYPES.map(renderTypeButton)}
+      </div>
+      <div
+        className={
+          "w-max grid grid-cols-[auto_repeat(2,4rem)] items-center justify-items-center gap-x-1 text-xs text-gray-500 whitespace-nowrap" +
+          (tab === "er" ? "" : INACTIVE_TAB_CLASS)
+        }
+      >
+        <span />
+        <span>{t("floatmenu.line_head.er_max_one")}</span>
+        <span>{t("floatmenu.line_head.er_max_many")}</span>
+        {ER_HEAD_ROWS.map((row) => (
+          <Fragment key={row.label}>
+            <span className="justify-self-end">{t(row.label)}</span>
+            {row.types.map(renderTypeButton)}
+          </Fragment>
+        ))}
+      </div>
+      <div className="border-t pt-1 h-14 w-0 min-w-full text-sm">
+        <p className="font-semibold">{t(`floatmenu.line_head.name.${describedType}`)}</p>
+        {i18n.exists(descKey) ? <p className="text-xs text-gray-600">{t(descKey)}</p> : undefined}
+      </div>
     </div>
   );
 };
