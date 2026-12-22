@@ -48,7 +48,9 @@ export const DEFAULT_HEAD_STROKE_RATIO = 1;
  * => The geometry of the head still derives from the line width so that the head keeps its proportions.
  */
 export function getHeadStrokeRatio(head: LineHead): number {
-  return head.strokeRatio ?? DEFAULT_HEAD_STROKE_RATIO;
+  const ratio = head.strokeRatio;
+  // Invalid values can come from external data. Canvas ignores them while SVG doesn't.
+  return ratio !== undefined && Number.isFinite(ratio) && ratio > 0 ? ratio : DEFAULT_HEAD_STROKE_RATIO;
 }
 
 export function getHeadBaseHeight(lineWidth: number, size = DEFAULT_HEAD_SIZE): number {
@@ -131,10 +133,23 @@ export function defineLineHead<T extends LineHead>(def: LineHeadDefinition<T>): 
       return def.create(arg);
     },
     render(ctx, head, transform, lineWidth) {
-      getTransformed(head, transform, lineWidth).draw.forEach((p) => renderLineHeadPrimitive(ctx, p));
+      const draw = getTransformed(head, transform, lineWidth).draw;
+      const strokeWidth = getCustomStrokeWidth(head, lineWidth);
+      if (strokeWidth === undefined) {
+        draw.forEach((p) => renderLineHeadPrimitive(ctx, p));
+        return;
+      }
+
+      ctx.lineWidth = strokeWidth;
+      draw.forEach((p) => renderLineHeadPrimitive(ctx, p));
+      // Restore the width so that it doesn't affect following rendering.
+      ctx.lineWidth = lineWidth;
     },
     createSVGElementInfo(head, transform, lineWidth) {
-      const elements = getTransformed(head, transform, lineWidth).draw.map(createLineHeadPrimitiveSVGElementInfo);
+      const strokeWidth = getCustomStrokeWidth(head, lineWidth);
+      const elements = getTransformed(head, transform, lineWidth).draw.map((p) =>
+        createLineHeadPrimitiveSVGElementInfo(p, p.stroked === false ? undefined : strokeWidth),
+      );
       if (elements.length === 0) return undefined;
       return elements.length === 1 ? elements[0] : { tag: "g", children: elements };
     },
@@ -199,10 +214,25 @@ function renderLineHeadPrimitive(ctx: CanvasCTX, p: LineHeadPrimitive) {
   }
 }
 
-function createLineHeadPrimitiveSVGElementInfo(p: LineHeadPrimitive): SVGElementInfo {
+/**
+ * Returns undefined when the head should be stroked with the line width.
+ * => Callers can leave the output as it is in that case.
+ */
+function getCustomStrokeWidth(head: LineHead, lineWidth: number): number | undefined {
+  const ratio = getHeadStrokeRatio(head);
+  return ratio === DEFAULT_HEAD_STROKE_RATIO ? undefined : lineWidth * ratio;
+}
+
+/**
+ * "strokeWidth" should be undefined when it's the same as the line width that the parent element has.
+ */
+function createLineHeadPrimitiveSVGElementInfo(p: LineHeadPrimitive, strokeWidth?: number): SVGElementInfo {
   const fill = p.filled ? undefined : "none";
   // Add the attribute only when it's needed so that output of other primitives stays the same.
-  const stroke = p.stroked === false ? { stroke: "none" } : {};
+  const stroke = {
+    ...(p.stroked === false ? { stroke: "none" } : {}),
+    ...(strokeWidth !== undefined ? { "stroke-width": strokeWidth } : {}),
+  };
   switch (p.kind) {
     case "path":
       return {

@@ -1,6 +1,6 @@
 import { IVec2 } from "okageo";
 import { LineHead } from "../../models";
-import { defineLineHead, getHeadBaseHeight } from "./core";
+import { defineLineHead, getHeadBaseHeight, LineHeadPrimitive } from "./core";
 
 /**
  * Rotation doesn't matter to dot heads.
@@ -39,11 +39,11 @@ export const LineHeadBullseye = defineLineHead<LineHead>({
     // Keep the gap wide enough so that it doesn't get squashed when the head is small.
     const gap = Math.max(lineWidth * 0.75, r * 0.3);
     const innerR = Math.max(lineWidth / 4, r - lineWidth / 2 - gap);
+    const ring: LineHeadPrimitive = { kind: "circle", c: { x: 0, y: 0 }, r };
     return {
-      draw: [
-        { kind: "circle", c: { x: 0, y: 0 }, r },
-        { kind: "circle", c: { x: 0, y: 0 }, r: innerR, filled: true, stroked: false },
-      ],
+      draw: [ring, { kind: "circle", c: { x: 0, y: 0 }, r: innerR, filled: true, stroked: false }],
+      // Clip by the ring only. Nested clip paths cancel each other out by the even-odd rule.
+      clip: [ring],
     };
   },
 });

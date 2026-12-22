@@ -300,6 +300,12 @@ describe("struct", () => {
       expect(thick.y).toBeCloseTo(normal.y - 4 / 1.9);
     });
 
+    test("should ignore unknown heads to derive bounds", () => {
+      const base = { p: { x: 0, y: 0 }, q: { x: 100, y: 0 } };
+      const rect = struct.getWrapperRect(struct.create({ ...base, qHead: { type: "unknown_type" } }), undefined, true);
+      expect(rect).toEqual(struct.getWrapperRect(struct.create(base), undefined, true));
+    });
+
     test("should include child labels when includeBounds is set true", () => {
       const line = struct.create({ id: "a", p: { x: 0, y: 0 }, q: { x: 10, y: 0 } });
       const label = createShape<TextShape>(getCommonStruct, "text", {

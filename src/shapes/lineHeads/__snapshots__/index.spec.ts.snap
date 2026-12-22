@@ -44,6 +44,10 @@ exports[`line heads > should clip the line in front of the open arrow wings when
   ],
   "render": [
     [
+      "set:lineWidth",
+      1,
+    ],
+    [
       "beginPath",
     ],
     [
@@ -64,12 +68,17 @@ exports[`line heads > should clip the line in front of the open arrow wings when
     [
       "stroke",
     ],
+    [
+      "set:lineWidth",
+      2,
+    ],
   ],
   "rotationOriginDistance": 12,
   "svg": {
     "attributes": {
       "d": "M 2.607695 8.803848 L 10 20 L -3.392305 19.196152",
       "fill": "none",
+      "stroke-width": 1,
     },
     "tag": "path",
   },
@@ -219,20 +228,6 @@ exports[`line heads > should keep the behavior of bullseye 1`] = `
           6.283185,
           true,
         ],
-        [
-          "moveTo",
-          13.2,
-          20,
-        ],
-        [
-          "arc",
-          10,
-          20,
-          3.2,
-          0,
-          6.283185,
-          true,
-        ],
       ],
       "render": [
         [
@@ -301,7 +296,7 @@ exports[`line heads > should keep the behavior of bullseye 1`] = `
         ],
         "tag": "g",
       },
-      "svgClip": "M 4 20 a 6 6 0 0 0 12 0 a 6 6 0 0 0 -12 0 M 6.8 20 a 3.2 3.2 0 0 0 6.4 0 a 3.2 3.2 0 0 0 -6.4 0",
+      "svgClip": "M 4 20 a 6 6 0 0 0 12 0 a 6 6 0 0 0 -12 0",
       "wrapperSrcPath": [
         {
           "x": -6,
@@ -333,20 +328,6 @@ exports[`line heads > should keep the behavior of bullseye 1`] = `
           10,
           20,
           3,
-          0,
-          6.283185,
-          true,
-        ],
-        [
-          "moveTo",
-          10.5,
-          20,
-        ],
-        [
-          "arc",
-          10,
-          20,
-          0.5,
           0,
           6.283185,
           true,
@@ -419,7 +400,7 @@ exports[`line heads > should keep the behavior of bullseye 1`] = `
         ],
         "tag": "g",
       },
-      "svgClip": "M 7 20 a 3 3 0 0 0 6 0 a 3 3 0 0 0 -6 0 M 9.5 20 a 0.5 0.5 0 0 0 1 0 a 0.5 0.5 0 0 0 -1 0",
+      "svgClip": "M 7 20 a 3 3 0 0 0 6 0 a 3 3 0 0 0 -6 0",
       "wrapperSrcPath": [
         {
           "x": -3,

@@ -1,7 +1,7 @@
 import { describe, test, expect } from "vitest";
 import { IVec2 } from "okageo";
 import { LineHead } from "../../models";
-import { defineLineHead, getHeadBaseHeight, getLineHeadPrimitivesBounds } from "./core";
+import { defineLineHead, getHeadBaseHeight, getHeadStrokeRatio, getLineHeadPrimitivesBounds } from "./core";
 import { newCanvasRecorder } from "./testUtils";
 
 describe("getHeadBaseHeight", () => {
@@ -10,6 +10,21 @@ describe("getHeadBaseHeight", () => {
     expect(getHeadBaseHeight(3, 0)).toBe(0);
     expect(getHeadBaseHeight(3, 2)).toBe(6);
     expect(getHeadBaseHeight(3, 4)).toBe(12);
+  });
+});
+
+describe("getHeadStrokeRatio", () => {
+  test("should return the ratio when it's valid", () => {
+    expect(getHeadStrokeRatio({ type: "a", strokeRatio: 0.5 })).toBe(0.5);
+    expect(getHeadStrokeRatio({ type: "a", strokeRatio: 3 })).toBe(3);
+  });
+
+  test("should fall back to 1 when the ratio is missing or invalid", () => {
+    expect(getHeadStrokeRatio({ type: "a" })).toBe(1);
+    expect(getHeadStrokeRatio({ type: "a", strokeRatio: 0 })).toBe(1);
+    expect(getHeadStrokeRatio({ type: "a", strokeRatio: -1 })).toBe(1);
+    expect(getHeadStrokeRatio({ type: "a", strokeRatio: NaN })).toBe(1);
+    expect(getHeadStrokeRatio({ type: "a", strokeRatio: Infinity })).toBe(1);
   });
 });
 
@@ -192,6 +207,56 @@ describe("defineLineHead", () => {
       getShape: () => ({ draw: [{ kind: "path", points: triangle }], fixedRotation: true }),
     });
     expect(fixed.getWrapperPath(create(), rotate90, 1)[1]).toEqual({ x: 0, y: 15 });
+  });
+});
+
+describe("defineLineHead: stroke ratio", () => {
+  const struct = defineLineHead<LineHead>({
+    label: "Test",
+    create: (arg) => ({ ...arg, type: "test" }),
+    getShape: () => ({
+      draw: [
+        {
+          kind: "path",
+          points: [
+            { x: 0, y: 0 },
+            { x: -10, y: 0 },
+          ],
+        },
+        {
+          kind: "path",
+          points: [
+            { x: 0, y: -5 },
+            { x: 0, y: 5 },
+          ],
+        },
+        { kind: "circle", c: { x: 0, y: 0 }, r: 3, filled: true, stroked: false },
+      ],
+    }),
+  });
+
+  test("should stroke the head with the ratio", () => {
+    const recorder = newCanvasRecorder();
+    struct.render(recorder.target as any, { type: "test", strokeRatio: 0.5 }, [1, 0, 0, 1, 0, 0], 4);
+    const widths = recorder.log.filter((l: any) => l[0] === "set:lineWidth").map((l: any) => l[1]);
+    // The last one restores the line width so that it doesn't leak into following rendering.
+    expect(widths).toEqual([2, 4]);
+    expect(recorder.target.lineWidth).toBe(4);
+  });
+
+  test("should not touch the line width when the ratio is 1", () => {
+    const recorder = newCanvasRecorder();
+    struct.render(recorder.target as any, { type: "test" }, [1, 0, 0, 1, 0, 0], 4);
+    expect(recorder.log.some((l: any) => l[0] === "set:lineWidth")).toBe(false);
+  });
+
+  test("should add stroke width to stroked SVG elements only when the ratio is not 1", () => {
+    const info = struct.createSVGElementInfo({ type: "test", strokeRatio: 0.5 }, [1, 0, 0, 1, 0, 0], 4);
+    const widths = info!.children!.map((c: any) => c.attributes["stroke-width"]);
+    expect(widths).toEqual([2, 2, undefined]);
+
+    const normal = struct.createSVGElementInfo({ type: "test" }, [1, 0, 0, 1, 0, 0], 4);
+    expect(normal!.children!.map((c: any) => c.attributes["stroke-width"])).toEqual([undefined, undefined, undefined]);
   });
 });
 
