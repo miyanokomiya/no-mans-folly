@@ -137,3 +137,65 @@ export const LineHeadCross = defineLineHead<LineHead>({
     };
   },
 });
+
+/**
+ * A slash crossing the line near the tip.
+ */
+export const LineHeadSlash = defineLineHead<LineHead>({
+  label: "Slash",
+  create: (arg) => ({ ...arg, type: "slash" }),
+  getShape(head, lineWidth) {
+    const h = getHeadBaseHeight(lineWidth, head.size);
+    return {
+      draw: [
+        {
+          kind: "path",
+          points: [
+            { x: -h * 0.75, y: h / 2 },
+            { x: -h * 0.25, y: -h / 2 },
+          ],
+        },
+      ],
+      // Give some depth so that the slash can be hit.
+      bounds: [
+        { x: -h * 0.75, y: -h / 2 },
+        { x: -h * 0.25, y: -h / 2 },
+        { x: -h * 0.25, y: h / 2 },
+        { x: -h * 0.75, y: h / 2 },
+      ],
+      rotationOriginDistance: h,
+    };
+  },
+});
+
+/**
+ * A hollow circle touching the tip with a plus inside it.
+ */
+export const LineHeadCirclePlus = defineLineHead<LineHead>({
+  label: "CirclePlus",
+  create: (arg) => ({ ...arg, type: "circle_plus" }),
+  getShape(head, lineWidth) {
+    const h = getHeadBaseHeight(lineWidth, head.size);
+    const r = h / 2;
+    return {
+      draw: [
+        { kind: "circle", c: { x: -r, y: 0 }, r },
+        {
+          kind: "path",
+          points: [
+            { x: -h, y: 0 },
+            { x: 0, y: 0 },
+          ],
+        },
+        {
+          kind: "path",
+          points: [
+            { x: -r, y: -r },
+            { x: -r, y: r },
+          ],
+        },
+      ],
+      rotationOriginDistance: h,
+    };
+  },
+});

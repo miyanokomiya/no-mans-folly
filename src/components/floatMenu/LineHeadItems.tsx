@@ -22,6 +22,9 @@ import iconHeadDiamondBlank from "../../assets/icons/head_diamond_blank.svg";
 import iconHeadStealthFilled from "../../assets/icons/head_stealth_filled.svg";
 import iconHeadStealthBlank from "../../assets/icons/head_stealth_blank.svg";
 import iconHeadBullseye from "../../assets/icons/head_bullseye.svg";
+import iconHeadSlash from "../../assets/icons/head_slash.svg";
+import iconHeadCirclePlus from "../../assets/icons/head_circle_plus.svg";
+import iconHeadCirclePlusStiff from "../../assets/icons/head_circle_plus_stiff.svg";
 import iconHeadSquareFilled from "../../assets/icons/head_square_filled.svg";
 import iconHeadSquareBlank from "../../assets/icons/head_square_blank.svg";
 import iconHeadBar from "../../assets/icons/head_bar.svg";
@@ -62,6 +65,8 @@ const ARROW_HEAD_TYPES = [
   "square_blank",
   "bar",
   "cross",
+  "slash",
+  "circle_plus",
 ];
 
 /**
@@ -78,6 +83,7 @@ const MARKER_HEAD_TYPES = [
   "star_stiff_blank",
   "cross_stiff",
   "bullseye",
+  "circle_plus_stiff",
 ];
 
 /**
@@ -118,6 +124,9 @@ const HEAD_ICONS = {
   stealth_filled: iconHeadStealthFilled,
   stealth_blank: iconHeadStealthBlank,
   bullseye: iconHeadBullseye,
+  slash: iconHeadSlash,
+  circle_plus: iconHeadCirclePlus,
+  circle_plus_stiff: iconHeadCirclePlusStiff,
   square_filled: iconHeadSquareFilled,
   square_blank: iconHeadSquareBlank,
   bar: iconHeadBar,

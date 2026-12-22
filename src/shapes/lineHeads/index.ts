@@ -13,6 +13,8 @@ import {
   LineHeadSquareBlank,
   LineHeadBar,
   LineHeadCross,
+  LineHeadSlash,
+  LineHeadCirclePlus,
 } from "./arrow";
 import {
   LineHeadDotBlank,
@@ -29,6 +31,7 @@ import {
   LineHeadSquareStiffFilled,
   LineHeadSquareStiffBlank,
   LineHeadCrossStiff,
+  LineHeadCirclePlusStiff,
 } from "./stiff";
 import {
   LineHeadErOne,
@@ -64,6 +67,9 @@ const STRUCTS: { [type: string]: LineHeadStruct<any> } = {
   cross_stiff: LineHeadCrossStiff,
   stealth_blank: LineHeadStealthBlank,
   bullseye: LineHeadBullseye,
+  slash: LineHeadSlash,
+  circle_plus: LineHeadCirclePlus,
+  circle_plus_stiff: LineHeadCirclePlusStiff,
 
   er_one: LineHeadErOne,
   er_many: LineHeadErMany,

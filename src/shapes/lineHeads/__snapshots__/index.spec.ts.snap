@@ -352,6 +352,492 @@ exports[`line heads > should keep the behavior of bullseye 1`] = `
 }
 `;
 
+exports[`line heads > should keep the behavior of circle_plus 1`] = `
+{
+  "createdType": "circle_plus",
+  "label": "CirclePlus",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          10.803848,
+          17,
+        ],
+        [
+          "arc",
+          4.803848,
+          17,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          4.803848,
+          17,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          -0.392305,
+          14,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          7.803848,
+          11.803848,
+        ],
+        [
+          "lineTo",
+          1.803848,
+          22.196152,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 12,
+      "size": undefined,
+      "svg": {
+        "children": [
+          {
+            "attributes": {
+              "cx": 4.803848,
+              "cy": 17,
+              "fill": "none",
+              "rx": 6,
+              "ry": 6,
+            },
+            "tag": "ellipse",
+          },
+          {
+            "attributes": {
+              "d": "M -0.392305 14 L 10 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 7.803848 11.803848 L 1.803848 22.196152",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M -1.196152 17 a 6 6 0 0 0 12 0 a 6 6 0 0 0 -12 0",
+      "wrapperSrcPath": [
+        {
+          "x": -12,
+          "y": -6,
+        },
+        {
+          "x": 0,
+          "y": -6,
+        },
+        {
+          "x": 0,
+          "y": 6,
+        },
+        {
+          "x": -12,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          10.401924,
+          18.5,
+        ],
+        [
+          "arc",
+          7.401924,
+          18.5,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          7.401924,
+          18.5,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4.803848,
+          17,
+        ],
+        [
+          "lineTo",
+          10,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          8.901924,
+          15.901924,
+        ],
+        [
+          "lineTo",
+          5.901924,
+          21.098076,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 6,
+      "size": 3,
+      "svg": {
+        "children": [
+          {
+            "attributes": {
+              "cx": 7.401924,
+              "cy": 18.5,
+              "fill": "none",
+              "rx": 3,
+              "ry": 3,
+            },
+            "tag": "ellipse",
+          },
+          {
+            "attributes": {
+              "d": "M 4.803848 17 L 10 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 8.901924 15.901924 L 5.901924 21.098076",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 4.401924 18.5 a 3 3 0 0 0 6 0 a 3 3 0 0 0 -6 0",
+      "wrapperSrcPath": [
+        {
+          "x": -6,
+          "y": -3,
+        },
+        {
+          "x": 0,
+          "y": -3,
+        },
+        {
+          "x": 0,
+          "y": 3,
+        },
+        {
+          "x": -6,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of circle_plus_stiff 1`] = `
+{
+  "createdType": "circle_plus_stiff",
+  "label": "CirclePlusStiff",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          16,
+          20,
+        ],
+        [
+          "arc",
+          10,
+          20,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          10,
+          20,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4,
+          20,
+        ],
+        [
+          "lineTo",
+          16,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          14,
+        ],
+        [
+          "lineTo",
+          10,
+          26,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": undefined,
+      "svg": {
+        "children": [
+          {
+            "attributes": {
+              "cx": 10,
+              "cy": 20,
+              "fill": "none",
+              "rx": 6,
+              "ry": 6,
+            },
+            "tag": "ellipse",
+          },
+          {
+            "attributes": {
+              "d": "M 4 20 L 16 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 10 14 L 10 26",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 4 20 a 6 6 0 0 0 12 0 a 6 6 0 0 0 -12 0",
+      "wrapperSrcPath": [
+        {
+          "x": -6,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": 6,
+        },
+        {
+          "x": -6,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          13,
+          20,
+        ],
+        [
+          "arc",
+          10,
+          20,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          10,
+          20,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          7,
+          20,
+        ],
+        [
+          "lineTo",
+          13,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          17,
+        ],
+        [
+          "lineTo",
+          10,
+          23,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": 3,
+      "svg": {
+        "children": [
+          {
+            "attributes": {
+              "cx": 10,
+              "cy": 20,
+              "fill": "none",
+              "rx": 3,
+              "ry": 3,
+            },
+            "tag": "ellipse",
+          },
+          {
+            "attributes": {
+              "d": "M 7 20 L 13 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 10 17 L 10 23",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 7 20 a 3 3 0 0 0 6 0 a 3 3 0 0 0 -6 0",
+      "wrapperSrcPath": [
+        {
+          "x": -3,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": 3,
+        },
+        {
+          "x": -3,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
 exports[`line heads > should keep the behavior of closed_blank 1`] = `
 {
   "createdType": "closed_blank",
@@ -4001,6 +4487,113 @@ exports[`line heads > should keep the behavior of open 1`] = `
         },
         {
           "x": -6,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of slash 1`] = `
+{
+  "createdType": "slash",
+  "label": "Slash",
+  "results": [
+    {
+      "clip": [],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          -0.794229,
+          20.696152,
+        ],
+        [
+          "lineTo",
+          10.401924,
+          13.303848,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 12,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "d": "M -0.794229 20.696152 L 10.401924 13.303848",
+          "fill": "none",
+        },
+        "tag": "path",
+      },
+      "svgClip": undefined,
+      "wrapperSrcPath": [
+        {
+          "x": -9,
+          "y": -6,
+        },
+        {
+          "x": -3,
+          "y": -6,
+        },
+        {
+          "x": -3,
+          "y": 6,
+        },
+        {
+          "x": -9,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4.602886,
+          20.348076,
+        ],
+        [
+          "lineTo",
+          10.200962,
+          16.651924,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": 6,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "d": "M 4.602886 20.348076 L 10.200962 16.651924",
+          "fill": "none",
+        },
+        "tag": "path",
+      },
+      "svgClip": undefined,
+      "wrapperSrcPath": [
+        {
+          "x": -4.5,
+          "y": -3,
+        },
+        {
+          "x": -1.5,
+          "y": -3,
+        },
+        {
+          "x": -1.5,
+          "y": 3,
+        },
+        {
+          "x": -4.5,
           "y": 3,
         },
       ],
