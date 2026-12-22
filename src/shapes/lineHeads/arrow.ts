@@ -59,3 +59,80 @@ function getDiamondPoints(h: number): IVec2[] {
 
 export const LineHeadDiamondFilled = definePolygonHead("diamond_filled", "DiamondFilled", getDiamondPoints, true);
 export const LineHeadDiamondBlank = definePolygonHead("diamond_blank", "DiamondBlank", getDiamondPoints, false);
+
+function getStealthPoints(h: number): IVec2[] {
+  return [
+    { x: 0, y: 0 },
+    { x: -h, y: -h / 2 },
+    { x: -h * 0.7, y: 0 },
+    { x: -h, y: h / 2 },
+  ];
+}
+
+export const LineHeadStealthFilled = definePolygonHead("stealth_filled", "StealthFilled", getStealthPoints, true);
+
+function getSquarePoints(h: number): IVec2[] {
+  return [
+    { x: 0, y: -h / 2 },
+    { x: 0, y: h / 2 },
+    { x: -h, y: h / 2 },
+    { x: -h, y: -h / 2 },
+  ];
+}
+
+export const LineHeadSquareFilled = definePolygonHead("square_filled", "SquareFilled", getSquarePoints, true);
+export const LineHeadSquareBlank = definePolygonHead("square_blank", "SquareBlank", getSquarePoints, false);
+
+export const LineHeadBar = defineLineHead<LineHead>({
+  label: "Bar",
+  create: (arg) => ({ ...arg, type: "bar" }),
+  getShape(head, lineWidth) {
+    const h = getHeadBaseHeight(lineWidth, head.size);
+    return {
+      draw: [
+        {
+          kind: "path",
+          points: [
+            { x: 0, y: -h / 2 },
+            { x: 0, y: h / 2 },
+          ],
+        },
+      ],
+      // Give some depth so that the bar can be hit.
+      bounds: [
+        { x: 0, y: -h / 2 },
+        { x: 0, y: h / 2 },
+        { x: -h / 4, y: h / 2 },
+        { x: -h / 4, y: -h / 2 },
+      ],
+      // Leave the rotation origin undefined so that the bar follows the tangent at the tip.
+    };
+  },
+});
+
+export const LineHeadCross = defineLineHead<LineHead>({
+  label: "Cross",
+  create: (arg) => ({ ...arg, type: "cross" }),
+  getShape(head, lineWidth) {
+    const h = getHeadBaseHeight(lineWidth, head.size);
+    return {
+      draw: [
+        {
+          kind: "path",
+          points: [
+            { x: -h, y: -h / 2 },
+            { x: 0, y: h / 2 },
+          ],
+        },
+        {
+          kind: "path",
+          points: [
+            { x: -h, y: h / 2 },
+            { x: 0, y: -h / 2 },
+          ],
+        },
+      ],
+      rotationOriginDistance: h,
+    };
+  },
+});

@@ -19,6 +19,11 @@ import iconHeadStartStiffBlank from "../../assets/icons/head_star_stiff_blank.sv
 
 import iconHeadDiamondFilled from "../../assets/icons/head_diamond_filled.svg";
 import iconHeadDiamondBlank from "../../assets/icons/head_diamond_blank.svg";
+import iconHeadStealthFilled from "../../assets/icons/head_stealth_filled.svg";
+import iconHeadSquareFilled from "../../assets/icons/head_square_filled.svg";
+import iconHeadSquareBlank from "../../assets/icons/head_square_blank.svg";
+import iconHeadBar from "../../assets/icons/head_bar.svg";
+import iconHeadCross from "../../assets/icons/head_cross.svg";
 
 import iconHeadOne from "../../assets/icons/head_one.svg";
 import iconHeadMany from "../../assets/icons/head_many.svg";
@@ -32,20 +37,29 @@ import { DEFAULT_HEAD_SIZE } from "../../shapes/lineHeads/core";
 import { HighlightShapeMeta } from "../../composables/states/appCanvas/core";
 import { getLinePath, LineShape } from "../../shapes/line";
 
-const BASIC_HEAD_TYPES = [
+/**
+ * Heads rotated along with the line.
+ */
+const ARROW_HEAD_TYPES = [
   "none",
   "open",
   "closed_filled",
   "closed_blank",
   "diamond_filled",
   "diamond_blank",
+  "stealth_filled",
   "dot_top_filled",
   "dot_top_blank",
-  "dot_filled",
-  "dot_blank",
-  "star_stiff_filled",
-  "star_stiff_blank",
+  "square_filled",
+  "square_blank",
+  "bar",
+  "cross",
 ];
+
+/**
+ * Heads whose look doesn't depend on the direction of the line.
+ */
+const MARKER_HEAD_TYPES = ["dot_filled", "dot_blank", "star_stiff_filled", "star_stiff_blank"];
 
 /**
  * ER heads laid out by cardinality.
@@ -59,7 +73,13 @@ const ER_HEAD_ROWS: { label: string; types: [string, string] }[] = [
 
 const ER_HEAD_TYPES = new Set(ER_HEAD_ROWS.flatMap((row) => row.types));
 
-type HeadTab = "basic" | "er";
+type HeadTab = "arrow" | "marker" | "er";
+
+function getHeadTab(type: string): HeadTab {
+  if (ER_HEAD_TYPES.has(type)) return "er";
+  if (MARKER_HEAD_TYPES.includes(type)) return "marker";
+  return "arrow";
+}
 
 const INACTIVE_TAB_CLASS = " invisible h-0 -mt-2 overflow-hidden";
 
@@ -76,6 +96,11 @@ const HEAD_ICONS = {
   dot_filled: iconHeadDotFilled,
   star_stiff_filled: iconHeadStartStiffFilled,
   star_stiff_blank: iconHeadStartStiffBlank,
+  stealth_filled: iconHeadStealthFilled,
+  square_filled: iconHeadSquareFilled,
+  square_blank: iconHeadSquareBlank,
+  bar: iconHeadBar,
+  cross: iconHeadCross,
 
   er_one: iconHeadOne,
   er_many: iconHeadMany,
@@ -192,7 +217,7 @@ const LineHeadPanel: React.FC<LineHeadPanelProps> = ({ head, onChange, flip }) =
   const [hoveredType, setHoveredType] = useState<string>();
   const selectedType = head?.type ?? "none";
   // Open the tab containing the selected head.
-  const [tab, setTab] = useState<HeadTab>(() => (ER_HEAD_TYPES.has(selectedType) ? "er" : "basic"));
+  const [tab, setTab] = useState<HeadTab>(() => getHeadTab(selectedType));
 
   const handleTypeChange = useCallback(
     (e: React.MouseEvent) => {
@@ -267,21 +292,21 @@ const LineHeadPanel: React.FC<LineHeadPanelProps> = ({ head, onChange, flip }) =
       </div>
       <RadioSelectInput
         value={tab}
-        options={[
-          {
-            value: "basic",
-            element: <span className="px-2 py-1 text-sm">{t("floatmenu.line_head.group_basic")}</span>,
-          },
-          { value: "er", element: <span className="px-2 py-1 text-sm">{t("floatmenu.line_head.group_er")}</span> },
-        ]}
+        options={(["arrow", "marker", "er"] as const).map((value) => ({
+          value,
+          element: <span className="px-2 py-1 text-sm">{t(`floatmenu.line_head.group_${value}`)}</span>,
+        }))}
         onChange={setTab}
       />
       {/*
-        Keep both tabs rendered so that the panel keeps the width of the wider one.
+        Keep all tabs rendered so that the panel keeps the width of the widest one.
         The inactive one is collapsed so that the panel height follows the active one.
       */}
-      <div className={"grid grid-cols-6" + (tab === "basic" ? "" : INACTIVE_TAB_CLASS)}>
-        {BASIC_HEAD_TYPES.map(renderTypeButton)}
+      <div className={"grid grid-cols-6" + (tab === "arrow" ? "" : INACTIVE_TAB_CLASS)}>
+        {ARROW_HEAD_TYPES.map(renderTypeButton)}
+      </div>
+      <div className={"grid grid-cols-6" + (tab === "marker" ? "" : INACTIVE_TAB_CLASS)}>
+        {MARKER_HEAD_TYPES.map(renderTypeButton)}
       </div>
       <div
         className={

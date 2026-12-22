@@ -7,6 +7,11 @@ import {
   LineHeadClosedBlankStruct,
   LineHeadDiamondFilled,
   LineHeadDiamondBlank,
+  LineHeadStealthFilled,
+  LineHeadSquareFilled,
+  LineHeadSquareBlank,
+  LineHeadBar,
+  LineHeadCross,
 } from "./arrow";
 import { LineHeadDotBlank, LineHeadDotFilled, LineHeadDotTopFilled, LineHeadDotTopBlank } from "./dot";
 import { LineHeadStarStiffFilled, LineHeadStarStiffBlank } from "./star_stiff";
@@ -32,6 +37,11 @@ const STRUCTS: { [type: string]: LineHeadStruct<any> } = {
   diamond_blank: LineHeadDiamondBlank,
   star_stiff_filled: LineHeadStarStiffFilled,
   star_stiff_blank: LineHeadStarStiffBlank,
+  stealth_filled: LineHeadStealthFilled,
+  square_filled: LineHeadSquareFilled,
+  square_blank: LineHeadSquareBlank,
+  bar: LineHeadBar,
+  cross: LineHeadCross,
 
   er_one: LineHeadErOne,
   er_many: LineHeadErMany,
