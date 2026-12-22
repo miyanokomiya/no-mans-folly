@@ -1,5 +1,96 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`line heads > should clip the line in front of the open arrow wings when its stroke is thinner 1`] = `
+{
+  "clip": [
+    [
+      "moveTo",
+      10,
+      20,
+    ],
+    [
+      "lineTo",
+      7.767949,
+      19.866025,
+    ],
+    [
+      "lineTo",
+      7.767949,
+      19.866025,
+    ],
+    [
+      "lineTo",
+      10.366025,
+      21.366025,
+    ],
+    [
+      "lineTo",
+      11.366025,
+      19.633975,
+    ],
+    [
+      "lineTo",
+      8.767949,
+      18.133975,
+    ],
+    [
+      "lineTo",
+      8.767949,
+      18.133975,
+    ],
+    [
+      "closePath",
+    ],
+  ],
+  "render": [
+    [
+      "beginPath",
+    ],
+    [
+      "moveTo",
+      2.607695,
+      8.803848,
+    ],
+    [
+      "lineTo",
+      10,
+      20,
+    ],
+    [
+      "lineTo",
+      -3.392305,
+      19.196152,
+    ],
+    [
+      "stroke",
+    ],
+  ],
+  "rotationOriginDistance": 12,
+  "svg": {
+    "attributes": {
+      "d": "M 2.607695 8.803848 L 10 20 L -3.392305 19.196152",
+      "fill": "none",
+    },
+    "tag": "path",
+  },
+  "svgClip": "M 10 20 L 7.767949 19.866025 L 7.767949 19.866025 L 10.366025 21.366025 L 11.366025 19.633975 L 8.767949 18.133975 L 8.767949 18.133975 Z",
+  "wrapperSrcPath": [
+    {
+      "x": -12,
+      "y": -6,
+    },
+    {
+      "x": 0,
+      "y": 0,
+    },
+    {
+      "x": -12,
+      "y": 6,
+    },
+  ],
+}
+`;
+
 exports[`line heads > should keep the behavior of bar 1`] = `
 {
   "createdType": "bar",

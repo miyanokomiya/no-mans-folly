@@ -177,6 +177,7 @@ const en = {
       grow_direction: "Grow direction",
       line_head: {
         size: "Size",
+        stroke_ratio: "Stroke",
         group_arrow: "Arrows",
         group_marker: "Markers",
         group_er: "ER",
@@ -428,6 +429,7 @@ const ja: TranslationResource = {
       grow_direction: "拡大方向",
       line_head: {
         size: "サイズ",
+        stroke_ratio: "線の太さ",
         group_arrow: "矢印",
         group_marker: "マーカー",
         group_er: "ER",

@@ -41,6 +41,16 @@ export const LineHeadFallbackStruct: LineHeadStruct<LineHead> = {
   getWrapperPath: () => [],
 };
 
+export const DEFAULT_HEAD_STROKE_RATIO = 1;
+
+/**
+ * Stroke ratio only affects the stroke width of the head.
+ * => The geometry of the head still derives from the line width so that the head keeps its proportions.
+ */
+export function getHeadStrokeRatio(head: LineHead): number {
+  return head.strokeRatio ?? DEFAULT_HEAD_STROKE_RATIO;
+}
+
 export function getHeadBaseHeight(lineWidth: number, size = DEFAULT_HEAD_SIZE): number {
   return lineWidth * size;
 }

@@ -44,6 +44,7 @@ import {
   createLineHeadSVGElementInfo,
   getLineHeadRotationOriginDistance,
   getLineHeadWrapperPath,
+  getLineHeadStrokeWidth,
   renderLineHead,
 } from "./lineHeads";
 import { applyCurvePath, applyPath, createSVGCurvePath } from "../utils/renderer";
@@ -206,10 +207,12 @@ export const struct: ShapeStruct<LineShape> = {
     }
 
     if (pAffine) {
+      ctx.lineWidth = getLineHeadStrokeWidth(shape.pHead!, headWidth);
       renderLineHead(ctx, shape.pHead!, pAffine, headWidth);
     }
 
     if (qAffine) {
+      ctx.lineWidth = getLineHeadStrokeWidth(shape.qHead!, headWidth);
       renderLineHead(ctx, shape.qHead!, qAffine, headWidth);
     }
   },
@@ -266,10 +269,8 @@ export const struct: ShapeStruct<LineShape> = {
     }
 
     const heads: SVGElementInfo[] = [];
-    const pHeadInfo =
-      shape.pHead && pAffine ? createLineHeadSVGElementInfo(shape.pHead, pAffine, defaultWidth) : undefined;
-    const qHeadInfo =
-      shape.qHead && qAffine ? createLineHeadSVGElementInfo(shape.qHead, qAffine, defaultWidth) : undefined;
+    const pHeadInfo = shape.pHead && pAffine ? createHeadSVGElementInfo(shape.pHead, pAffine, defaultWidth) : undefined;
+    const qHeadInfo = shape.qHead && qAffine ? createHeadSVGElementInfo(shape.qHead, qAffine, defaultWidth) : undefined;
     if (pHeadInfo) heads.push(pHeadInfo);
     if (qHeadInfo) heads.push(qHeadInfo);
 
@@ -963,6 +964,28 @@ export function combineJumps(shape: LineShape, jumps?: ISegment[][]): { path: IV
   return { path, curves };
 }
 
+/**
+ * The whole bounds are expanded by the line width later.
+ * => Expand the head rect only by the excess of its stroke width.
+ */
+function getHeadWrapperRect(shape: LineShape, head: LineHead, affine: AffineMatrix): IRectangle {
+  const headWidth = getLineHeadWidth(shape);
+  const rect = getOuterRectangle([getLineHeadWrapperPath(head, affine, headWidth)]);
+  const excess = getLineHeadStrokeWidth(head, headWidth) - getLineWidth(shape);
+  return excess > 0 ? expandRect(rect, excess / 1.9) : rect;
+}
+
+function createHeadSVGElementInfo(head: LineHead, affine: AffineMatrix, lineWidth: number) {
+  const info = createLineHeadSVGElementInfo(head, affine, lineWidth);
+  if (!info) return;
+
+  const strokeWidth = getLineHeadStrokeWidth(head, lineWidth);
+  // Add the attribute only when it's needed so that the output stays the same by default.
+  return strokeWidth === lineWidth
+    ? info
+    : { ...info, attributes: { ...info.attributes, "stroke-width": strokeWidth } };
+}
+
 function getLineLocalRectPolygon(shape: LineShape, shapeContext?: ShapeContext, includeBounds = false) {
   const wrapper = getWrapperRectWithoutRotation(shape, shapeContext, includeBounds);
   if (!shapeContext || !shape.parentId) return getRectPoints(wrapper);
@@ -997,14 +1020,10 @@ function getWrapperRectWithoutRotation(
     const affines = getHeadAffines(shape);
     const headRects: IRectangle[] = [];
     if (shape.pHead && affines.pAffine) {
-      headRects.push(
-        getOuterRectangle([getLineHeadWrapperPath(shape.pHead, affines.pAffine, getLineHeadWidth(shape))]),
-      );
+      headRects.push(getHeadWrapperRect(shape, shape.pHead, affines.pAffine));
     }
     if (shape.qHead && affines.qAffine) {
-      headRects.push(
-        getOuterRectangle([getLineHeadWrapperPath(shape.qHead, affines.qAffine, getLineHeadWidth(shape))]),
-      );
+      headRects.push(getHeadWrapperRect(shape, shape.qHead, affines.qAffine));
     }
     rect = headRects.length > 0 ? getWrapperRect([rect, ...headRects]) : rect;
   }

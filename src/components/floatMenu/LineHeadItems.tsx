@@ -49,7 +49,7 @@ import iconHeadZeroOne from "../../assets/icons/head_zero_one.svg";
 import iconHeadZeroMany from "../../assets/icons/head_zero_many.svg";
 import { SliderInput } from "../atoms/inputs/SliderInput";
 import { RadioSelectInput } from "../atoms/inputs/RadioSelectInput";
-import { DEFAULT_HEAD_SIZE } from "../../shapes/lineHeads/core";
+import { DEFAULT_HEAD_SIZE, DEFAULT_HEAD_STROKE_RATIO, getHeadStrokeRatio } from "../../shapes/lineHeads/core";
 import { HighlightShapeMeta } from "../../composables/states/appCanvas/core";
 import { getLinePath, LineShape } from "../../shapes/line";
 
@@ -293,6 +293,14 @@ const LineHeadPanel: React.FC<LineHeadPanelProps> = ({ head, onChange, flip }) =
     [head, onChange],
   );
 
+  const handleStrokeRatioChange = useCallback(
+    (val: number, draft = false) => {
+      if (!head || head?.type === "none") return;
+      onChange?.({ ...head, strokeRatio: val }, draft);
+    },
+    [head, onChange],
+  );
+
   const handleTypeEnter = useCallback((e: React.PointerEvent) => {
     setHoveredType(e.currentTarget.getAttribute("data-type") ?? undefined);
   }, []);
@@ -330,18 +338,25 @@ const LineHeadPanel: React.FC<LineHeadPanelProps> = ({ head, onChange, flip }) =
 
   return (
     <div className="p-2 w-max flex flex-col gap-2">
-      <div className="flex items-center">
+      <div className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2">
         <span>{t("floatmenu.line_head.size")}:</span>
-        <div className="ml-4 flex-1">
-          <SliderInput
-            value={head?.size ?? DEFAULT_HEAD_SIZE}
-            min={1}
-            max={10}
-            step={0.1}
-            onChanged={handleSizeChange}
-            showValue
-          />
-        </div>
+        <SliderInput
+          value={head?.size ?? DEFAULT_HEAD_SIZE}
+          min={1}
+          max={10}
+          step={0.1}
+          onChanged={handleSizeChange}
+          showValue
+        />
+        <span>{t("floatmenu.line_head.stroke_ratio")}:</span>
+        <SliderInput
+          value={head ? getHeadStrokeRatio(head) : DEFAULT_HEAD_STROKE_RATIO}
+          min={0.1}
+          max={3}
+          step={0.05}
+          onChanged={handleStrokeRatioChange}
+          showValue
+        />
       </div>
       <RadioSelectInput
         value={tab}

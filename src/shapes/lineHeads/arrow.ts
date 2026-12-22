@@ -1,6 +1,6 @@
 import { IVec2 } from "okageo";
 import { LineHead } from "../../models";
-import { defineLineHead, getHeadBaseHeight } from "./core";
+import { defineLineHead, getHeadBaseHeight, getHeadStrokeRatio, LineHeadPrimitive } from "./core";
 
 export const LineHeadOpen = defineLineHead<LineHead>({
   label: "Open",
@@ -18,10 +18,39 @@ export const LineHeadOpen = defineLineHead<LineHead>({
           ],
         },
       ],
+      // The line runs to the tip, so its edges stick out of the thin wings.
+      // => Clip the protruding parts to sharpen the line along the wings.
+      clip: getHeadStrokeRatio(head) < 1 ? [getOpenArrowTipClip(h, lineWidth)] : undefined,
       rotationOriginDistance: h,
     };
   },
 });
+
+/**
+ * Returns the area in front of the wings that the line can reach.
+ * The area should be as small as possible since it clips every part of the line including self-overlapping ones.
+ */
+function getOpenArrowTipClip(h: number, lineWidth: number): LineHeadPrimitive {
+  const halfW = lineWidth / 2;
+  // Where the wing gets as wide as the line. Beyond it, the line stays inside the wings.
+  const wingX = -Math.min(h, halfW * 2);
+  const wingY = (-wingX / h) * (h / 2);
+  // Cover line caps sticking out of the tip as well.
+  const front = halfW;
+  return {
+    kind: "path",
+    points: [
+      { x: 0, y: 0 },
+      { x: wingX, y: wingY },
+      { x: wingX, y: halfW },
+      { x: front, y: halfW },
+      { x: front, y: -halfW },
+      { x: wingX, y: -halfW },
+      { x: wingX, y: -wingY },
+    ],
+    closed: true,
+  };
+}
 
 function definePolygonHead(type: string, label: string, getPoints: (h: number) => IVec2[], filled: boolean) {
   return defineLineHead<LineHead>({

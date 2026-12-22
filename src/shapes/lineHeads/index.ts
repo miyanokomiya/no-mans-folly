@@ -1,6 +1,6 @@
 import { AffineMatrix, IVec2 } from "okageo";
 import { LineHead } from "../../models";
-import { LineHeadFallbackStruct, LineHeadStruct } from "./core";
+import { getHeadStrokeRatio, LineHeadFallbackStruct, LineHeadStruct } from "./core";
 import {
   LineHeadOpen,
   LineHeadClosedFilledStruct,
@@ -124,6 +124,10 @@ export function createLineHeadSVGClipPathCommand<T extends LineHead>(
   lineWidth: number,
 ) {
   return getLineHeadStruct(head.type).createSVGClipPathCommand(head, transform, lineWidth);
+}
+
+export function getLineHeadStrokeWidth(head: LineHead, lineWidth: number): number {
+  return lineWidth * getHeadStrokeRatio(head);
 }
 
 export function getLineHeadWrapperPath<T extends LineHead>(

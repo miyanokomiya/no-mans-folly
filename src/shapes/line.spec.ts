@@ -24,6 +24,7 @@ import { newShapeComposite } from "../composables/shapeComposite";
 import { TextShape } from "./text";
 import { createFillStyle } from "../utils/fillStyle";
 import { createStrokeStyle } from "../utils/strokeStyle";
+import { SVGElementInfo } from "../utils/svgElements";
 
 describe("struct", () => {
   describe("create", () => {
@@ -120,6 +121,22 @@ describe("struct", () => {
   });
 
   describe("createSVGElementInfo", () => {
+    test("should apply stroke ratio of each head to its stroke width", () => {
+      const shape = struct.create({
+        id: "a",
+        p: { x: 0, y: 0 },
+        q: { x: 100, y: 0 },
+        stroke: createStrokeStyle({ width: 4 }),
+        pHead: createLineHead("closed_blank", { strokeRatio: 0.5 }),
+        qHead: createLineHead("closed_blank"),
+      });
+      const info = struct.createSVGElementInfo!(shape);
+      const heads = info!.children!.at(-1) as SVGElementInfo;
+      expect(heads.attributes?.["stroke-width"]).toBe(4);
+      expect((heads.children![0] as SVGElementInfo).attributes?.["stroke-width"]).toBe(2);
+      expect((heads.children![1] as SVGElementInfo).attributes?.["stroke-width"]).toBe(undefined);
+    });
+
     test("should return SVG info", () => {
       const shape0 = struct.create({
         id: "a",
@@ -258,6 +275,29 @@ describe("struct", () => {
       const rect = struct.getWrapperRect(line, undefined, true);
       expect(rect.x).toBeCloseTo(-r - expand);
       expect(rect.width).toBeCloseTo(2 * r + 2 * expand);
+    });
+
+    test("should regard thicker stroke of heads when includeBounds is set true", () => {
+      const base = { p: { x: 0, y: 0 }, q: { x: 100, y: 0 }, stroke: createStrokeStyle({ width: 2 }) };
+      const normal = struct.getWrapperRect(
+        struct.create({ ...base, qHead: createLineHead("closed_blank") }),
+        undefined,
+        true,
+      );
+      const thin = struct.getWrapperRect(
+        struct.create({ ...base, qHead: createLineHead("closed_blank", { strokeRatio: 0.5 }) }),
+        undefined,
+        true,
+      );
+      const thick = struct.getWrapperRect(
+        struct.create({ ...base, qHead: createLineHead("closed_blank", { strokeRatio: 3 }) }),
+        undefined,
+        true,
+      );
+      expect(thin).toEqual(normal);
+      // Excess of the stroke width: 2 * 3 - 2 = 4
+      expect(thick.x + thick.width).toBeCloseTo(normal.x + normal.width + 4 / 1.9);
+      expect(thick.y).toBeCloseTo(normal.y - 4 / 1.9);
     });
 
     test("should include child labels when includeBounds is set true", () => {

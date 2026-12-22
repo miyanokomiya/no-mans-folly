@@ -111,6 +111,7 @@ export interface ConnectionPoint {
 export interface LineHead {
   type: string;
   size?: number; // "undefined" should be 6 for backward compatibility
+  strokeRatio?: number; // Ratio of the stroke width to the line width. "undefined" should be 1
 }
 
 export type CurveControl = BezierCurveControl | ArcCurveControl;

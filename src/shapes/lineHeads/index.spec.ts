@@ -75,6 +75,13 @@ describe("line heads", () => {
     }).toMatchSnapshot();
   });
 
+  test("should clip the line in front of the open arrow wings when its stroke is thinner", () => {
+    const struct = getLineHeadStruct("open");
+    expect(captureLineHead(struct, createLineHead("open")).clip).toEqual([]);
+    expect(captureLineHead(struct, createLineHead("open", { strokeRatio: 1 })).clip).toEqual([]);
+    expect(captureLineHead(struct, createLineHead("open", { strokeRatio: 0.5 }))).toMatchSnapshot();
+  });
+
   test("should fall back to the empty head for unknown types", () => {
     const head = createLineHead("unknown_type");
     expect(head.type).toBe("unknown");
