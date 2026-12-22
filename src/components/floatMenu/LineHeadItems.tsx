@@ -24,6 +24,11 @@ import iconHeadSquareFilled from "../../assets/icons/head_square_filled.svg";
 import iconHeadSquareBlank from "../../assets/icons/head_square_blank.svg";
 import iconHeadBar from "../../assets/icons/head_bar.svg";
 import iconHeadCross from "../../assets/icons/head_cross.svg";
+import iconHeadDiamondStiffFilled from "../../assets/icons/head_diamond_stiff_filled.svg";
+import iconHeadDiamondStiffBlank from "../../assets/icons/head_diamond_stiff_blank.svg";
+import iconHeadSquareStiffFilled from "../../assets/icons/head_square_stiff_filled.svg";
+import iconHeadSquareStiffBlank from "../../assets/icons/head_square_stiff_blank.svg";
+import iconHeadCrossStiff from "../../assets/icons/head_cross_stiff.svg";
 
 import iconHeadOne from "../../assets/icons/head_one.svg";
 import iconHeadMany from "../../assets/icons/head_many.svg";
@@ -59,7 +64,17 @@ const ARROW_HEAD_TYPES = [
 /**
  * Heads whose look doesn't depend on the direction of the line.
  */
-const MARKER_HEAD_TYPES = ["dot_filled", "dot_blank", "star_stiff_filled", "star_stiff_blank"];
+const MARKER_HEAD_TYPES = [
+  "dot_filled",
+  "dot_blank",
+  "diamond_stiff_filled",
+  "diamond_stiff_blank",
+  "square_stiff_filled",
+  "square_stiff_blank",
+  "star_stiff_filled",
+  "star_stiff_blank",
+  "cross_stiff",
+];
 
 /**
  * ER heads laid out by cardinality.
@@ -101,6 +116,11 @@ const HEAD_ICONS = {
   square_blank: iconHeadSquareBlank,
   bar: iconHeadBar,
   cross: iconHeadCross,
+  diamond_stiff_filled: iconHeadDiamondStiffFilled,
+  diamond_stiff_blank: iconHeadDiamondStiffBlank,
+  square_stiff_filled: iconHeadSquareStiffFilled,
+  square_stiff_blank: iconHeadSquareStiffBlank,
+  cross_stiff: iconHeadCrossStiff,
 
   er_one: iconHeadOne,
   er_many: iconHeadMany,

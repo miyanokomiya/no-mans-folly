@@ -596,6 +596,169 @@ exports[`line heads > should keep the behavior of cross 1`] = `
 }
 `;
 
+exports[`line heads > should keep the behavior of cross_stiff 1`] = `
+{
+  "createdType": "cross_stiff",
+  "label": "CrossStiff",
+  "results": [
+    {
+      "clip": [],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4,
+          14,
+        ],
+        [
+          "lineTo",
+          16,
+          26,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4,
+          26,
+        ],
+        [
+          "lineTo",
+          16,
+          14,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": undefined,
+      "svg": {
+        "children": [
+          {
+            "attributes": {
+              "d": "M 4 14 L 16 26",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 4 26 L 16 14",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": undefined,
+      "wrapperSrcPath": [
+        {
+          "x": -6,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": 6,
+        },
+        {
+          "x": -6,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          7,
+          17,
+        ],
+        [
+          "lineTo",
+          13,
+          23,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          7,
+          23,
+        ],
+        [
+          "lineTo",
+          13,
+          17,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": 3,
+      "svg": {
+        "children": [
+          {
+            "attributes": {
+              "d": "M 7 17 L 13 23",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+          {
+            "attributes": {
+              "d": "M 7 23 L 13 17",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": undefined,
+      "wrapperSrcPath": [
+        {
+          "x": -3,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": 3,
+        },
+        {
+          "x": -3,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
 exports[`line heads > should keep the behavior of diamond_blank 1`] = `
 {
   "createdType": "diamond_blank",
@@ -971,6 +1134,388 @@ exports[`line heads > should keep the behavior of diamond_filled 1`] = `
         {
           "x": -3,
           "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of diamond_stiff_blank 1`] = `
+{
+  "createdType": "diamond_stiff_blank",
+  "label": "DiamondStiffBlank",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          14,
+        ],
+        [
+          "lineTo",
+          16,
+          20,
+        ],
+        [
+          "lineTo",
+          10,
+          26,
+        ],
+        [
+          "lineTo",
+          4,
+          20,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          14,
+        ],
+        [
+          "lineTo",
+          16,
+          20,
+        ],
+        [
+          "lineTo",
+          10,
+          26,
+        ],
+        [
+          "lineTo",
+          4,
+          20,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "d": "M 10 14 L 16 20 L 10 26 L 4 20 Z",
+          "fill": "none",
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 14 L 16 20 L 10 26 L 4 20 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": 0,
+        },
+        {
+          "x": 0,
+          "y": 6,
+        },
+        {
+          "x": -6,
+          "y": 0,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          17,
+        ],
+        [
+          "lineTo",
+          13,
+          20,
+        ],
+        [
+          "lineTo",
+          10,
+          23,
+        ],
+        [
+          "lineTo",
+          7,
+          20,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          17,
+        ],
+        [
+          "lineTo",
+          13,
+          20,
+        ],
+        [
+          "lineTo",
+          10,
+          23,
+        ],
+        [
+          "lineTo",
+          7,
+          20,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "d": "M 10 17 L 13 20 L 10 23 L 7 20 Z",
+          "fill": "none",
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 17 L 13 20 L 10 23 L 7 20 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": 0,
+        },
+        {
+          "x": 0,
+          "y": 3,
+        },
+        {
+          "x": -3,
+          "y": 0,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of diamond_stiff_filled 1`] = `
+{
+  "createdType": "diamond_stiff_filled",
+  "label": "DiamondStiffFilled",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          14,
+        ],
+        [
+          "lineTo",
+          16,
+          20,
+        ],
+        [
+          "lineTo",
+          10,
+          26,
+        ],
+        [
+          "lineTo",
+          4,
+          20,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          14,
+        ],
+        [
+          "lineTo",
+          16,
+          20,
+        ],
+        [
+          "lineTo",
+          10,
+          26,
+        ],
+        [
+          "lineTo",
+          4,
+          20,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "d": "M 10 14 L 16 20 L 10 26 L 4 20 Z",
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 14 L 16 20 L 10 26 L 4 20 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": 0,
+        },
+        {
+          "x": 0,
+          "y": 6,
+        },
+        {
+          "x": -6,
+          "y": 0,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          10,
+          17,
+        ],
+        [
+          "lineTo",
+          13,
+          20,
+        ],
+        [
+          "lineTo",
+          10,
+          23,
+        ],
+        [
+          "lineTo",
+          7,
+          20,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          10,
+          17,
+        ],
+        [
+          "lineTo",
+          13,
+          20,
+        ],
+        [
+          "lineTo",
+          10,
+          23,
+        ],
+        [
+          "lineTo",
+          7,
+          20,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "d": "M 10 17 L 13 20 L 10 23 L 7 20 Z",
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 10 17 L 13 20 L 10 23 L 7 20 Z",
+      "wrapperSrcPath": [
+        {
+          "x": 0,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": 0,
+        },
+        {
+          "x": 0,
+          "y": 3,
+        },
+        {
+          "x": -3,
+          "y": 0,
         },
       ],
     },
@@ -3594,6 +4139,388 @@ exports[`line heads > should keep the behavior of square_filled 1`] = `
         {
           "x": -6,
           "y": -3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of square_stiff_blank 1`] = `
+{
+  "createdType": "square_stiff_blank",
+  "label": "SquareStiffBlank",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          4,
+          14,
+        ],
+        [
+          "lineTo",
+          16,
+          14,
+        ],
+        [
+          "lineTo",
+          16,
+          26,
+        ],
+        [
+          "lineTo",
+          4,
+          26,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4,
+          14,
+        ],
+        [
+          "lineTo",
+          16,
+          14,
+        ],
+        [
+          "lineTo",
+          16,
+          26,
+        ],
+        [
+          "lineTo",
+          4,
+          26,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "d": "M 4 14 L 16 14 L 16 26 L 4 26 Z",
+          "fill": "none",
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 4 14 L 16 14 L 16 26 L 4 26 Z",
+      "wrapperSrcPath": [
+        {
+          "x": -6,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": 6,
+        },
+        {
+          "x": -6,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          7,
+          17,
+        ],
+        [
+          "lineTo",
+          13,
+          17,
+        ],
+        [
+          "lineTo",
+          13,
+          23,
+        ],
+        [
+          "lineTo",
+          7,
+          23,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          7,
+          17,
+        ],
+        [
+          "lineTo",
+          13,
+          17,
+        ],
+        [
+          "lineTo",
+          13,
+          23,
+        ],
+        [
+          "lineTo",
+          7,
+          23,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "d": "M 7 17 L 13 17 L 13 23 L 7 23 Z",
+          "fill": "none",
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 7 17 L 13 17 L 13 23 L 7 23 Z",
+      "wrapperSrcPath": [
+        {
+          "x": -3,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": 3,
+        },
+        {
+          "x": -3,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
+exports[`line heads > should keep the behavior of square_stiff_filled 1`] = `
+{
+  "createdType": "square_stiff_filled",
+  "label": "SquareStiffFilled",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          4,
+          14,
+        ],
+        [
+          "lineTo",
+          16,
+          14,
+        ],
+        [
+          "lineTo",
+          16,
+          26,
+        ],
+        [
+          "lineTo",
+          4,
+          26,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4,
+          14,
+        ],
+        [
+          "lineTo",
+          16,
+          14,
+        ],
+        [
+          "lineTo",
+          16,
+          26,
+        ],
+        [
+          "lineTo",
+          4,
+          26,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": undefined,
+      "svg": {
+        "attributes": {
+          "d": "M 4 14 L 16 14 L 16 26 L 4 26 Z",
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 4 14 L 16 14 L 16 26 L 4 26 Z",
+      "wrapperSrcPath": [
+        {
+          "x": -6,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": 6,
+        },
+        {
+          "x": -6,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          7,
+          17,
+        ],
+        [
+          "lineTo",
+          13,
+          17,
+        ],
+        [
+          "lineTo",
+          13,
+          23,
+        ],
+        [
+          "lineTo",
+          7,
+          23,
+        ],
+        [
+          "closePath",
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          7,
+          17,
+        ],
+        [
+          "lineTo",
+          13,
+          17,
+        ],
+        [
+          "lineTo",
+          13,
+          23,
+        ],
+        [
+          "lineTo",
+          7,
+          23,
+        ],
+        [
+          "closePath",
+        ],
+        [
+          "set:fillStyle",
+          "stroke-color",
+        ],
+        [
+          "fill",
+        ],
+        [
+          "set:fillStyle",
+          "fill-color",
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": 3,
+      "svg": {
+        "attributes": {
+          "d": "M 7 17 L 13 17 L 13 23 L 7 23 Z",
+        },
+        "tag": "path",
+      },
+      "svgClip": "M 7 17 L 13 17 L 13 23 L 7 23 Z",
+      "wrapperSrcPath": [
+        {
+          "x": -3,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": 3,
+        },
+        {
+          "x": -3,
+          "y": 3,
         },
       ],
     },
