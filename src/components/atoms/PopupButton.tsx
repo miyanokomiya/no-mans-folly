@@ -39,12 +39,25 @@ export const PopupButton: React.FC<Option> = ({
   const [popupBounds, setPopupBounds] = useState<IRectangle>();
 
   useEffect(() => {
-    if (!buttonRef.current || !popupRef.current || !opened) {
+    const buttonElm = buttonRef.current;
+    const popupElm = popupRef.current;
+    if (!buttonElm || !popupElm || !opened) {
       setPopupBounds(undefined);
-    } else {
-      setButtonBounds(buttonRef.current.getBoundingClientRect());
-      setPopupBounds(popupRef.current.getBoundingClientRect());
+      return;
     }
+
+    const update = () => {
+      setButtonBounds(buttonElm.getBoundingClientRect());
+      setPopupBounds(getPopupNaturalBounds(popupElm));
+    };
+    update();
+
+    // Follow size changes of the popup content such as switching tabs in it.
+    // => Observe the content as well, since the popup itself doesn't grow once its max height is set.
+    const observer = new ResizeObserver(update);
+    observer.observe(popupElm);
+    Array.from(popupElm.children).forEach((c) => observer.observe(c));
+    return () => observer.disconnect();
   }, [opened]);
 
   const popupAttrs = useMemo(() => {
@@ -145,6 +158,21 @@ export const FixedPopupButton: React.FC<FixedPopupButtonOption> = ({
     </div>
   );
 };
+
+/**
+ * Returns the bounds of the popup with the height of its whole content.
+ * => The visible height can be reduced by the max height, which shouldn't affect the decision of the direction.
+ */
+function getPopupNaturalBounds(popupElm: HTMLElement): IRectangle {
+  const rect = popupElm.getBoundingClientRect();
+  const borderHeight = popupElm.offsetHeight - popupElm.clientHeight;
+  return {
+    x: rect.x,
+    y: rect.y,
+    width: rect.width,
+    height: Math.max(rect.height, popupElm.scrollHeight + borderHeight),
+  };
+}
 
 function getPopupAttrs(
   windowHeight: number,
