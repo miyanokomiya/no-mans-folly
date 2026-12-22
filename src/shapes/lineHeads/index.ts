@@ -40,6 +40,7 @@ import {
   LineHeadSquareStiffBlank,
   LineHeadCrossStiff,
   LineHeadCirclePlusStiff,
+  LineHeadCircleMinusStiff,
 } from "./stiff";
 import {
   LineHeadErOne,
@@ -78,6 +79,7 @@ const STRUCTS: { [type: string]: LineHeadStruct<any> } = {
   slash: LineHeadSlash,
   circle_plus: LineHeadCirclePlus,
   circle_plus_stiff: LineHeadCirclePlusStiff,
+  circle_minus_stiff: LineHeadCircleMinusStiff,
   heart_filled: LineHeadHeartFilled,
   spade_filled: LineHeadSpadeFilled,
   clover_filled: LineHeadCloverFilled,

@@ -443,6 +443,203 @@ exports[`line heads > should keep the behavior of bullseye 1`] = `
 }
 `;
 
+exports[`line heads > should keep the behavior of circle_minus_stiff 1`] = `
+{
+  "createdType": "circle_minus_stiff",
+  "label": "CircleMinusStiff",
+  "results": [
+    {
+      "clip": [
+        [
+          "moveTo",
+          16,
+          20,
+        ],
+        [
+          "arc",
+          10,
+          20,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          10,
+          20,
+          6,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          4,
+          20,
+        ],
+        [
+          "lineTo",
+          16,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": undefined,
+      "svg": {
+        "children": [
+          {
+            "attributes": {
+              "cx": 10,
+              "cy": 20,
+              "fill": "none",
+              "rx": 6,
+              "ry": 6,
+            },
+            "tag": "ellipse",
+          },
+          {
+            "attributes": {
+              "d": "M 4 20 L 16 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 4 20 a 6 6 0 0 0 12 0 a 6 6 0 0 0 -12 0",
+      "wrapperSrcPath": [
+        {
+          "x": -6,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": -6,
+        },
+        {
+          "x": 6,
+          "y": 6,
+        },
+        {
+          "x": -6,
+          "y": 6,
+        },
+      ],
+    },
+    {
+      "clip": [
+        [
+          "moveTo",
+          13,
+          20,
+        ],
+        [
+          "arc",
+          10,
+          20,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+      ],
+      "render": [
+        [
+          "beginPath",
+        ],
+        [
+          "arc",
+          10,
+          20,
+          3,
+          0,
+          6.283185,
+          true,
+        ],
+        [
+          "stroke",
+        ],
+        [
+          "beginPath",
+        ],
+        [
+          "moveTo",
+          7,
+          20,
+        ],
+        [
+          "lineTo",
+          13,
+          20,
+        ],
+        [
+          "stroke",
+        ],
+      ],
+      "rotationOriginDistance": undefined,
+      "size": 3,
+      "svg": {
+        "children": [
+          {
+            "attributes": {
+              "cx": 10,
+              "cy": 20,
+              "fill": "none",
+              "rx": 3,
+              "ry": 3,
+            },
+            "tag": "ellipse",
+          },
+          {
+            "attributes": {
+              "d": "M 7 20 L 13 20",
+              "fill": "none",
+            },
+            "tag": "path",
+          },
+        ],
+        "tag": "g",
+      },
+      "svgClip": "M 7 20 a 3 3 0 0 0 6 0 a 3 3 0 0 0 -6 0",
+      "wrapperSrcPath": [
+        {
+          "x": -3,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": -3,
+        },
+        {
+          "x": 3,
+          "y": 3,
+        },
+        {
+          "x": -3,
+          "y": 3,
+        },
+      ],
+    },
+  ],
+}
+`;
+
 exports[`line heads > should keep the behavior of circle_plus 1`] = `
 {
   "createdType": "circle_plus",

@@ -25,6 +25,7 @@ import iconHeadBullseye from "../../assets/icons/head_bullseye.svg";
 import iconHeadSlash from "../../assets/icons/head_slash.svg";
 import iconHeadCirclePlus from "../../assets/icons/head_circle_plus.svg";
 import iconHeadCirclePlusStiff from "../../assets/icons/head_circle_plus_stiff.svg";
+import iconHeadCircleMinusStiff from "../../assets/icons/head_circle_minus_stiff.svg";
 import iconHeadHeartFilled from "../../assets/icons/head_heart_filled.svg";
 import iconHeadSpadeFilled from "../../assets/icons/head_spade_filled.svg";
 import iconHeadCloverFilled from "../../assets/icons/head_clover_filled.svg";
@@ -95,6 +96,7 @@ const MARKER_HEAD_TYPES = [
   "clover_blank",
   "bullseye",
   "circle_plus_stiff",
+  "circle_minus_stiff",
   "cross_stiff",
 ];
 
@@ -139,6 +141,7 @@ const HEAD_ICONS = {
   slash: iconHeadSlash,
   circle_plus: iconHeadCirclePlus,
   circle_plus_stiff: iconHeadCirclePlusStiff,
+  circle_minus_stiff: iconHeadCircleMinusStiff,
   heart_filled: iconHeadHeartFilled,
   spade_filled: iconHeadSpadeFilled,
   clover_filled: iconHeadCloverFilled,

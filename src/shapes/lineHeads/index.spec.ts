@@ -47,6 +47,7 @@ const HEAD_TYPES = [
   "heart_blank",
   "spade_blank",
   "clover_blank",
+  "circle_minus_stiff",
   "er_one",
   "er_many",
   "er_one_only",

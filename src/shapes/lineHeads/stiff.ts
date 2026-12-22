@@ -130,6 +130,27 @@ export const LineHeadCirclePlusStiff = defineLineHead<LineHead>({
   },
 });
 
+export const LineHeadCircleMinusStiff = defineLineHead<LineHead>({
+  label: "CircleMinusStiff",
+  create: (arg) => ({ ...arg, type: "circle_minus_stiff" }),
+  getShape(head, lineWidth) {
+    const r = getHeadBaseHeight(lineWidth, head.size) / 2;
+    return {
+      draw: [
+        { kind: "circle", c: { x: 0, y: 0 }, r },
+        {
+          kind: "path",
+          points: [
+            { x: -r, y: 0 },
+            { x: r, y: 0 },
+          ],
+        },
+      ],
+      fixedRotation: true,
+    };
+  },
+});
+
 function getStarPoints(height: number): IVec2[] {
   const unitR = (Math.PI * 2) / 5;
 
