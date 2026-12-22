@@ -5,7 +5,7 @@ import {
   createLineHeadSVGElementInfo,
   getLineHeadRotationOriginDistance,
   getLineHeadStruct,
-  getLineHeadWrapperSrcPath,
+  getLineHeadWrapperPath,
 } from ".";
 import { captureLineHead, TEST_LINE_WIDTH, TEST_TRANSFORM } from "./testUtils";
 
@@ -78,7 +78,7 @@ describe("line heads", () => {
   test("should fall back to the empty head for unknown types", () => {
     const head = createLineHead("unknown_type");
     expect(head.type).toBe("unknown");
-    expect(getLineHeadWrapperSrcPath(head, LINE_WIDTH)).toEqual([]);
+    expect(getLineHeadWrapperPath(head, TRANSFORM, LINE_WIDTH)).toEqual([]);
     expect(createLineHeadSVGElementInfo(head, TRANSFORM, LINE_WIDTH)).toBe(undefined);
     expect(createLineHeadSVGClipPathCommand(head, TRANSFORM, LINE_WIDTH)).toBe(undefined);
     expect(getLineHeadRotationOriginDistance(head, LINE_WIDTH)).toBe(undefined);

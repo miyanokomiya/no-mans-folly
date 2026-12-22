@@ -1,4 +1,4 @@
-import { AffineMatrix } from "okageo";
+import { AffineMatrix, IDENTITY_AFFINE } from "okageo";
 import { LineHead } from "../../models";
 import { LineHeadStruct } from "./core";
 import { SVGElementInfo } from "../../utils/svgElements";
@@ -83,7 +83,8 @@ export function captureLineHead<T extends LineHead>(
     svg: normalizeSVGElementInfo(struct.createSVGElementInfo(head, transform, lineWidth)),
     clip: clipRecorder.log,
     svgClip: struct.createSVGClipPathCommand(head, transform, lineWidth),
-    wrapperSrcPath: struct.getWrapperSrcPath(head, lineWidth),
+    // Untransformed to keep snapshots focused on the source shape.
+    wrapperSrcPath: struct.getWrapperPath(head, IDENTITY_AFFINE, lineWidth),
     rotationOriginDistance: struct.getRotationOriginDistance?.(head, lineWidth),
   };
   return round(result) as typeof result;

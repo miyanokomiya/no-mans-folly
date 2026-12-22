@@ -173,8 +173,25 @@ describe("defineLineHead", () => {
         rotationOriginDistance: 7,
       }),
     });
-    expect(struct.getWrapperSrcPath(create(), 1)).toEqual([{ x: 1, y: 2 }]);
+    expect(struct.getWrapperPath(create(), [1, 0, 0, 1, 10, 20], 1)).toEqual([{ x: 11, y: 22 }]);
     expect(struct.getRotationOriginDistance?.(create(), 1)).toBe(7);
+  });
+
+  test("should transform wrapper path in the same way as rendering", () => {
+    const rotate90: [number, number, number, number, number, number] = [0, 1, -1, 0, 10, 20];
+    const rotated = defineLineHead<LineHead>({
+      label: "Test",
+      create,
+      getShape: () => ({ draw: [{ kind: "path", points: triangle }] }),
+    });
+    expect(rotated.getWrapperPath(create(), rotate90, 1)[1]).toEqual({ x: 15, y: 10 });
+
+    const fixed = defineLineHead<LineHead>({
+      label: "Test",
+      create,
+      getShape: () => ({ draw: [{ kind: "path", points: triangle }], fixedRotation: true }),
+    });
+    expect(fixed.getWrapperPath(create(), rotate90, 1)[1]).toEqual({ x: 0, y: 15 });
   });
 });
 

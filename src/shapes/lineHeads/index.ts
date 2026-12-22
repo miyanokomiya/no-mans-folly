@@ -126,8 +126,12 @@ export function createLineHeadSVGClipPathCommand<T extends LineHead>(
   return getLineHeadStruct(head.type).createSVGClipPathCommand(head, transform, lineWidth);
 }
 
-export function getLineHeadWrapperSrcPath<T extends LineHead>(head: T, lineWidth: number): IVec2[] {
-  return getLineHeadStruct(head.type).getWrapperSrcPath(head, lineWidth);
+export function getLineHeadWrapperPath<T extends LineHead>(
+  head: T,
+  transform: AffineMatrix,
+  lineWidth: number,
+): IVec2[] {
+  return getLineHeadStruct(head.type).getWrapperPath(head, transform, lineWidth);
 }
 
 export function getLineHeadRotationOriginDistance<T extends LineHead>(head: T, lineWidth: number): number | undefined {

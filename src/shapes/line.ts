@@ -43,7 +43,7 @@ import {
   createLineHeadSVGClipPathCommand,
   createLineHeadSVGElementInfo,
   getLineHeadRotationOriginDistance,
-  getLineHeadWrapperSrcPath,
+  getLineHeadWrapperPath,
   renderLineHead,
 } from "./lineHeads";
 import { applyCurvePath, applyPath, createSVGCurvePath } from "../utils/renderer";
@@ -320,13 +320,11 @@ export const struct: ShapeStruct<LineShape> = {
   isPointOn(shape, p, shapeContext, scale = 1) {
     const affines = getHeadAffines(shape);
     if (shape.pHead && affines.pAffine) {
-      const srcPath = getLineHeadWrapperSrcPath(shape.pHead, getLineHeadWidth(shape));
-      const polygon = srcPath.map((p) => applyAffine(affines.pAffine!, p));
+      const polygon = getLineHeadWrapperPath(shape.pHead, affines.pAffine, getLineHeadWidth(shape));
       if (isOnPolygon(p, polygon)) return true;
     }
     if (shape.qHead && affines.qAffine) {
-      const srcPath = getLineHeadWrapperSrcPath(shape.qHead, getLineHeadWidth(shape));
-      const polygon = srcPath.map((p) => applyAffine(affines.qAffine!, p));
+      const polygon = getLineHeadWrapperPath(shape.qHead, affines.qAffine, getLineHeadWidth(shape));
       if (isOnPolygon(p, polygon)) return true;
     }
 
@@ -999,12 +997,14 @@ function getWrapperRectWithoutRotation(
     const affines = getHeadAffines(shape);
     const headRects: IRectangle[] = [];
     if (shape.pHead && affines.pAffine) {
-      const srcPath = getLineHeadWrapperSrcPath(shape.pHead, getLineHeadWidth(shape));
-      headRects.push(getOuterRectangle([srcPath.map((p) => applyAffine(affines.pAffine!, p))]));
+      headRects.push(
+        getOuterRectangle([getLineHeadWrapperPath(shape.pHead, affines.pAffine, getLineHeadWidth(shape))]),
+      );
     }
     if (shape.qHead && affines.qAffine) {
-      const srcPath = getLineHeadWrapperSrcPath(shape.qHead, getLineHeadWidth(shape));
-      headRects.push(getOuterRectangle([srcPath.map((p) => applyAffine(affines.qAffine!, p))]));
+      headRects.push(
+        getOuterRectangle([getLineHeadWrapperPath(shape.qHead, affines.qAffine, getLineHeadWidth(shape))]),
+      );
     }
     rect = headRects.length > 0 ? getWrapperRect([rect, ...headRects]) : rect;
   }

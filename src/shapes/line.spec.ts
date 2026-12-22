@@ -245,6 +245,21 @@ describe("struct", () => {
       expect(composite.getWrapperRect(shape)).toEqualRect({ x: -10, y: 0, width: 20, height: 20 });
     });
 
+    test("should regard fixed rotation of heads when includeBounds is set true", () => {
+      // Heart is wider than tall and drawn upright regardless of the line direction.
+      const line = struct.create({
+        p: { x: 0, y: 0 },
+        q: { x: 0, y: 100 },
+        stroke: createStrokeStyle({ width: 2 }),
+        qHead: createLineHead("heart_filled"),
+      });
+      const r = (2 * 6) / 2;
+      const expand = 2 / 1.9;
+      const rect = struct.getWrapperRect(line, undefined, true);
+      expect(rect.x).toBeCloseTo(-r - expand);
+      expect(rect.width).toBeCloseTo(2 * r + 2 * expand);
+    });
+
     test("should include child labels when includeBounds is set true", () => {
       const line = struct.create({ id: "a", p: { x: 0, y: 0 }, q: { x: 10, y: 0 } });
       const label = createShape<TextShape>(getCommonStruct, "text", {

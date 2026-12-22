@@ -15,7 +15,10 @@ export interface LineHeadStruct<T extends LineHead> {
   createSVGElementInfo: (head: T, transform: AffineMatrix, lineWidth: number) => SVGElementInfo | undefined;
   clip: (region: Path2D, head: T, transform: AffineMatrix, lineWidth: number) => void;
   createSVGClipPathCommand: (head: T, transform: AffineMatrix, lineWidth: number) => string | undefined;
-  getWrapperSrcPath: (head: T, lineWidth: number) => IVec2[];
+  /**
+   * Returns the polygon wrapping the head transformed in the same way as rendering.
+   */
+  getWrapperPath: (head: T, transform: AffineMatrix, lineWidth: number) => IVec2[];
   /**
    * Returns the distance between the vertex and the point that is used as the origin to calculate radian of the head.
    * When undefined, it means radian of the head doesn't matter to the head type.
@@ -35,7 +38,7 @@ export const LineHeadFallbackStruct: LineHeadStruct<LineHead> = {
   createSVGElementInfo: () => undefined,
   clip() {},
   createSVGClipPathCommand: () => undefined,
-  getWrapperSrcPath: () => [],
+  getWrapperPath: () => [],
 };
 
 export function getHeadBaseHeight(lineWidth: number, size = DEFAULT_HEAD_SIZE): number {
@@ -104,7 +107,7 @@ export interface LineHeadDefinition<T extends LineHead> {
 export function defineLineHead<T extends LineHead>(def: LineHeadDefinition<T>): LineHeadStruct<T> {
   function getTransformed(head: T, transform: AffineMatrix, lineWidth: number) {
     const shape = def.getShape(head, lineWidth);
-    const t: AffineMatrix = shape.fixedRotation ? [1, 0, 0, 1, transform[4], transform[5]] : transform;
+    const t = getShapeTransform(shape, transform);
     return {
       shape,
       draw: shape.draw.map((p) => transformLineHeadPrimitive(t, p)),
@@ -132,9 +135,10 @@ export function defineLineHead<T extends LineHead>(def: LineHeadDefinition<T>): 
       const commands = getTransformed(head, transform, lineWidth).clip.map(createLineHeadPrimitiveSVGClipPathCommand);
       return commands.length > 0 ? commands.join(" ") : undefined;
     },
-    getWrapperSrcPath(head, lineWidth) {
+    getWrapperPath(head, transform, lineWidth) {
       const shape = def.getShape(head, lineWidth);
-      return shape.bounds ?? getLineHeadPrimitivesBounds(shape.draw);
+      const t = getShapeTransform(shape, transform);
+      return (shape.bounds ?? getLineHeadPrimitivesBounds(shape.draw)).map((v) => applyAffine(t, v));
     },
     getRotationOriginDistance(head, lineWidth) {
       return def.getShape(head, lineWidth).rotationOriginDistance;
@@ -142,6 +146,10 @@ export function defineLineHead<T extends LineHead>(def: LineHeadDefinition<T>): 
   };
 
   return struct;
+}
+
+function getShapeTransform(shape: LineHeadShape, transform: AffineMatrix): AffineMatrix {
+  return shape.fixedRotation ? [1, 0, 0, 1, transform[4], transform[5]] : transform;
 }
 
 function isClosedLineHeadPrimitive(p: LineHeadPrimitive): boolean {
