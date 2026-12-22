@@ -23,7 +23,14 @@ import {
   LineHeadDotTopBlank,
   LineHeadBullseye,
 } from "./dot";
-import { LineHeadHeartFilled, LineHeadSpadeFilled, LineHeadCloverFilled } from "./suit";
+import {
+  LineHeadHeartFilled,
+  LineHeadHeartBlank,
+  LineHeadSpadeFilled,
+  LineHeadSpadeBlank,
+  LineHeadCloverFilled,
+  LineHeadCloverBlank,
+} from "./suit";
 import {
   LineHeadStarStiffFilled,
   LineHeadStarStiffBlank,
@@ -74,6 +81,9 @@ const STRUCTS: { [type: string]: LineHeadStruct<any> } = {
   heart_filled: LineHeadHeartFilled,
   spade_filled: LineHeadSpadeFilled,
   clover_filled: LineHeadCloverFilled,
+  heart_blank: LineHeadHeartBlank,
+  spade_blank: LineHeadSpadeBlank,
+  clover_blank: LineHeadCloverBlank,
 
   er_one: LineHeadErOne,
   er_many: LineHeadErMany,
