@@ -36,6 +36,8 @@ const HEAD_TYPES = [
   "square_stiff_filled",
   "square_stiff_blank",
   "cross_stiff",
+  "stealth_blank",
+  "bullseye",
   "er_one",
   "er_many",
   "er_one_only",

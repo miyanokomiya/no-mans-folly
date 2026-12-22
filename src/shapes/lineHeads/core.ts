@@ -47,8 +47,20 @@ export function getHeadBaseHeight(lineWidth: number, size = DEFAULT_HEAD_SIZE): 
  * Coordinates are local: the tip of the head is at the origin and the line extends toward -x.
  */
 export type LineHeadPrimitive =
-  | { kind: "path"; points: IVec2[]; closed?: boolean; filled?: boolean }
-  | { kind: "circle"; c: IVec2; r: number; filled?: boolean };
+  | ({ kind: "path"; points: IVec2[]; closed?: boolean } & LineHeadPrimitiveStyle)
+  | ({ kind: "circle"; c: IVec2; r: number } & LineHeadPrimitiveStyle);
+
+interface LineHeadPrimitiveStyle {
+  /**
+   * When true, the primitive is filled with the stroke color.
+   */
+  filled?: boolean;
+  /**
+   * When false, the primitive isn't stroked.
+   * => Its visible size doesn't depend on the line width.
+   */
+  stroked?: boolean;
+}
 
 export interface LineHeadShape {
   /**
@@ -164,19 +176,23 @@ function renderLineHeadPrimitive(ctx: CanvasCTX, p: LineHeadPrimitive) {
     ctx.fillStyle = tmp;
   }
 
-  ctx.stroke();
+  if (p.stroked !== false) {
+    ctx.stroke();
+  }
 }
 
 function createLineHeadPrimitiveSVGElementInfo(p: LineHeadPrimitive): SVGElementInfo {
   const fill = p.filled ? undefined : "none";
+  // Add the attribute only when it's needed so that output of other primitives stays the same.
+  const stroke = p.stroked === false ? { stroke: "none" } : {};
   switch (p.kind) {
     case "path":
       return {
         tag: "path",
-        attributes: { d: pathSegmentRawsToString(createSVGCurvePath(p.points, [], p.closed)), fill },
+        attributes: { d: pathSegmentRawsToString(createSVGCurvePath(p.points, [], p.closed)), fill, ...stroke },
       };
     case "circle":
-      return { tag: "ellipse", attributes: { cx: p.c.x, cy: p.c.y, rx: p.r, ry: p.r, fill } };
+      return { tag: "ellipse", attributes: { cx: p.c.x, cy: p.c.y, rx: p.r, ry: p.r, fill, ...stroke } };
   }
 }
 

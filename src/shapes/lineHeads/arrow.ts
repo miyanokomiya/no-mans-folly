@@ -70,6 +70,7 @@ function getStealthPoints(h: number): IVec2[] {
 }
 
 export const LineHeadStealthFilled = definePolygonHead("stealth_filled", "StealthFilled", getStealthPoints, true);
+export const LineHeadStealthBlank = definePolygonHead("stealth_blank", "StealthBlank", getStealthPoints, false);
 
 function getSquarePoints(h: number): IVec2[] {
   return [

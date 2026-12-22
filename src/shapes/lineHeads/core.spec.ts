@@ -134,6 +134,24 @@ describe("defineLineHead", () => {
     expect(none.createSVGClipPathCommand(create(), [1, 0, 0, 1, 0, 0], 1)).toBe(undefined);
   });
 
+  test("should skip stroking primitives whose stroked is false", () => {
+    const struct = defineLineHead({
+      label: "Test",
+      create,
+      getShape: () => ({ draw: [{ kind: "circle", c: { x: 0, y: 0 }, r: 2, filled: true, stroked: false }] }),
+    });
+    const recorder = newCanvasRecorder();
+    struct.render(recorder.target as any, create(), [1, 0, 0, 1, 0, 0], 1);
+    expect(recorder.log).toEqual([
+      ["beginPath"],
+      ["arc", 0, 0, 2, 0, Math.PI * 2, true],
+      ["set:fillStyle", "stroke-color"],
+      ["fill"],
+      ["set:fillStyle", "fill-color"],
+    ]);
+    expect(struct.createSVGElementInfo(create(), [1, 0, 0, 1, 0, 0], 1)?.attributes?.stroke).toBe("none");
+  });
+
   test("should ignore rotation of the transform when fixedRotation is true", () => {
     const struct = defineLineHead({
       label: "Test",
