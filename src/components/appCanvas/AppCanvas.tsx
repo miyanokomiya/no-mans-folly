@@ -201,8 +201,7 @@ export const AppCanvas: React.FC = () => {
     });
   }, [userSettingStore, sm]);
 
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const getWrapper = useCallback(() => wrapperRef.current, []);
+  const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null);
   const {
     setViewport,
     zoomView,
@@ -222,7 +221,7 @@ export const AppCanvas: React.FC = () => {
     removeRootPosition,
     editStartPoint,
     editStartCanvasPoint,
-  } = useCanvas(getWrapper, { viewStateKey: "view_state" });
+  } = useCanvas(wrapper, { viewStateKey: "view_state" });
 
   const grid = useMemo(() => {
     return newGrid({
@@ -238,9 +237,9 @@ export const AppCanvas: React.FC = () => {
   const focus = useCallback(
     (force = false) => {
       if (textEditing || (!force && document.activeElement?.getAttribute("data-keep-focus"))) return;
-      wrapperRef.current?.focus();
+      wrapper?.focus();
     },
-    [textEditing],
+    [textEditing, wrapper],
   );
 
   useEffect(() => {
@@ -573,15 +572,14 @@ export const AppCanvas: React.FC = () => {
     [sm, getMouseOptionsCustom],
   );
   useEffect(() => {
-    if (!wrapperRef.current) return;
+    if (!wrapper) return;
 
-    const refValue = wrapperRef.current;
     // There's no way to proc "preventDefault" in React way.
-    refValue.addEventListener("wheel", onWheel);
+    wrapper.addEventListener("wheel", onWheel);
     return () => {
-      refValue.removeEventListener("wheel", onWheel);
+      wrapper.removeEventListener("wheel", onWheel);
     };
-  }, [onWheel]);
+  }, [onWheel, wrapper]);
 
   const handleContextMenu = useCallback(
     (p: IVec2, toggle = false) => {
@@ -777,7 +775,7 @@ export const AppCanvas: React.FC = () => {
   return (
     <>
       <div
-        ref={wrapperRef}
+        ref={setWrapper}
         className="relative w-full h-full select-none outline-hidden"
         style={wrapperStyle}
         onPointerDown={onMouseDown}

@@ -1,5 +1,5 @@
 import { IVec2, multi, sub, add, getRectCenter, IRectangle, clamp } from "okageo";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { EditMovement } from "../composables/states/types";
 import { Size } from "../models";
 import { useLocalStorageAdopter } from "./localStorage";
@@ -14,7 +14,7 @@ export interface MoveInfo {
 }
 
 export function useCanvas(
-  getWrapper: () => HTMLElement | null,
+  wrapper: HTMLElement | null,
   options: {
     scaleMin?: number;
     scaleMax?: number;
@@ -137,22 +137,20 @@ export function useCanvas(
 
   const removeRootPosition = useCallback(
     (p: IVec2): IVec2 => {
-      const wrapperElm = getWrapper();
-      if (!wrapperElm) return p;
-      const rect = wrapperElm.getBoundingClientRect();
+      if (!wrapper) return p;
+      const rect = wrapper.getBoundingClientRect();
       return sub(p, { x: rect.x, y: rect.y });
     },
-    [getWrapper],
+    [wrapper],
   );
 
   const addRootPosition = useCallback(
     (p: IVec2): IVec2 => {
-      const wrapperElm = getWrapper();
-      if (!wrapperElm) return p;
-      const rect = wrapperElm.getBoundingClientRect();
+      if (!wrapper) return p;
+      const rect = wrapper.getBoundingClientRect();
       return add(p, { x: rect.x, y: rect.y });
     },
-    [getWrapper],
+    [wrapper],
   );
 
   const setViewport = useCallback(
@@ -196,19 +194,11 @@ export function useCanvas(
   );
 
   const onResize = useCallback(() => {
-    const wrapperElm = getWrapper();
-    if (!wrapperElm) return;
-    const rect = wrapperElm.getBoundingClientRect();
+    if (!wrapper) return;
+    const rect = wrapper.getBoundingClientRect();
     setViewSize({ width: rect.width, height: rect.height });
-  }, [getWrapper]);
+  }, [wrapper]);
 
-  // The wrapper is usually backed by a ref, so that it's unavailable until the commit phase and mustn't be read during render.
-  // This effect intentionally has no dependencies because the wrapper can be mounted or replaced in any commit.
-  const [wrapper, setWrapper] = useState<HTMLElement | null>(null);
-  const syncWrapper = useCallback(() => setWrapper(getWrapper()), [getWrapper]);
-  useEffect(() => {
-    syncWrapper();
-  });
   useResizeObserver(wrapper, onResize);
 
   return {

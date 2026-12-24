@@ -1,12 +1,11 @@
 import { expect, describe, test, beforeEach, afterEach, vi } from "vitest";
-import { createElement, useCallback, useRef } from "react";
+import { createElement, useState } from "react";
 import { render, renderHook, act, cleanup } from "@testing-library/react";
 import { useCanvas } from "./canvas";
 
 describe("useCanvas", () => {
   const wrapper = document.createElement("div");
   wrapper.getBoundingClientRect = () => ({ x: 10, y: 20, width: 100, height: 200 }) as DOMRect;
-  const getWrapper = () => wrapper;
 
   beforeEach(() => {
     cleanup();
@@ -18,14 +17,13 @@ describe("useCanvas", () => {
 
     // The wrapper is null in the first render since the ref is attached in the commit phase.
     const Target = ({ wrapperKey }: { wrapperKey?: string }) => {
-      const ref = useRef<HTMLDivElement>(null);
-      const getWrapper = useCallback(() => ref.current, []);
-      const { viewSize } = useCanvas(getWrapper);
+      const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null);
+      const { viewSize } = useCanvas(wrapper);
       const size = `${viewSize.width}x${viewSize.height}`;
       return createElement(
         "div",
         { "data-testid": "root", "data-size": size },
-        wrapperKey ? createElement("div", { key: wrapperKey, ref, "data-testid": wrapperKey }) : undefined,
+        wrapperKey ? createElement("div", { key: wrapperKey, ref: setWrapper, "data-testid": wrapperKey }) : undefined,
       );
     };
 
@@ -87,7 +85,7 @@ describe("useCanvas", () => {
 
   describe("view transition", () => {
     test("should pan the viewport", () => {
-      const rendered = renderHook(() => useCanvas(getWrapper));
+      const rendered = renderHook(() => useCanvas(wrapper));
       act(() => {
         rendered.result.current.setMousePoint({ x: 0, y: 0 });
       });
@@ -105,7 +103,7 @@ describe("useCanvas", () => {
     });
 
     test("should fit the range", () => {
-      const rendered = renderHook(() => useCanvas(getWrapper));
+      const rendered = renderHook(() => useCanvas(wrapper));
       act(() => {
         rendered.result.current.setViewSize({ width: 100, height: 200 });
       });
@@ -139,7 +137,7 @@ describe("useCanvas", () => {
     });
 
     test("should zoom in and out the viewport", () => {
-      const rendered = renderHook(() => useCanvas(getWrapper));
+      const rendered = renderHook(() => useCanvas(wrapper));
       act(() => {
         rendered.result.current.zoomView(1);
       });
