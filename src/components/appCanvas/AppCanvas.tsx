@@ -33,9 +33,9 @@ import { CommandExamFloatPanel } from "./CommandExamFloatPanel";
 import { renderFrameNames } from "../../composables/frame";
 import { FloatMenuOption } from "../../composables/states/commons";
 import { newDebounce } from "../../utils/stateful/debounce";
-import { saveSheetThumbnailAsSvg } from "../../composables/states/appCanvas/utils/shapeExport";
+import { createSvgText, saveSheetThumbnailAsSvg } from "../../composables/states/appCanvas/utils/shapeExport";
 import { isImageAssetShape } from "../../shapes/image";
-import { sendAwareness } from "../../composables/realtime/websocketChannel";
+import { sendAwareness, watchLocalMcpSvgRequest } from "../../composables/realtime/websocketChannel";
 import { useWebsocketAwareness } from "../../hooks/realtimeHooks";
 import { applyStrokeStyle } from "../../utils/strokeStyle";
 import { applyDefaultTextStyle } from "../../utils/renderer";
@@ -119,6 +119,13 @@ export const AppCanvas: React.FC = () => {
       sendAwareness({ sheetId: id, shapeIds: Object.keys(shapeStore.getSelected()) });
     });
   }, [sheetStore, shapeStore, sm]);
+
+  useEffect(() => {
+    return watchLocalMcpSvgRequest(async (sheetId, shapeIds) => {
+      if (sheetStore.getSelectedSheet()?.id !== sheetId) throw new Error("The user switched sheets.");
+      return createSvgText(getSmctx(), shapeIds);
+    });
+  }, [sheetStore, getSmctx]);
 
   useEffect(() => {
     // Flush the thumbnail save when the shape store changes.

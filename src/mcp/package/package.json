@@ -1,0 +1,22 @@
+{
+  "name": "no-mans-folly-mcp",
+  "version": "0.1.0",
+  "description": "Local MCP server for No-man's folly, a free diagramming tool",
+  "type": "module",
+  "bin": {
+    "no-mans-folly-mcp": "server.mjs"
+  },
+  "files": [
+    "server.mjs",
+    "THIRD_PARTY_LICENSES.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/miyanokomiya/no-mans-folly.git"
+  },
+  "homepage": "https://no-mans-folly.com/",
+  "license": "AGPL-3.0-only"
+}

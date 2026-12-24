@@ -19,14 +19,14 @@ type Option = {
   requestTimeout?: number;
 };
 
-type SheetRequest = { sheetId: string; resolve: (update: Uint8Array) => void; reject: (e: Error) => void };
+type AppRequest = { key: string; resolve: (data: string) => void; reject: (e: Error) => void };
 
 type AppConnection = {
   ws: WebSocket;
   diagramDoc: Y.Doc;
   diagramReady: boolean;
   openSheetId?: string;
-  requests: Set<SheetRequest>;
+  requests: Set<AppRequest>;
 };
 
 /**
@@ -38,6 +38,7 @@ export function newAppBridge(option: Option) {
   let server: WebSocketServer | undefined;
   let listening: Promise<void> | undefined;
   let connection: AppConnection | undefined;
+  let svgRequestCount = 0;
 
   function listen(): Promise<void> {
     listening ??= new Promise<void>((resolve, reject) => {
@@ -126,10 +127,15 @@ export function newAppBridge(option: Option) {
       }
       case "sheet-sync-res": {
         if (!data.update) return;
-        const update = stringToUint8Array(data.update);
-        for (const req of [...current.requests]) {
-          if (req.sheetId === data.id) req.resolve(update);
-        }
+        const update = data.update;
+        getRequests(current, getSheetRequestKey(data.id)).forEach((req) => req.resolve(update));
+        return;
+      }
+      case "local-mcp-svg-res": {
+        const { svg, error } = data;
+        getRequests(current, getSvgRequestKey(data.id)).forEach((req) =>
+          svg ? req.resolve(svg) : req.reject(new Error(error ?? "Failed to create SVG.")),
+        );
         return;
       }
     }
@@ -160,17 +166,17 @@ export function newAppBridge(option: Option) {
   }
 
   /**
-   * The caller is responsible for destroying the returned doc.
+   * Sends the message, and waits for the response having the same key.
    */
-  async function fetchSheetDoc(sheetId: string): Promise<Y.Doc> {
+  function request(key: string, message: RTMessageData): Promise<string> {
     const current = getReadyConnection();
-    const update = await new Promise<Uint8Array>((resolve, reject) => {
+    return new Promise((resolve, reject) => {
       const finish = () => {
         clearTimeout(timer);
         current.requests.delete(req);
       };
-      const req: SheetRequest = {
-        sheetId,
+      const req: AppRequest = {
+        key,
         resolve: (val) => {
           finish();
           resolve(val);
@@ -182,20 +188,35 @@ export function newAppBridge(option: Option) {
       };
       const timer = setTimeout(() => req.reject(new Error("The app didn't respond in time.")), requestTimeout);
       current.requests.add(req);
-
-      const emptyDoc = new Y.Doc();
-      send(current, {
-        type: "sheet-sync-req",
-        id: sheetId,
-        update: uint8ArrayToString(Y.encodeStateAsUpdate(emptyDoc)),
-        sender: SERVER_CONNECTION_ID,
-      });
-      emptyDoc.destroy();
+      send(current, message);
     });
+  }
 
+  /**
+   * The caller is responsible for destroying the returned doc.
+   */
+  async function fetchSheetDoc(sheetId: string): Promise<Y.Doc> {
+    const emptyDoc = new Y.Doc();
+    const emptyUpdate = uint8ArrayToString(Y.encodeStateAsUpdate(emptyDoc));
+    emptyDoc.destroy();
+
+    const update = await request(getSheetRequestKey(sheetId), {
+      type: "sheet-sync-req",
+      id: sheetId,
+      update: emptyUpdate,
+      sender: SERVER_CONNECTION_ID,
+    });
     const doc = new Y.Doc();
-    Y.applyUpdate(doc, update);
+    Y.applyUpdate(doc, stringToUint8Array(update));
     return doc;
+  }
+
+  /**
+   * The sheet has to be open in the app.
+   */
+  async function fetchSvg(sheetId: string, shapeIds?: string[]): Promise<string> {
+    const id = `${++svgRequestCount}`;
+    return request(getSvgRequestKey(id), { type: "local-mcp-svg-req", id, sheetId, shapeIds });
   }
 
   function sendSheetUpdate(sheetId: string, update: Uint8Array) {
@@ -223,10 +244,23 @@ export function newAppBridge(option: Option) {
     isConnected: () => !!connection,
     getSheets,
     fetchSheetDoc,
+    fetchSvg,
     sendSheetUpdate,
   };
 }
 export type AppBridge = ReturnType<typeof newAppBridge>;
+
+function getSheetRequestKey(sheetId: string): string {
+  return `sheet:${sheetId}`;
+}
+
+function getSvgRequestKey(requestId: string): string {
+  return `svg:${requestId}`;
+}
+
+function getRequests(connection: AppConnection, key: string): AppRequest[] {
+  return [...connection.requests].filter((req) => req.key === key);
+}
 
 function isAcceptable(req: IncomingMessage, option: Pick<Option, "token" | "allowedOrigins">): boolean {
   // Browsers always send "Origin" and web pages can't fake it.

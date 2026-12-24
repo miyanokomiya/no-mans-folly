@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import type * as Y from "yjs";
 import type { AppBridge } from "./appBridge";
+import { saveExportedSvg } from "./exportFile";
 import {
   ADDABLE_SHAPE_TYPES,
   addShapesToSheet,
@@ -17,7 +18,11 @@ type Option = {
   bridge: AppBridge;
   port: number;
   token: string;
+  exportDir: string;
+  version: string;
 };
+
+const MAX_INLINE_SVG_LENGTH = 200000;
 
 const INSTRUCTIONS = `Reads and draws diagrams in No-man's folly, a diagramming app running in the user's browser.
 The app must be open and connected. Call get_connection_status when it isn't.
@@ -35,8 +40,8 @@ const coordinateSchema = z.number().min(-1e6).max(1e6);
 const textSchema = z.string().max(10000);
 const sizeSchema = z.number().min(1).max(1e5);
 
-export function newMcpServer({ bridge, port, token }: Option): McpServer {
-  const server = new McpServer({ name: "no-mans-folly", version: "0.1.0" }, { instructions: INSTRUCTIONS });
+export function newMcpServer({ bridge, port, token, exportDir, version }: Option): McpServer {
+  const server = new McpServer({ name: "no-mans-folly", version }, { instructions: INSTRUCTIONS });
 
   server.registerTool(
     "get_connection_status",
@@ -214,6 +219,33 @@ export function newMcpServer({ bridge, port, token }: Option): McpServer {
         (doc) => deleteShapesFromSheet(doc, ids),
         (latest, { deletedIds }) => !hasAnyShape(latest, deletedIds),
       ),
+  );
+
+  server.registerTool(
+    "export_svg",
+    {
+      title: "Export as SVG",
+      description:
+        "Export the open sheet or some shapes in it as an SVG file on the user's device. Returns the path of the file.",
+      inputSchema: z.object({
+        shapeIds: z.array(z.string()).min(1).optional().describe("The whole sheet by default"),
+        includeSvg: z
+          .boolean()
+          .default(false)
+          .describe("Return the SVG text as well. Set true only when you need its content because it can be long."),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ shapeIds, includeSvg }) => {
+      await bridge.listen();
+      const { sheets, openSheetId } = bridge.getSheets();
+      const svg = await bridge.fetchSvg(openSheetId, shapeIds);
+      const path = saveExportedSvg(exportDir, sheets.find((s) => s.id === openSheetId)?.name ?? "", svg);
+      if (!includeSvg) return toResult({ path });
+      return toResult(
+        svg.length <= MAX_INLINE_SVG_LENGTH ? { path, svg } : { path, note: "The SVG is too long to return." },
+      );
+    },
   );
 
   return server;

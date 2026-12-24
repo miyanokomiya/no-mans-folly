@@ -7,6 +7,7 @@
     "dev": "vite --host",
     "build": "tsc && vite build --emptyOutDir",
     "build:mcp": "vite build -c vite.mcp.config.ts",
+    "pack:mcp": "pnpm build:mcp && npm pack ./dist-mcp",
     "preview": "vite preview",
     "test": "vitest",
     "bench": "vitest bench",

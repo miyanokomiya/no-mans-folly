@@ -332,6 +332,30 @@ export const newWSChannel: RealtimeHandler = (props) => {
   };
 };
 
+/**
+ * Ignores requests from the realtime room, since they're available only for the local MCP server.
+ */
+export function watchLocalMcpSvgRequest(
+  createSvg: (sheetId: string, shapeIds?: string[]) => Promise<string>,
+): () => void {
+  return messageCallback.bind(async (e) => {
+    const requester = client;
+    if (requester?.kind !== "local-mcp") return;
+
+    const data = JSON.parse(e.data) as RTMessageData;
+    if (data.type !== "local-mcp-svg-req") return;
+
+    let res: RTMessageData;
+    try {
+      res = { type: "local-mcp-svg-res", id: data.id, svg: await createSvg(data.sheetId, data.shapeIds) };
+    } catch (e: any) {
+      res = { type: "local-mcp-svg-res", id: data.id, error: e?.message || "Failed to create SVG." };
+    }
+    // The connection can be replaced while creating SVG.
+    if (client?.client === requester.client) postWSMessage(res);
+  });
+}
+
 // Received updates shouldn't be sent back.
 function isReceivedUpdate(origin: string): boolean {
   return origin === WS_UPDATE_ORIGIN || origin === LOCAL_MCP_UPDATE_ORIGIN;

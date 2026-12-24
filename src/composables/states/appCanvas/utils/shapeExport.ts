@@ -2,7 +2,12 @@ import { createZip } from "littlezipper";
 import { addSuffixToAvoidDuplication } from "../../../../utils/text";
 import { getAllFrameGroupShapes, getAllFrameShapes, getFrameTree } from "../../../frame";
 import { newImageBuilder, newSVGImageBuilder } from "../../../imageBuilder";
-import { escapeFilename, getExportParamsForSelectedRange, saveFileInWeb } from "../../../shapeExport";
+import {
+  escapeFilename,
+  getExportParamsForSelectedRange,
+  getExportParamsForSelectedShapes,
+  saveFileInWeb,
+} from "../../../shapeExport";
 import { newShapeRenderer } from "../../../shapeRenderer";
 import { newShapeSVGRenderer } from "../../../shapeSVGRenderer";
 import { AppCanvasStateContext } from "../core";
@@ -263,4 +268,29 @@ export async function saveSheetThumbnailAsSvg(
     });
     console.error(e);
   }
+}
+
+/**
+ * All shapes in the sheet are the targets when "shapeIds" is undefined.
+ */
+export async function createSvgText(
+  ctx: Pick<AppCanvasStateContext, "getShapeComposite" | "getDocumentMap" | "getImageStore" | "assetAPI">,
+  shapeIds?: string[],
+): Promise<string> {
+  const shapeComposite = ctx.getShapeComposite();
+  const missingId = shapeIds?.find((id) => !shapeComposite.shapeMap[id]);
+  if (missingId) throw new Error(`Shape not found: ${missingId}`);
+
+  const targetIds = shapeIds ?? shapeComposite.mergedShapeTree.map((t) => t.id);
+  const info = getExportParamsForSelectedShapes(shapeComposite, targetIds);
+  if (info.targetShapeComposite.shapes.length === 0) throw new Error("There's no shape to export.");
+
+  const renderer = newShapeSVGRenderer({
+    shapeComposite: info.targetShapeComposite,
+    getDocumentMap: ctx.getDocumentMap,
+    imageStore: ctx.getImageStore(),
+    assetAPI: ctx.assetAPI,
+  });
+  const blob = await newSVGImageBuilder({ render: renderer.render, range: info.range }).toBlob();
+  return blob.text();
 }

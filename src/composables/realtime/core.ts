@@ -58,8 +58,33 @@ type RTPing = {
   type: "ping";
 };
 
+/**
+ * Only for the local MCP server. The app has to render SVG since it requires browser's functionalities.
+ */
+type RTLocalMcpSvgRequest = {
+  type: "local-mcp-svg-req";
+  id: string; // ID of the request
+  sheetId: string;
+  shapeIds?: string[]; // All shapes in the sheet are the targets when it's undefined
+};
+
+type RTLocalMcpSvgResponse = {
+  type: "local-mcp-svg-res";
+  id: string; // ID of the request
+  svg?: string;
+  error?: string;
+};
+
 export type RTMessageData =
-  RTPing | RTAwareness | RTUpdateData | RTRoomData | RTConnectionData | RTInitialData | RTAssetData;
+  | RTLocalMcpSvgRequest
+  | RTLocalMcpSvgResponse
+  | RTPing
+  | RTAwareness
+  | RTUpdateData
+  | RTRoomData
+  | RTConnectionData
+  | RTInitialData
+  | RTAssetData;
 
 export type RealtimeHandler = (props: {
   roomId: string;

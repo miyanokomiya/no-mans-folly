@@ -63,6 +63,10 @@ async function connectApp(port: number, respondSheet = true) {
     if (data.type === "sheet-sync-req" && respondSheet) {
       send({ type: "sheet-sync-res", id: data.id, update: encode(sheet), author: data.sender });
     }
+    if (data.type === "local-mcp-svg-req" && respondSheet) {
+      const result = data.shapeIds ? { error: "Shape not found" } : { svg: `<svg>${data.sheetId}</svg>` };
+      send({ type: "local-mcp-svg-res", id: data.id, ...result });
+    }
     if (data.type === "sheet-update") Y.applyUpdate(sheet, stringToUint8Array(data.update!));
   });
   send({ type: "diagram-sync-req", id: "d", update: encode(diagram) });
@@ -97,6 +101,14 @@ describe("newAppBridge", () => {
 
     app.send({ type: "sheet-sync-req", id: "s1", update: "" });
     await expect.poll(() => bridge.getSheets().openSheetId).toBe("s1");
+  });
+
+  test("should request SVG to the app", async () => {
+    const { bridge, port } = await startBridge();
+    await connectApp(port);
+    await expect.poll(() => bridge.isConnected() && bridge.getSheets().openSheetId).toBe("s0");
+    await expect(bridge.fetchSvg("s0")).resolves.toBe("<svg>s0</svg>");
+    await expect(bridge.fetchSvg("s0", ["x"])).rejects.toThrow("Shape not found");
   });
 
   test("should reject requests when the app doesn't respond or is disconnected", async () => {

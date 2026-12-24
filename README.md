@@ -46,18 +46,18 @@ Debug information list
 
 ### Local MCP server (experimental)
 `src/mcp` is an MCP server that runs on the user's device. The app connects to it via `ws://127.0.0.1` as if it were a peer of the realtime feature, so diagram data doesn't go through the API server.
-AI clients can list and read sheets, and add, update and delete shapes and connectors in the open sheet.
+AI clients can list and read sheets, add, update and delete shapes and connectors in the open sheet, and export it as SVG.
 Changes made by AI have their own undo history: `src/composables/realtime/localMcpUndo.ts`.
 
-1. Run `pnpm build:mcp`. It creates `dist-mcp/server.mjs`.
+1. Run `pnpm build:mcp`. It creates an npm package in `dist-mcp`.
 2. Register it to an AI client. e.g. `claude mcp add no-mans-folly -- node /path/to/no-mans-folly/dist-mcp/server.mjs`
 3. Ask the AI client for the connection status of No-man's folly. It shows the port and the token.
 4. Open the "Realtime" tab in the app, and enter them into "Local MCP server".
 
-Available environment variables
-- `FOLLY_MCP_PORT`: `47291` by default.
-- `FOLLY_MCP_ORIGINS`: Comma separated origins that can connect to the server. `https://no-mans-folly.com,http://localhost:5173` by default.
-- `FOLLY_MCP_TOKEN_FILE`: `~/.no-mans-folly-mcp/token` by default. Delete the file to renew the token.
+See `src/mcp/package/README.md` for environment variables.
+
+To release the package, update the version in `src/mcp/package/package.json`, run `pnpm build:mcp`, then run `npm publish ./dist-mcp`.  
+`pnpm pack:mcp` creates a tarball to try the package without publishing it. e.g. `npx -y --package=/path/to/no-mans-folly-mcp-0.1.0.tgz no-mans-folly-mcp`
 
 ### Terminology hint
 Terminologies are defined in `src/utils/terminology.ts`.  
