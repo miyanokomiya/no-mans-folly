@@ -30,7 +30,9 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.clock.pauseAt("2026-01-01T01:00:00Z");
 });
 
-test.afterEach(() => {
+test.afterEach(async ({ page }) => {
+  // Let the delayed processes run, such as saving a sheet thumbnail.
+  await page.clock.runFor(5000);
   expect(pageErrors).toEqual([]);
 });
 
@@ -55,7 +57,11 @@ test("should draw a shape and move it by dragging", async ({ page }) => {
 
   await test.step("drag the rectangle", async () => {
     await page.mouse.move(FROM.x, FROM.y);
-    await drag(page, TO);
+    await drag(page, TO, async () => {
+      // Check before releasing the button, because the shape has to follow the mouse.
+      await expect.poll(() => isPainted(canvas, TO)).toBe(true);
+      await expect.poll(() => isPainted(canvas, FROM)).toBe(false);
+    });
     await expect.poll(() => isPainted(canvas, TO)).toBe(true);
     await expect.poll(() => isPainted(canvas, FROM)).toBe(false);
   });
@@ -144,6 +150,17 @@ test("should redraw shapes after zooming the canvas", async ({ page }) => {
   });
 });
 
+test("should drag a shape from where it's drawn after zooming the canvas", async ({ page }) => {
+  const canvas = getCanvas(page);
+  await drawRectangle(page, FROM);
+  await page.mouse.move(FROM.x, FROM.y);
+  await zoomByWheel(page, -1, ["110%", "121%", "133%", "146%", "161%"]);
+
+  await drag(page, TO);
+  await expect.poll(() => isPainted(canvas, TO)).toBe(true);
+  await expect.poll(() => isPainted(canvas, FROM)).toBe(false);
+});
+
 test("should redraw shapes after undo and redo", async ({ page }) => {
   const canvas = getCanvas(page);
   await drawRectangle(page, FROM);
@@ -197,12 +214,13 @@ async function zoomByWheel(page: Page, deltaY: number, scales: string[]) {
   }
 }
 
-/** Drags from the current position of the mouse. */
-async function drag(page: Page, to: Point) {
+/** Drags from the current position of the mouse. "beforeRelease" is called while the button is still down. */
+async function drag(page: Page, to: Point, beforeRelease?: () => Promise<void>) {
   // Time is stopped, so that the app would regard two drags as a double click without this.
   await page.clock.runFor(500);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 10 });
+  await beforeRelease?.();
   await page.mouse.up();
 }
 
