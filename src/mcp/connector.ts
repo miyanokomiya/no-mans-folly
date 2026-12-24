@@ -4,10 +4,12 @@ import type { ShapeComposite } from "../composables/shapeComposite";
 import { isLineSnappableShape } from "../composables/lineSnapping";
 import { createShape, getCommonStruct, getIntersectedOutlines, updateCommonStyle } from "../shapes";
 import { getRelativePointOn, isLineShape, type LineShape } from "../shapes/line";
+import { isTableShape, type TableShape } from "../shapes/table/table";
 import { patchPosition, type TextShape } from "../shapes/text";
 import { getLabelMargin } from "../shapes/utils/lineLabel";
 import { createStrokeStyle } from "../utils/strokeStyle";
 import { getStrokePatch, type StrokeInput } from "./style";
+import { getOuterCell, getTableRowOf, isPlainCell } from "./table";
 
 export const CONNECTOR_HEADS = {
   none: undefined,
@@ -51,13 +53,16 @@ export type ConnectorInput = StrokeInput & {
   /** Ratio on the side */
   fromPosition?: number;
   toPosition?: number;
+  /** Row of the table. The connector follows the row. */
+  fromRow?: number;
+  toRow?: number;
   points?: IVec2[];
   route?: "straight" | "elbow";
   startHead?: ConnectorHeadName;
   endHead?: ConnectorHeadName;
 };
 
-type ConnectorEnd = { target: Shape } | { point: IVec2 };
+type ConnectorEnd = { target: Shape; row?: number } | { point: IVec2 };
 
 export function createConnector(
   shapeComposite: ShapeComposite,
@@ -102,8 +107,8 @@ export function getConnectorPatch(
     ret.curves = undefined;
   }
 
-  const from = getConnectorEnd(shapeComposite, input.from, line.pConnection, line.p, resolveTarget);
-  const to = getConnectorEnd(shapeComposite, input.to, line.qConnection, line.q, resolveTarget);
+  const from = getConnectorEnd(shapeComposite, input.from, input.fromRow, line.pConnection, line.p, resolveTarget);
+  const to = getConnectorEnd(shapeComposite, input.to, input.toRow, line.qConnection, line.q, resolveTarget);
   const body = "body" in ret ? ret.body : line.body;
   const { fromSide = isSameTarget(from, to) ? input.toSide : undefined } = input;
   const { toSide = isSameTarget(from, to) ? input.fromSide : undefined } = input;
@@ -115,13 +120,25 @@ export function getConnectorPatch(
 
   // Elbow connectors look better when they are attached to the center of the side.
   const shouldFix = (c?: ConnectionPoint) => elbow && (routeChanged || !!input.from || !!input.to) && !!c?.optimized;
-  if (input.from || fromSide || input.fromPosition !== undefined || shouldFix(line.pConnection)) {
+  if (
+    input.from ||
+    fromSide ||
+    input.fromPosition !== undefined ||
+    input.fromRow !== undefined ||
+    shouldFix(line.pConnection)
+  ) {
     const opposite = !elbow && body?.[0] ? { point: body[0].p } : to;
     const [p, c] = connect(shapeComposite, from, opposite, elbow, fromSide, input.fromPosition);
     ret.p = p;
     ret.pConnection = c;
   }
-  if (input.to || toSide || input.toPosition !== undefined || shouldFix(line.qConnection)) {
+  if (
+    input.to ||
+    toSide ||
+    input.toPosition !== undefined ||
+    input.toRow !== undefined ||
+    shouldFix(line.qConnection)
+  ) {
     const lastPoint = body?.at(-1);
     const opposite = !elbow && lastPoint ? { point: lastPoint.p } : from;
     const [q, c] = connect(shapeComposite, to, opposite, elbow, toSide, input.toPosition);
@@ -134,13 +151,25 @@ export function getConnectorPatch(
 function getConnectorEnd(
   shapeComposite: ShapeComposite,
   input: string | IVec2 | undefined,
+  row: number | undefined,
   current: ConnectionPoint | undefined,
   currentPoint: IVec2,
   resolveTarget: (key: string) => Shape | undefined,
 ): ConnectorEnd {
-  if (typeof input === "object") return { point: input };
+  if (typeof input === "object") {
+    if (row !== undefined) throw new Error("Rows are available only for tables.");
+    return { point: input };
+  }
 
   const target = input ? resolveTarget(input) : current && shapeComposite.shapeMap[current.id];
+  // Plain cells represent rows of their table.
+  const currentRow = !input && target && isPlainCell(shapeComposite, target) && getTableRowOf(shapeComposite, target);
+  if (row !== undefined) {
+    const table = currentRow ? currentRow[0] : target;
+    if (!table || !isTableShape(table)) throw new Error(`Rows are available only for tables: ${input ?? table?.id}`);
+    return { target: table, row };
+  }
+  if (currentRow) return { target: currentRow[0], row: currentRow[1] };
   if (!input) return target ? { target } : { point: currentPoint };
   if (!target) throw new Error(`Connector target not found: ${input}`);
   if (isLineShape(target)) throw new Error(`Connectors can't be connected to lines: ${input}`);
@@ -161,6 +190,7 @@ function isSameEnd(
 ): boolean {
   if ("point" in a && "point" in b) return isSame(a.point, b.point);
   if (!isSameTarget(a, b)) return false;
+  if ("target" in a && "target" in b && a.row !== b.row) return false;
   return input.fromSide === input.toSide && (input.fromPosition ?? 0.5) === (input.toPosition ?? 0.5);
 }
 
@@ -177,16 +207,28 @@ function connect(
     return [end.point, undefined];
   }
 
-  const { target } = end;
+  const { target, row } = end;
   const rect = shapeComposite.getWrapperRect(target);
+  const getOppositeRect = () =>
+    "target" in opposite ? shapeComposite.getWrapperRect(opposite.target) : { ...opposite.point, width: 0, height: 0 };
+
+  if (row !== undefined) {
+    if (side === "top" || side === "bottom" || position !== undefined) {
+      throw new Error("Only left and right sides are available for rows, and positions aren't.");
+    }
+    const cellSide = side ?? getFacingSideOfRow(rect, getOppositeRect());
+    const cell = getOuterCell(shapeComposite, target as TableShape, row, cellSide);
+    if (!cell) throw new Error(`The ${cellSide} end of this row has other shapes: ${row}. Use the other side instead.`);
+    const p = getPointOnSide(cell, shapeComposite.getWrapperRect(cell), cellSide, 0.5);
+    return [p, { id: cell.id, rate: shapeComposite.getLocationRateOnShape(cell, p) }];
+  }
+
   if (!side && position === undefined && !elbow) {
     // The layout logic optimizes this.
     return [getRectCenter(rect), { id: target.id, rate: { x: 0.5, y: 0.5 }, optimized: true }];
   }
 
-  const oppositeRect =
-    "target" in opposite ? shapeComposite.getWrapperRect(opposite.target) : { ...opposite.point, width: 0, height: 0 };
-  const p = getPointOnSide(target, rect, side ?? getFacingSide(rect, oppositeRect), position ?? 0.5);
+  const p = getPointOnSide(target, rect, side ?? getFacingSide(rect, getOppositeRect()), position ?? 0.5);
   return [p, { id: target.id, rate: shapeComposite.getLocationRateOnShape(target, p) }];
 }
 
@@ -199,6 +241,13 @@ function getFacingSide(rect: IRectangle, opposite: IRectangle): Side {
   const gapY = Math.abs(oc.y - c.y) - (rect.height + opposite.height) / 2;
   if (gapX >= gapY) return c.x <= oc.x ? "right" : "left";
   return c.y <= oc.y ? "bottom" : "top";
+}
+
+/**
+ * Returns "right" when both overlap horizontally, so that the connector goes around them on the same side.
+ */
+function getFacingSideOfRow(rect: IRectangle, opposite: IRectangle): "left" | "right" {
+  return opposite.x + opposite.width <= rect.x ? "left" : "right";
 }
 
 function getPointOnSide(shape: Shape, rect: IRectangle, side: Side, position: number): IVec2 {

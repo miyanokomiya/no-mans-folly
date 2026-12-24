@@ -10,8 +10,10 @@ import {
   deleteShapesFromSheet,
   hasAnyShape,
   hasChangesOf,
+  hasSameTableSize,
   summarizeSheet,
   updateShapesInSheet,
+  updateTableInSheet,
 } from "./sheetContent";
 import { LINE_STYLES, type LineStyleName } from "./style";
 
@@ -64,6 +66,12 @@ const strokeSchema = {
 const pointSchema = z.object({ x: coordinateSchema, y: coordinateSchema });
 const sideSchema = z.enum(SIDES);
 const positionSchema = z.number().min(0).max(1);
+const tableIndexSchema = z.number().int().min(0).max(1000);
+const cellStyleSchema = { ...textStyleSchema, fill: paintSchema.optional() };
+const cellsSchema = z
+  .array(z.union([textSchema, z.object({ text: textSchema.optional(), ...cellStyleSchema }), z.null()]))
+  .max(50)
+  .describe("Text of each cell, or an object to style it. null for an empty cell");
 const connectorSchema = {
   fromSide: sideSchema
     .optional()
@@ -72,9 +80,15 @@ const connectorSchema = {
   fromPosition: positionSchema
     .optional()
     .describe(
-      "Where on the side to attach, from 0 (left or top) to 1 (right or bottom). 0.5 by default. e.g. a row of a table, a moment on a lifeline drawn as a thin rectangle",
+      "Where on the side to attach, from 0 (left or top) to 1 (right or bottom). 0.5 by default. e.g. a moment on a lifeline drawn as a thin rectangle",
     ),
   toPosition: positionSchema.optional(),
+  fromRow: tableIndexSchema
+    .optional()
+    .describe(
+      "Row of the table to attach to, including the header rows. The first row is 0. The connector follows the row. Only left and right sides are available",
+    ),
+  toRow: tableIndexSchema.optional(),
   points: z
     .array(pointSchema)
     .max(100)
@@ -147,7 +161,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
     {
       title: "Read a sheet",
       description:
-        "Read shapes in a sheet from back to front. Lines have from and to when they are connected to other shapes, and path is their vertices. Children have parentId. e.g. members of a group, labels of a connector. When nextOffset is returned, more shapes remain.",
+        "Read shapes in a sheet from back to front. Lines have from and to when they are connected to other shapes, and path is their vertices. Children have parentId. e.g. members of a group, labels of a connector. Tables have rows, which are texts of all cells including the header rows, and fills, which are colored cells. fromRow and toRow are the rows that lines are connected to. When nextOffset is returned, more shapes remain.",
       inputSchema: z.object({
         sheetId: z.string().optional().describe("The open sheet by default"),
         offset: z.number().int().min(0).default(0),
@@ -174,9 +188,9 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
   server.registerTool(
     "add_shapes",
     {
-      title: "Add shapes, texts, connectors and groups",
+      title: "Add shapes, tables, texts, connectors and groups",
       description:
-        "Add shapes, standalone texts and connectors to the open sheet. They appear on the canvas immediately. Shapes are at the back, followed by texts and connectors, and later ones in each list are in front of earlier ones. Sizes of texts are derived from their content and returned as textBounds. Paths of connectors and bounds of their labels are returned as well, in the order of the input. Check that they don't overlap others.",
+        "Add shapes, tables, standalone texts and connectors to the open sheet. They appear on the canvas immediately. Shapes are at the back, followed by tables, texts and connectors, and later ones in each list are in front of earlier ones. Sizes of tables and texts are derived from their content and returned as tableBounds and textBounds. Paths of connectors and bounds of their labels are returned as well, in the order of the input. Check that they don't overlap others.",
       inputSchema: z.object({
         shapes: z
           .array(
@@ -195,10 +209,41 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
           )
           .max(200)
           .default([]),
+        tables: z
+          .array(
+            z.object({
+              ref: z.string().min(1).describe("Unique in this call"),
+              x: coordinateSchema.describe("Left"),
+              y: coordinateSchema.describe("Top"),
+              header: textSchema.optional().describe("Title in the first row merged across all columns"),
+              columns: z
+                .array(textSchema)
+                .max(50)
+                .optional()
+                .describe("Headings shown in a row above the rows. Omit when headings are unnecessary"),
+              rows: z.array(cellsSchema).max(200).describe("Cells of each row from left to right"),
+              columnWidths: z.array(sizeSchema).max(50).optional().describe("Columns fit their text by default"),
+              columnAligns: z
+                .array(z.enum(["left", "center", "right"]))
+                .max(50)
+                .optional()
+                .describe("left by default"),
+              fontSize: textStyleSchema.fontSize,
+              fill: paintSchema.optional().describe("Background of the whole table. White by default"),
+              headerFill: paintSchema.optional().describe("Background of header and columns"),
+              headerTextColor: textStyleSchema.textColor,
+              ...strokeSchema,
+            }),
+          )
+          .max(100)
+          .default([])
+          .describe(
+            "e.g. entities of an ER diagram, comparison tables. Rows and columns fit their text. A row with one line of text is about 29 high by default",
+          ),
         texts: z
           .array(
             z.object({
-              ref: z.string().min(1).describe("Unique among shapes and texts in this call"),
+              ref: z.string().min(1).describe("Unique in this call"),
               x: coordinateSchema.describe("Left"),
               y: coordinateSchema.describe("Top"),
               text: textSchema.min(1),
@@ -215,7 +260,9 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
               ref: z.string().min(1).optional().describe("Necessary only when groups in this call refer to this"),
               from: z
                 .union([z.string(), pointSchema])
-                .describe("ref of a new shape or text, ID of an existing one, or a point not attached to anything"),
+                .describe(
+                  "ref of a new shape, table or text, ID of an existing one, or a point not attached to anything",
+                ),
               to: z.union([z.string(), pointSchema]),
               route: z
                 .enum(["straight", "elbow"])
@@ -237,7 +284,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
               members: z
                 .array(z.string())
                 .min(2)
-                .describe("ref in this call or ID of shapes, texts, connectors and preceding groups"),
+                .describe("ref in this call or ID of shapes, tables, texts, connectors and preceding groups"),
             }),
           )
           .max(200)
@@ -249,8 +296,8 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async (input) => {
-      if (input.shapes.length + input.texts.length + input.connectors.length + input.groups.length === 0) {
-        throw new Error("No shapes, texts, connectors or groups to add.");
+      if ([input.shapes, input.tables, input.texts, input.connectors, input.groups].every((v) => v.length === 0)) {
+        throw new Error("No shapes, tables, texts, connectors or groups to add.");
       }
       return editOpenSheet(bridge, (doc) => addShapesToSheet(doc, bridge.measureText, input));
     },
@@ -304,6 +351,66 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
     async (input) => {
       if (input.shapes.length + input.connectors.length === 0) throw new Error("No shapes or connectors to update.");
       return editOpenSheet(bridge, (doc) => updateShapesInSheet(doc, bridge.measureText, input));
+    },
+  );
+
+  server.registerTool(
+    "update_table",
+    {
+      title: "Update cells, rows and columns of a table",
+      description:
+        "Update cells of a table, and insert or delete its rows and columns in the open sheet. All indexes start from 0, include the header rows, and refer to the table before this call. Rows and columns grow to fit their text, but don't shrink. Connectors attached to rows follow them, and are detached when the row is deleted. New cells take the text style of neighboring ones by default. Returns the table after the update, the paths of its connectors, and detachedConnectorIds. Use update_shapes to move the table or change its color.",
+      inputSchema: z.object({
+        id: z.string(),
+        cells: z
+          .array(
+            z.object({
+              row: tableIndexSchema,
+              column: tableIndexSchema,
+              text: textSchema.optional().describe("Replaces the whole text"),
+              ...cellStyleSchema,
+            }),
+          )
+          .max(1000)
+          .optional(),
+        columnWidths: z
+          .array(z.object({ column: tableIndexSchema, width: sizeSchema }))
+          .max(50)
+          .optional(),
+        insertRows: z
+          .array(
+            z.object({
+              before: tableIndexSchema.optional().describe("The end of the table by default"),
+              cells: cellsSchema,
+            }),
+          )
+          .max(200)
+          .optional()
+          .describe("Rows with the same position are inserted in order"),
+        insertColumns: z
+          .array(
+            z.object({
+              before: tableIndexSchema.optional().describe("The end of the table by default"),
+              cells: z
+                .array(cellsSchema.element)
+                .max(200)
+                .describe("From top to bottom. null for merged cells, such as the title in the first row"),
+            }),
+          )
+          .max(50)
+          .optional(),
+        deleteRows: z.array(tableIndexSchema).max(200).optional(),
+        deleteColumns: z.array(tableIndexSchema).max(50).optional(),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async (input) => {
+      if (Object.values(input).every((v) => !Array.isArray(v) || v.length === 0)) throw new Error("Nothing to update.");
+      return editOpenSheet(
+        bridge,
+        (doc) => updateTableInSheet(doc, bridge.measureText, input),
+        (latest, { id, rows }) => hasSameTableSize(latest, id, rows),
+      );
     },
   );
 
