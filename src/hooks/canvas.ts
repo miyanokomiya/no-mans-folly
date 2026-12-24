@@ -1,5 +1,5 @@
 import { IVec2, multi, sub, add, getRectCenter, IRectangle, clamp } from "okageo";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EditMovement } from "../composables/states/types";
 import { Size } from "../models";
 import { useLocalStorageAdopter } from "./localStorage";
@@ -201,7 +201,15 @@ export function useCanvas(
     const rect = wrapperElm.getBoundingClientRect();
     setViewSize({ width: rect.width, height: rect.height });
   }, [getWrapper]);
-  useResizeObserver(getWrapper(), onResize);
+
+  // The wrapper is usually backed by a ref, so that it's unavailable until the commit phase and mustn't be read during render.
+  // This effect intentionally has no dependencies because the wrapper can be mounted or replaced in any commit.
+  const [wrapper, setWrapper] = useState<HTMLElement | null>(null);
+  const syncWrapper = useCallback(() => setWrapper(getWrapper()), [getWrapper]);
+  useEffect(() => {
+    syncWrapper();
+  });
+  useResizeObserver(wrapper, onResize);
 
   return {
     viewSize,
