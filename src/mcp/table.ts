@@ -94,8 +94,8 @@ export type TableSummary = {
   merged?: TableArea[];
   /** Colored cells. Latter ones are in front of former ones. */
   fills?: (TableArea & { fill: string })[];
-  /** Cells whose text has two or more styles */
-  mixedCells?: { row: number; column: number; textParts: TextPart[] }[];
+  /** Cells whose text has two or more styles or a list */
+  styledCells?: { row: number; column: number; textParts: TextPart[] }[];
 };
 
 type Docs = { [id: string]: DocOutput };
@@ -350,7 +350,7 @@ export function summarizeTable(shapeComposite: ShapeComposite, table: TableShape
   if (!info) return { rows: [] };
 
   const textMap = new Map<string, string[]>();
-  const mixedCells: TableSummary["mixedCells"] = [];
+  const styledCells: TableSummary["styledCells"] = [];
   getTableChildren(shapeComposite, table.id).forEach((s) => {
     const text = getPlainText(docMap[s.id]);
     if (!text) return;
@@ -359,9 +359,10 @@ export function summarizeTable(shapeComposite: ShapeComposite, table: TableShape
     textMap.set(key, [...(textMap.get(key) ?? []), text]);
 
     const style = summarizeTextStyle(docMap[s.id]);
-    if (!("textParts" in style)) return;
+    const textParts = "textParts" in style ? style.textParts : style.list ? [{ text, ...style }] : undefined;
+    if (!textParts) return;
     const [row, column] = [info.rows, info.columns].map((lines, i) => lines.findIndex((l) => l.id === coords[i]));
-    mixedCells.push({ row, column, textParts: style.textParts });
+    styledCells.push({ row, column, textParts });
   });
   const rows = info.rows.map((r) =>
     info.columns.map((c) => {
@@ -387,7 +388,7 @@ export function summarizeTable(shapeComposite: ShapeComposite, table: TableShape
     rows,
     merged: merged.length > 0 ? merged : undefined,
     fills: fills.length > 0 ? fills : undefined,
-    mixedCells: mixedCells.length > 0 ? mixedCells : undefined,
+    styledCells: styledCells.length > 0 ? styledCells : undefined,
   };
 }
 

@@ -627,6 +627,39 @@ describe("updateShapesInSheet", () => {
     ]);
   });
 
+  test("should make lines items of a list", async () => {
+    const { doc, a } = await setup();
+    const getSummary = () => summarizeSheet(doc, 0, 10).shapes.find((s) => s.id === a)!;
+    const getLists = () =>
+      newDocumentStore({ ydoc: doc })
+        .getDocMap()
+        [a].flatMap((d) => d.insert.split("").flatMap((c) => (c === "\n" ? [d.attributes?.list] : [])));
+
+    const duties = { text: "Deploy\n\nMonitor\n", list: "ordered" as const };
+    const note = { text: "Mo", bold: true, list: "bullet" as const };
+    await update(doc, [{ id: a, text: ["Duties\n", duties, note, "re"] }]);
+    expect(getLists()).toEqual([undefined, "ordered", "empty", "ordered", "bullet"]);
+    const textParts = [{ text: "Duties\n" }, duties, note, { text: "re", list: "bullet" as const }];
+    expect(getSummary()).toMatchObject({ text: "Duties\nDeploy\n\nMonitor\nMore", textParts });
+
+    // Returned parts can be used as the input.
+    await update(doc, [{ id: a, text: textParts }]);
+    expect(getSummary().textParts).toEqual(textParts);
+    // A list of a part of lines isn't inherited.
+    await update(doc, [{ id: a, text: "A\n\nB" }]);
+    expect(getLists()).toEqual([undefined, undefined, undefined]);
+
+    await update(doc, [{ id: a, list: "bullet" }]);
+    expect(getLists()).toEqual(["bullet", "empty", "bullet"]);
+    expect(getSummary()).toMatchObject({ text: "A\n\nB", list: "bullet" });
+    await update(doc, [{ id: a, text: "C\nD" }]);
+    expect(getLists()).toEqual(["bullet", "bullet"]);
+    await update(doc, [{ id: a, text: [{ text: "C\n", list: "none" }, "D"] }]);
+    expect(getLists()).toEqual([undefined, "bullet"]);
+    await update(doc, [{ id: a, list: "none" }]);
+    expect(getLists()).toEqual([undefined, undefined]);
+  });
+
   test("should resize other shapes that fit their text", async () => {
     const doc = new Y.Doc();
     const store = newShapeStore({ ydoc: doc });

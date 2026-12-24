@@ -48,12 +48,12 @@ import {
   getPatchToFitText,
   getPlainText,
   getTextPatch,
-  type InlineStyleInput,
   joinTextInput,
   type MeasureText,
   summarizeTextStyle,
   type TextInput,
   type TextPart,
+  type TextPartStyleInput,
   type TextStyleInput,
 } from "./text";
 import {
@@ -179,7 +179,7 @@ export type ShapeSummary = {
   fromRow?: number;
   toRow?: number;
   textIssue?: TextIssue;
-} & InlineStyleInput &
+} & TextPartStyleInput &
   Partial<TableSummary>;
 
 export function summarizeSheet(

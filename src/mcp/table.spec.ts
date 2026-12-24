@@ -366,7 +366,7 @@ describe("updateTableInSheet", () => {
     expect(getCell(doc, "head")[1][0].attributes).toEqual({ bold: true });
   });
 
-  test("should add, update and report cells having two or more styles", async () => {
+  test("should add, update and report cells having two or more styles or a list", async () => {
     const { doc, id } = await setup([
       {
         ref: "t",
@@ -383,7 +383,7 @@ describe("updateTableInSheet", () => {
         ["users", null, null],
         ["a", "id PK", ""],
       ],
-      mixedCells: [first],
+      styledCells: [first],
     });
 
     const text = [{ text: "b", underline: true }, "c"];
@@ -398,10 +398,13 @@ describe("updateTableInSheet", () => {
       ["d", "bc", ""],
     ]);
     const textParts = [{ text: "b", underline: true }, { text: "c" }];
-    expect(res.mixedCells).toHaveLength(3);
-    expect(res.mixedCells).toEqual(
+    expect(res.styledCells).toHaveLength(3);
+    expect(res.styledCells).toEqual(
       expect.arrayContaining([first, { row: 1, column: 0, textParts }, { row: 2, column: 1, textParts }]),
     );
+
+    const listed = await update(doc, { id, cells: [{ row: 1, column: 2, text: "e\nf", list: "bullet" }] });
+    expect(listed.styledCells).toContainEqual({ row: 1, column: 2, textParts: [{ text: "e\nf", list: "bullet" }] });
   });
 
   test("should report colored cells", async () => {

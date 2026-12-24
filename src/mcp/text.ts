@@ -1,10 +1,11 @@
 import type { Shape, Size } from "../models";
-import type { DocAttributes, DocDelta, DocOutput } from "../models/document";
+import type { DocAttributes, DocAttributesBlock, DocDelta, DocOutput } from "../models/document";
 import { canHaveText, getCommonStruct, resizeOnTextEdit, shouldResizeOnTextEdit } from "../shapes";
 import { isTextShape } from "../shapes/text";
 import { colorToHex, hexToColor, parseRGBA, rednerRGBA } from "../utils/color";
 import { getInitialOutput } from "../utils/texts/textEditor";
 
+export const LIST_TYPES = ["bullet", "ordered", "none"] as const;
 const FLAG_STYLES = ["bold", "italic", "underline", "strike"] as const;
 
 /**
@@ -21,13 +22,19 @@ export type InlineStyleInput = {
   textColor?: string;
 };
 
-export type TextStyleInput = InlineStyleInput & {
+/** "list" makes each line an item. */
+export type TextPartStyleInput = InlineStyleInput & { list?: (typeof LIST_TYPES)[number] };
+
+export type TextStyleInput = TextPartStyleInput & {
   textAlign?: "left" | "center" | "right";
   textVerticalAlign?: "top" | "middle" | "bottom";
 };
 
-export type TextPart = InlineStyleInput & { text: string };
-/** Parts are joined without any separator, and can have their own styles. */
+export type TextPart = TextPartStyleInput & { text: string };
+/**
+ * Parts are joined without any separator, and can have their own styles.
+ * The first part in each line determines whether the line is an item of a list.
+ */
 export type TextInput = string | (string | TextPart)[];
 
 /**
@@ -44,12 +51,10 @@ export function getTextPatch(
   if (!canHaveText(getCommonStruct, shape)) throw new Error(`This shape can't have text: ${shape.id}`);
 
   if (input.text === undefined && doc.length > 0) {
-    return doc.flatMap((d) =>
-      d.insert
-        .split(/(\n)/)
-        .filter((s) => s)
-        .map((s) => ({ retain: s.length, attributes: s === "\n" ? { ...inline, ...block } : inline })),
-    );
+    return splitIntoLines(doc).flatMap(({ outputs, linebreak }) => [
+      ...outputs.map((d) => ({ retain: d.insert.length, attributes: inline })),
+      ...(linebreak ? [{ retain: 1, attributes: { ...inline, ...getLineAttributes(block, outputs.length > 0) } }] : []),
+    ]);
   }
 
   const text = input.text ?? "";
@@ -57,7 +62,7 @@ export function getTextPatch(
   // Inherit the style of the beginning of current text.
   // When parts are specified, only styles in common are inherited because others belong to parts of current text.
   const base = typeof text === "string" ? findTextAttributes(doc) : getCommonTextAttributes(doc);
-  const inserts = createDoc(text, { ...base, ...inline }, { ...pickBlockAttributes(doc.at(-1)?.attributes), ...block });
+  const inserts = createDoc(text, { ...base, ...inline }, { ...getCommonBlockAttributes(doc), ...block });
   const length = doc.reduce((n, d) => n + d.insert.length, 0);
   return length > 0 ? [...inserts, { delete: length }] : inserts;
 }
@@ -106,50 +111,97 @@ function getInlineStyle(attributes: DocAttributes = {}): InlineStyleInput {
   return ret;
 }
 
-export function getBlockAttributes({ textAlign, textVerticalAlign }: TextStyleInput): DocAttributes {
+export function getBlockAttributes({ textAlign, textVerticalAlign, list }: TextStyleInput): DocAttributes {
   return {
     ...(textAlign ? { align: textAlign } : {}),
     ...(textVerticalAlign ? { direction: textVerticalAlign } : {}),
+    ...getListAttributes(list),
   };
 }
 
-function pickBlockAttributes({ align, lineheight, list, indent, direction }: DocAttributes = {}): DocAttributes {
+function getListAttributes(list: TextPartStyleInput["list"]): DocAttributesBlock {
+  if (!list) return {};
+  return list === "none" ? { list: null, indent: null } : { list };
+}
+
+/**
+ * Blank lines in a list have no marker, but don't interrupt the numbering.
+ */
+function getLineAttributes(block: DocAttributes, hasText: boolean): DocAttributes {
+  return block.list && !hasText ? { ...block, list: "empty" } : block;
+}
+
+type DocLine = { outputs: DocOutput; linebreak?: DocAttributes };
+
+function splitIntoLines(doc: DocOutput): DocLine[] {
+  const ret: DocLine[] = [];
+  let outputs: DocOutput = [];
+  doc.forEach(({ insert, attributes }) => {
+    insert.split(/(\n)/).forEach((text) => {
+      if (text === "\n") {
+        ret.push({ outputs, linebreak: attributes ?? {} });
+        outputs = [];
+      } else if (text) {
+        outputs.push({ insert: text, attributes });
+      }
+    });
+  });
+  if (outputs.length > 0) ret.push({ outputs });
+  return ret;
+}
+
+/**
+ * Only some lines can be items of a list, whereas other attributes are usually shared by all lines.
+ */
+function getCommonBlockAttributes(doc: DocOutput): DocAttributes {
+  const { align, lineheight, direction } = doc.at(-1)?.attributes ?? {};
+  const [first, ...others] = splitIntoLines(doc)
+    .filter((l) => l.outputs.length > 0)
+    .map((l) => l.linebreak);
+  const isCommonList = others.every((v) => v?.list === first?.list && v?.indent === first?.indent);
+  const { list, indent } = (isCommonList && first) || {};
   return Object.fromEntries(
-    Object.entries({ align, lineheight, list, indent, direction }).filter(([, v]) => v !== undefined && v !== null),
+    Object.entries({ align, lineheight, direction, list, indent }).filter(([, v]) => v !== undefined && v !== null),
   );
 }
 
 /**
- * "inline" is the base style of parts.
+ * "inline" and "block" are the base style of parts.
  */
 export function createDoc(text: TextInput, inline: DocAttributes, block: DocAttributes): DocOutput {
   const parts = typeof text === "string" ? [text] : text;
   const ret: DocOutput = [];
+  let baseStyle = { inline, block };
   // Linebreaks have the same style as the text before them, so that they don't affect the height of the line.
-  let lineStyle: DocAttributes | undefined;
-  let lastStyle = inline;
-  parts.forEach((part) => {
-    const [insert, style] =
-      typeof part === "string" ? [part, inline] : [part.text, { ...inline, ...getInlineAttributes(part) }];
-    if (!insert) return;
+  let lineStyle: typeof baseStyle | undefined;
 
-    const attributes = Object.keys(style).length > 0 ? style : undefined;
-    insert
+  function breakLine() {
+    const style = lineStyle ?? baseStyle;
+    ret.push(...getInitialOutput({ ...style.inline, ...getLineAttributes(style.block, !!lineStyle) }));
+    lineStyle = undefined;
+  }
+
+  parts.forEach((part) => {
+    const { text: src, ...input } = typeof part === "string" ? { text: part } : part;
+    if (!src) return;
+
+    baseStyle = {
+      inline: { ...inline, ...getInlineAttributes(input) },
+      block: { ...block, ...getListAttributes(input.list) },
+    };
+    const attributes = Object.keys(baseStyle.inline).length > 0 ? baseStyle.inline : undefined;
+    src
       .replace(/\r\n?/g, "\n")
       .split("\n")
       .forEach((line, i) => {
-        if (i > 0) {
-          ret.push(...getInitialOutput({ ...(lineStyle ?? style), ...block }));
-          lineStyle = undefined;
-        }
-        if (line) {
-          ret.push({ insert: line, attributes });
-          lineStyle = style;
-        }
+        if (i > 0) breakLine();
+        if (!line) return;
+        ret.push({ insert: line, attributes });
+        lineStyle = { inline: baseStyle.inline, block: lineStyle?.block ?? baseStyle.block };
       });
-    lastStyle = style;
   });
-  return [...ret, ...getInitialOutput({ ...(lineStyle ?? lastStyle), ...block })];
+  breakLine();
+  return ret;
 }
 
 export function findTextAttributes(doc?: DocOutput): DocAttributes | undefined {
@@ -167,20 +219,25 @@ function getCommonTextAttributes(doc?: DocOutput): DocAttributes {
 /**
  * Returns the style of the text, or its parts when they have different styles.
  */
-export function summarizeTextStyle(doc: DocOutput = []): InlineStyleInput | { textParts: TextPart[] } {
-  const parts: { text: string; style: InlineStyleInput }[] = [];
-  let lineStyle: InlineStyleInput | undefined;
-  doc.forEach(({ insert, attributes }) => {
-    insert.split(/(\n)/).forEach((text) => {
-      if (!text) return;
-      const isLinebreak = text === "\n";
-      // Styles of linebreaks are invisible.
-      const style = (isLinebreak && lineStyle) || getInlineStyle(attributes);
-      lineStyle = isLinebreak ? undefined : style;
-      const last = parts.at(-1);
-      if (last && isSameStyle(last.style, style)) last.text += text;
-      else parts.push({ text, style });
-    });
+export function summarizeTextStyle(doc: DocOutput = []): TextPartStyleInput | { textParts: TextPart[] } {
+  const parts: { text: string; style: TextPartStyleInput }[] = [];
+  function addPart(text: string, style: TextPartStyleInput) {
+    const last = parts.at(-1);
+    if (last && isSameStyle(last.style, style)) last.text += text;
+    else parts.push({ text, style });
+  }
+
+  let list: TextPartStyleInput["list"];
+  splitIntoLines(doc).forEach(({ outputs, linebreak }) => {
+    const srcList = linebreak?.list;
+    // Blank lines belong to the list before them.
+    if (srcList !== "empty" || outputs.length > 0) {
+      list = srcList === "bullet" || srcList === "ordered" ? srcList : undefined;
+    }
+    const getStyle = (attributes?: DocAttributes) => ({ ...getInlineStyle(attributes), ...(list ? { list } : {}) });
+    outputs.forEach((d) => addPart(d.insert, getStyle(d.attributes)));
+    // Inline styles of linebreaks are invisible.
+    if (linebreak) addPart("\n", getStyle(outputs.length > 0 ? outputs.at(-1)!.attributes : linebreak));
   });
 
   const [first, ...others] = parts.filter((p) => p.text.trim()).map((p) => p.style);
@@ -192,8 +249,8 @@ export function summarizeTextStyle(doc: DocOutput = []): InlineStyleInput | { te
   return { textParts: parts.filter((p) => p.text).map(({ text, style }) => ({ text, ...style })) };
 }
 
-function isSameStyle(a: InlineStyleInput, b: InlineStyleInput): boolean {
-  return a.fontSize === b.fontSize && a.textColor === b.textColor && FLAG_STYLES.every((key) => a[key] === b[key]);
+function isSameStyle(a: TextPartStyleInput, b: TextPartStyleInput): boolean {
+  return (["fontSize", "textColor", "list", ...FLAG_STYLES] as const).every((key) => a[key] === b[key]);
 }
 
 export function getPlainText(doc?: DocOutput): string {

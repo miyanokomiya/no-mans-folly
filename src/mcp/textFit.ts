@@ -10,7 +10,7 @@ import {
   resizeShape,
   shouldResizeOnTextEdit,
 } from "../shapes";
-import { splitOutputsIntoLineWord } from "../utils/texts/textEditor";
+import { applyRangeWidthToLineWord, splitOutputsIntoLineWord } from "../utils/texts/textEditor";
 import type { WordItem } from "../utils/texts/textEditorCore";
 import { getPlainText, type MeasureText } from "./text";
 
@@ -172,17 +172,28 @@ function isWrappableLetter(word: WordItem): boolean {
 
 function mapToLines(doc: DocOutput, getParts: (words: WordItem[]) => WordItem[]): DocOutput {
   const lines = new Map<string, DocOutput>();
-  splitOutputsIntoLineWord(doc).forEach((words) => {
+  const lineWord = splitOutputsIntoLineWord(doc);
+  const blocks = applyRangeWidthToLineWord(lineWord, UNLIMITED_WIDTH);
+  lineWord.forEach((words, i) => {
     const linebreak = words.at(-1)![0];
+    const padding = blocks[i][0][0][1]?.padding;
     getParts(words.slice(0, -1)).forEach((part) => {
       const line: DocOutput = [
         ...part.map(([insert, , attributes]) => ({ insert, attributes })),
-        { insert: "\n", attributes: linebreak[2] },
+        ...(padding ? getLinebreaksWithPadding(padding) : [{ insert: "\n", attributes: linebreak[2] }]),
       ];
       lines.set(JSON.stringify(line), line);
     });
   });
   return [...lines.values()].flat();
+}
+
+/**
+ * The space for markers depends on the position in the list. e.g. "10." is wider than "9."
+ * This keeps the space of the original item by a bullet at the beginning of a list, whose space is twice its font size.
+ */
+function getLinebreaksWithPadding(padding: number): DocOutput {
+  return [{ insert: "\n", attributes: { list: "bullet", size: padding / 2 } }, { insert: "\n" }];
 }
 
 /**
