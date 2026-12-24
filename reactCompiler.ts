@@ -11,6 +11,9 @@ const COMPILED_PATHS = [
   /\/src\/components\/(appToolbar|framePanel|navigations|shapeTreePanel|sheets)\/.+\.tsx?$/,
   // "PreviewDialog" depends on the canvas hooks.
   /\/src\/components\/(?!PreviewDialog)[^/]+\.tsx?$/,
+  /\/src\/(contexts|google\/hooks)\/.+\.tsx?$/,
+  // Compile the canvas hook along with the canvas.
+  /\/src\/hooks\/(?!canvas\.)[^/]+\.tsx?$/,
 ];
 
 /**
