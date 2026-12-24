@@ -133,8 +133,17 @@ export function useShapeLastSelectedId(): string | undefined {
 export function useHasShape(shapeStore: ShapeStore): boolean {
   return useSyncExternalStore(
     shapeStore.watch,
-    useCallback(() => shapeStore.shapeComposite.shapes.length > 0, [shapeStore]),
+    useCallback(() => hasShape(shapeStore), [shapeStore]),
   );
+}
+
+/**
+ * Keep this outside the hook.
+ * If it's inlined, React Compiler caches the function by the count, and it keeps reading the old store when the store
+ * is replaced with another one having the same count.
+ */
+function hasShape(shapeStore: ShapeStore): boolean {
+  return shapeStore.shapeComposite.shapes.length > 0;
 }
 
 export function useHasMultipleSheet(sheetStore: SheetStore): boolean {
