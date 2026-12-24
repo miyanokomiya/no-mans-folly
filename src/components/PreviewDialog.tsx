@@ -26,8 +26,7 @@ interface Props {
 }
 
 export const PreviewDialog: React.FC<Props> = ({ open, onClose }) => {
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const getWrapper = useCallback(() => wrapperRef.current, []);
+  const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { shapeStore } = useContext(AppCanvasContext);
   const sheet = useSelectedTmpSheet();
@@ -58,7 +57,7 @@ export const PreviewDialog: React.FC<Props> = ({ open, onClose }) => {
     removeRootPosition,
     editStartPoint,
     editStartCanvasPoint,
-  } = useCanvas(getWrapper, { viewStateKey: "preview_view_state" });
+  } = useCanvas(wrapper, { viewStateKey: "preview_view_state" });
   const shapeComposite = useShapeComposite();
   const documentMap = useDocumentMap();
 
@@ -84,8 +83,8 @@ export const PreviewDialog: React.FC<Props> = ({ open, onClose }) => {
   }, [open, shapeComposite, documentMap, smctx, scale, viewOrigin.x, viewOrigin.y, canvasBank, canvasState, viewSize]);
 
   const focus = useCallback(() => {
-    wrapperRef.current?.focus();
-  }, []);
+    wrapper?.focus();
+  }, [wrapper]);
 
   const previewCtx = useMemo<ModeStateContextBase & CanvasStateContext>(() => {
     return {
@@ -264,15 +263,14 @@ export const PreviewDialog: React.FC<Props> = ({ open, onClose }) => {
     [sm],
   );
   useEffect(() => {
-    if (!wrapperRef.current) return;
+    if (!wrapper) return;
 
-    const refValue = wrapperRef.current;
     // There's no way to proc "preventDefault" in React way.
-    refValue.addEventListener("wheel", onWheel);
+    wrapper.addEventListener("wheel", onWheel);
     return () => {
-      refValue.removeEventListener("wheel", onWheel);
+      wrapper.removeEventListener("wheel", onWheel);
     };
-  }, [onWheel]);
+  }, [onWheel, wrapper]);
 
   const handleNativeContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -310,7 +308,7 @@ export const PreviewDialog: React.FC<Props> = ({ open, onClose }) => {
     >
       <div className="w-full h-full relative">
         <div
-          ref={wrapperRef}
+          ref={setWrapper}
           className="w-full h-full outline-hidden"
           style={{ backgroundColor: sheet?.bgcolor ? rednerRGBA(sheet.bgcolor) : "#fff" }}
           onPointerDown={onMouseDown}
