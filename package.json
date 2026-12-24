@@ -10,9 +10,10 @@
     "pack:mcp": "pnpm build:mcp && npm pack ./dist-mcp",
     "preview": "vite preview",
     "test": "vitest",
+    "test:e2e": "playwright test",
     "bench": "vitest bench",
     "type": "pnpm tsc --noEmit",
-    "lint": "eslint --ext ts,tsx ./*.ts ./src",
+    "lint": "eslint --ext ts,tsx ./*.ts ./src ./e2e",
     "lint-json": "prettier -c ./*.json",
     "lint-style": "prettier -c ./src/**/*.css ./src/**/*.html",
     "lint:fix": "pnpm lint --fix && pnpm lint-json -w && pnpm lint-style -w"
@@ -40,6 +41,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@modelcontextprotocol/server": "^2.6.0",
+    "@playwright/test": "^1.63.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/gapi": "^0.0.47",

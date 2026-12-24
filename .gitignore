@@ -14,6 +14,7 @@ dist-ssr
 dist-mcp
 no-mans-folly-mcp-*.tgz
 dev-dist
+test-results
 *.local
 
 # Editor directories and files

@@ -793,7 +793,7 @@ export const AppCanvas: React.FC = () => {
       />
     </div>
   );
-  const canvasElement = <canvas key="canvas" ref={canvasRef} {...canvasAttrs}></canvas>;
+  const canvasElement = <canvas key="canvas" data-testid="app-canvas" ref={canvasRef} {...canvasAttrs}></canvas>;
   const canvasContents =
     userSetting.gridOrder === "front" ? [canvasElement, gridElement] : [gridElement, canvasElement];
 
