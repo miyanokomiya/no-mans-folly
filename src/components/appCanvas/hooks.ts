@@ -272,6 +272,9 @@ export function useSetupStateContext({
 
       startTextEditing() {
         setTextEditing(true);
+        // Focus the editor even if it's already open, because it may have lost focus.
+        // This is called on "pointerup" as well, and iOS shows the keyboard only when "focus" is called at such timing.
+        focusBackTextEditor();
       },
       stopTextEditing() {
         setTextEditing(false);
