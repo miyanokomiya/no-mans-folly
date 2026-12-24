@@ -366,6 +366,44 @@ describe("updateTableInSheet", () => {
     expect(getCell(doc, "head")[1][0].attributes).toEqual({ bold: true });
   });
 
+  test("should add, update and report cells having two or more styles", async () => {
+    const { doc, id } = await setup([
+      {
+        ref: "t",
+        x: 0,
+        y: 0,
+        header: "users",
+        rows: [["a", { text: ["id ", { text: "PK", bold: true }] }, { text: [""] }]],
+      },
+    ]);
+    const first = { row: 1, column: 1, textParts: [{ text: "id " }, { text: "PK", bold: true }] };
+    const table = summarizeSheet(doc, 0, 10).shapes.find((s) => s.id === id)!;
+    expect(table).toMatchObject({
+      rows: [
+        ["users", null, null],
+        ["a", "id PK", ""],
+      ],
+      mixedCells: [first],
+    });
+
+    const text = [{ text: "b", underline: true }, "c"];
+    const res = await update(doc, {
+      id,
+      cells: [{ row: 1, column: 0, text }],
+      insertRows: [{ cells: ["d", { text }] }],
+    });
+    expect(res.rows).toEqual([
+      ["users", null, null],
+      ["bc", "id PK", ""],
+      ["d", "bc", ""],
+    ]);
+    const textParts = [{ text: "b", underline: true }, { text: "c" }];
+    expect(res.mixedCells).toHaveLength(3);
+    expect(res.mixedCells).toEqual(
+      expect.arrayContaining([first, { row: 1, column: 0, textParts }, { row: 2, column: 1, textParts }]),
+    );
+  });
+
   test("should report colored cells", async () => {
     const { doc, id } = await setup([{ ...users, headerFill: "#ff0000" }]);
     const res = await update(doc, { id, cells: [{ row: 1, column: 2, fill: "#00ff00" }] });

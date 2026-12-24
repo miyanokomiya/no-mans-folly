@@ -39,7 +39,11 @@ import {
   getPatchToFitText,
   getPlainText,
   getTextPatch,
+  joinTextInput,
   type MeasureText,
+  summarizeTextStyle,
+  type TextInput,
+  type TextPart,
   type TextStyleInput,
 } from "./text";
 
@@ -48,7 +52,7 @@ const MIN_CELL_SIZE = { width: 40, height: 24 };
 /** Text wraps at this width unless the width of the column is specified. */
 const MAX_AUTO_TEXT_WIDTH = 300;
 
-export type TableCellStyleInput = TextStyleInput & { text?: string; fill?: string };
+export type TableCellStyleInput = TextStyleInput & { text?: TextInput; fill?: string };
 /** null refers to an empty cell */
 export type TableCellInput = string | TableCellStyleInput | null;
 
@@ -90,6 +94,8 @@ export type TableSummary = {
   merged?: TableArea[];
   /** Colored cells. Latter ones are in front of former ones. */
   fills?: (TableArea & { fill: string })[];
+  /** Cells whose text has two or more styles */
+  mixedCells?: { row: number; column: number; textParts: TextPart[] }[];
 };
 
 type Docs = { [id: string]: DocOutput };
@@ -144,7 +150,7 @@ export async function createTable(
     row.forEach((cell, c) => {
       const coords: TableCoords = [info.rows[r].id, info.columns[c].id];
       if (cell.fill) fills.push([coords, cell.fill]);
-      if (!cell.text) return;
+      if (!joinTextInput(cell.text)) return;
 
       const shape = createCell(table, coords, nextFindex());
       const textAlign = r === 0 && input.header !== undefined ? "center" : (input.columnAligns?.[c] ?? "left");
@@ -257,7 +263,7 @@ export async function getTableUpdateInfo(
     const key = generateTableMeta(coords);
     const position = getPosition(info, rawCoords);
     if (key !== generateTableMeta(rawCoords)) {
-      if (!fill && !text.text) continue;
+      if (!fill && !joinTextInput(text.text)) continue;
       throw new Error(
         `This cell is merged into the one at ${getPosition(info, coords)}: ${position}. Use null for merged cells of new rows and columns.`,
       );
@@ -275,7 +281,7 @@ export async function getTableUpdateInfo(
       editedIds.add(target.id);
       const patch = await getPatchToFitText(target, patchDoc(target.id, delta), measureText);
       if (patch) update[target.id] = patch;
-    } else if (text.text) {
+    } else if (joinTextInput(text.text)) {
       if (contents.length > 0) throw new Error(`This cell has a shape that can't have text: ${position}`);
       const shape = createCell(table, coords, nextFindex());
       add.push(shape);
@@ -344,11 +350,18 @@ export function summarizeTable(shapeComposite: ShapeComposite, table: TableShape
   if (!info) return { rows: [] };
 
   const textMap = new Map<string, string[]>();
+  const mixedCells: TableSummary["mixedCells"] = [];
   getTableChildren(shapeComposite, table.id).forEach((s) => {
     const text = getPlainText(docMap[s.id]);
     if (!text) return;
-    const key = generateTableMeta(getIndexCoords(info, parseTableMeta(s.parentMeta)!));
+    const coords = getIndexCoords(info, parseTableMeta(s.parentMeta)!);
+    const key = generateTableMeta(coords);
     textMap.set(key, [...(textMap.get(key) ?? []), text]);
+
+    const style = summarizeTextStyle(docMap[s.id]);
+    if (!("textParts" in style)) return;
+    const [row, column] = [info.rows, info.columns].map((lines, i) => lines.findIndex((l) => l.id === coords[i]));
+    mixedCells.push({ row, column, textParts: style.textParts });
   });
   const rows = info.rows.map((r) =>
     info.columns.map((c) => {
@@ -374,6 +387,7 @@ export function summarizeTable(shapeComposite: ShapeComposite, table: TableShape
     rows,
     merged: merged.length > 0 ? merged : undefined,
     fills: fills.length > 0 ? fills : undefined,
+    mixedCells: mixedCells.length > 0 ? mixedCells : undefined,
   };
 }
 
@@ -559,7 +573,7 @@ function getCellRect(table: TableShape, cell: Shape): Pick<RectangleShape, "p" |
 
 function createCellDoc(input: TableCellStyleInput, { align, ...base }: DocAttributes): DocOutput {
   const inline = { ...base, ...getInlineAttributes(input) };
-  return createDoc(input.text ?? "", inline, { ...inline, align, ...getBlockAttributes(input) });
+  return createDoc(input.text ?? "", inline, { align, ...getBlockAttributes(input) });
 }
 
 function getPatchToFill(table: TableShape, fills: CellFill[]): Partial<TableShape> {

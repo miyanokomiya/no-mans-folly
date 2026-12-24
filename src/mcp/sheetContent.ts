@@ -43,13 +43,17 @@ import { getLineStyleName, getStrokePatch, type LineStyleName, parsePaint, type 
 import {
   assertTextShapeContent,
   createDoc,
-  findTextAttributes,
   getBlockAttributes,
   getInlineAttributes,
   getPatchToFitText,
   getPlainText,
   getTextPatch,
+  type InlineStyleInput,
+  joinTextInput,
   type MeasureText,
+  summarizeTextStyle,
+  type TextInput,
+  type TextPart,
   type TextStyleInput,
 } from "./text";
 import {
@@ -94,7 +98,7 @@ export type NewShapeInput = TextStyleInput &
     y: number;
     width: number;
     height: number;
-    text?: string;
+    text?: TextInput;
     fitText?: boolean;
     fill?: string;
   };
@@ -104,11 +108,11 @@ export type NewTextInput = TextStyleInput & {
   x: number;
   y: number;
   maxWidth?: number;
-  text: string;
+  text: TextInput;
 };
 
 export type LabelInput = TextStyleInput & {
-  text: string;
+  text: TextInput;
   position?: number;
   placement?: LabelPlacement;
 };
@@ -133,7 +137,7 @@ export type ShapeUpdateInput = TextStyleInput &
     width?: number;
     height?: number;
     maxWidth?: number;
-    text?: string;
+    text?: TextInput;
     fitText?: boolean;
     fill?: string;
   };
@@ -161,7 +165,7 @@ export type ShapeSummary = {
   parentId?: string;
   maxWidth?: number;
   text?: string;
-  fontSize?: number;
+  textParts?: TextPart[];
   fill?: string;
   stroke?: string;
   strokeWidth?: number;
@@ -175,7 +179,8 @@ export type ShapeSummary = {
   fromRow?: number;
   toRow?: number;
   textIssue?: TextIssue;
-} & Partial<TableSummary>;
+} & InlineStyleInput &
+  Partial<TableSummary>;
 
 export function summarizeSheet(
   ydoc: Y.Doc,
@@ -205,7 +210,7 @@ export function summarizeSheet(
         parentId: s.parentId,
         maxWidth: isTextShape(s) ? round(s.maxWidth) : undefined,
         text: getPlainText(docMap[s.id]) || undefined,
-        fontSize: findTextAttributes(docMap[s.id])?.size ?? undefined,
+        ...summarizeTextStyle(docMap[s.id]),
         fill: fill && !fill.disabled ? colorToHex(fill.color) : undefined,
         stroke: stroke && !stroke.disabled ? colorToHex(stroke.color) : undefined,
         strokeWidth: stroke && !stroke.disabled ? getStrokeWidth(stroke) : undefined,
@@ -348,7 +353,7 @@ export async function addShapesToSheet(
           if (!canHaveText(getCommonStruct, shape)) return shape;
 
           const inline = getInlineAttributes(input);
-          docs[shape.id] = createDoc(input.text ?? "", inline, { ...inline, ...getBlockAttributes(input) });
+          docs[shape.id] = createDoc(input.text ?? "", inline, getBlockAttributes(input));
           if (!input.fitText) return shape;
 
           const resize = ({ width, height }: Size) => {
@@ -936,14 +941,14 @@ function createShapeFromInput(input: NewShapeInput, findex: string): Shape {
 }
 
 async function createText(
-  input: TextStyleInput & { text: string },
+  input: TextStyleInput & { text: TextInput },
   measureText: MeasureText,
   key: string,
   src: Partial<TextShape>,
 ): Promise<[TextShape, DocOutput]> {
   assertTextShapeContent(input.text, key);
   const inline = getInlineAttributes(input);
-  const doc = createDoc(input.text, inline, { ...inline, align: "left", ...getBlockAttributes(input) });
+  const doc = createDoc(input.text, inline, { align: "left", ...getBlockAttributes(input) });
   const shape = createShape<TextShape>(getCommonStruct, "text", { id: generateUuid(), ...src });
   return [{ ...shape, ...(await getPatchToFitText(shape, doc, measureText)) }, doc];
 }
@@ -955,7 +960,7 @@ async function createLabel(
   findex: string,
 ): Promise<[TextShape, DocOutput]> {
   const src = { ...getLabelAttributes(line, input.position, input.placement), findex };
-  const [label, doc] = await createText({ textAlign: "center", ...input }, measureText, input.text, src);
+  const [label, doc] = await createText({ textAlign: "center", ...input }, measureText, joinTextInput(input.text), src);
   return [placeLabel(line, label), doc];
 }
 

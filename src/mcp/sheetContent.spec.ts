@@ -181,6 +181,40 @@ describe("standalone texts", () => {
     expect(docMap[res.shapeIds.t2].at(-1)?.attributes?.align).toBe("left");
   });
 
+  test("should add texts and labels having two or more styles", async () => {
+    const doc = new Y.Doc();
+    const res = await add(
+      doc,
+      [{ ...box, ref: "a", x: 0, y: 200, text: ["A", { text: "", bold: true }, { text: "B", bold: true }] }],
+      [{ from: "t", to: "a", labels: [{ text: ["1 ", { text: "or more", italic: true }] }] }],
+      [{ ref: "t", x: 0, y: 0, bold: true, text: ["Name", { text: "\r\nrole\n", bold: false, fontSize: 10 }] }],
+    );
+    const { shapes } = summarizeSheet(doc, 0, 10);
+    expect(shapes.map((s) => [s.text, s.textParts])).toEqual([
+      ["AB", [{ text: "A" }, { text: "B", bold: true }]],
+      [
+        "Name\nrole",
+        [
+          { text: "Name\n", bold: true },
+          { text: "role\n", fontSize: 10 },
+        ],
+      ],
+      [undefined, undefined],
+      ["1 or more", [{ text: "1 " }, { text: "or more", italic: true }]],
+    ]);
+
+    // Linebreaks have the style of their line, so that they don't affect its height.
+    const block = { align: "left", direction: "middle" };
+    expect(newDocumentStore({ ydoc: doc }).getDocMap()[res.shapeIds.t]).toEqual([
+      { insert: "Name", attributes: { bold: true } },
+      { insert: "\n", attributes: { ...block, bold: true } },
+      { insert: "role", attributes: { size: 10 } },
+      { insert: "\n", attributes: { ...block, size: 10 } },
+      { insert: "\n", attributes: { ...block, size: 10 } },
+    ]);
+    await expect(add(doc, [], [], [{ ref: "u", x: 0, y: 0, text: [" ", { text: "\n" }] }])).rejects.toThrow("empty");
+  });
+
   test("should fit texts to their content whenever it's updated", async () => {
     const doc = new Y.Doc();
     const { t } = (await add(doc, [], [], [{ ref: "t", x: 0, y: 0, text: "Title" }])).shapeIds;
@@ -552,12 +586,45 @@ describe("updateShapesInSheet", () => {
     const block = { align: "left", direction: "middle" };
     expect(store.getDocMap()[a]).toEqual([
       { insert: "B", attributes: { bold: true } },
-      { insert: "\n", attributes: block },
+      { insert: "\n", attributes: { ...block, bold: true } },
       { insert: "C", attributes: { bold: true } },
-      { insert: "\n", attributes: block },
+      { insert: "\n", attributes: { ...block, bold: true } },
     ]);
     await update(doc, [{ id: a, text: "" }], []);
-    expect(store.getDocMap()[a]).toEqual([{ insert: "\n", attributes: block }]);
+    expect(store.getDocMap()[a]).toEqual([{ insert: "\n", attributes: { ...block, bold: true } }]);
+  });
+
+  test("should replace text with parts and inherit only styles in common", async () => {
+    const { doc, a } = await setup();
+    const getSummary = () => summarizeSheet(doc, 0, 10).shapes.find((s) => s.id === a)!;
+    const textParts = [
+      { text: "Alice\n", fontSize: 20, bold: true, textColor: "#ff0000" },
+      { text: "Engineer", textColor: "#ff0000" },
+    ];
+    await update(doc, [{ id: a, textColor: "#ff0000", text: [{ ...textParts[0], textColor: undefined }, "Engineer"] }]);
+    expect(getSummary()).toMatchObject({ text: "Alice\nEngineer", textParts });
+
+    // Returned parts can be used as the input.
+    await update(doc, [{ id: a, text: textParts }]);
+    expect(getSummary().textParts).toEqual(textParts);
+
+    await update(doc, [{ id: a, text: ["Bob\n", { text: "Designer", italic: true }] }]);
+    expect(getSummary().textParts).toEqual([
+      { text: "Bob\n", textColor: "#ff0000" },
+      { text: "Designer", italic: true, textColor: "#ff0000" },
+    ]);
+
+    // Styles of the whole text override ones of its parts.
+    await update(doc, [{ id: a, textColor: "#0000ff", italic: false }]);
+    expect(getSummary()).toMatchObject({ text: "Bob\nDesigner", textColor: "#0000ff" });
+    expect(getSummary()).not.toHaveProperty("textParts");
+
+    await update(doc, [{ id: a, bold: true }]);
+    await update(doc, [{ id: a, text: ["Bob ", { text: "Designer", bold: false }] }]);
+    expect(getSummary().textParts).toEqual([
+      { text: "Bob ", bold: true, textColor: "#0000ff" },
+      { text: "Designer", textColor: "#0000ff" },
+    ]);
   });
 
   test("should resize other shapes that fit their text", async () => {
