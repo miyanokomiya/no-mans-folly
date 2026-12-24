@@ -4,12 +4,12 @@ import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { SelectInput } from "../atoms/inputs/SelectInput";
 import { useLocalStorageAdopter } from "../../hooks/localStorage";
 import { InlineField } from "../atoms/InlineField";
-import { GetAppStateContext } from "../../contexts/AppContext";
+import { GetAppStateContext, ImageStoreContext } from "../../contexts/AppContext";
 import { getAllFrameShapes, getFrameTree } from "../../composables/frame";
 import { LoadingDialog } from "../navigations/LoadingDialog";
 import { ToggleInput } from "../atoms/inputs/ToggleInput";
 import { FrameThumbnail } from "./FrameThumbnail";
-import { useSelectedSheet } from "../../hooks/storeHooks";
+import { useDocumentMapWithoutTmpInfo, useSelectedSheet, useStaticShapeComposite } from "../../hooks/storeHooks";
 import { rednerRGBA } from "../../utils/color";
 import { BlockGroupField } from "../atoms/BlockGroupField";
 import { FrameShape, isFrameShape } from "../../shapes/frame";
@@ -38,7 +38,7 @@ export const FrameExportDialog: React.FC<Props> = ({ open, onClose, targetId }) 
     duration: 1000,
   });
 
-  const shapeComposite = getCtx().getShapeComposite();
+  const shapeComposite = useStaticShapeComposite();
   const frames = useMemo(() => getAllFrameShapes(shapeComposite), [shapeComposite]);
   const [frameIdSet, setFrameIdSet] = useState(() => new Set(frames.map((f) => f.id)));
   const [progress, setProgress] = useState<number>();
@@ -162,8 +162,8 @@ export const FrameExportDialog: React.FC<Props> = ({ open, onClose, targetId }) 
     [t],
   );
 
-  const documentMap = getCtx().getDocumentMap();
-  const imageStore = getCtx().getImageStore();
+  const documentMap = useDocumentMapWithoutTmpInfo();
+  const imageStore = useContext(ImageStoreContext);
   const sheet = useSelectedSheet();
   const backgroundColor = useMemo(() => (sheet?.bgcolor ? rednerRGBA(sheet.bgcolor) : "#fff"), [sheet]);
 

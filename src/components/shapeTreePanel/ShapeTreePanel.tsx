@@ -8,7 +8,7 @@ import {
   useStaticShapeComposite,
 } from "../../hooks/storeHooks";
 import { TreeNode } from "../../utils/tree";
-import { AppStateMachineContext, GetAppStateContext } from "../../contexts/AppContext";
+import { AppStateMachineContext, GetAppStateContext, ImageStoreContext } from "../../contexts/AppContext";
 import { ShapeSelectionScope, isSameShapeSelectionScope } from "../../shapes/core";
 import { useGlobalDrag } from "../../hooks/window";
 import { IVec2 } from "okageo";
@@ -44,7 +44,7 @@ export const ShapeTreePanel: React.FC = () => {
 
   const shapeComposite = useStaticShapeComposite();
   const documentMap = useDocumentMapWithoutTmpInfo();
-  const imageStore = getCtx().getImageStore();
+  const imageStore = useContext(ImageStoreContext);
   const selectedIdMap = useShapeSelectedMap();
   const selectedLastId = useShapeLastSelectedId();
   const selectionScope = useMemo(() => {

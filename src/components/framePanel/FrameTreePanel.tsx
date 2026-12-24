@@ -8,7 +8,7 @@ import {
   useStaticShapeComposite,
 } from "../../hooks/storeHooks";
 import { TreeNode } from "../../utils/tree";
-import { AppStateMachineContext, GetAppStateContext } from "../../contexts/AppContext";
+import { AppStateMachineContext, GetAppStateContext, ImageStoreContext } from "../../contexts/AppContext";
 import { ShapeSelectionScope, isSameShapeSelectionScope } from "../../shapes/core";
 import { useGlobalDrag } from "../../hooks/window";
 import { IVec2 } from "okageo";
@@ -39,7 +39,7 @@ export const FrameTreePanel: React.FC<Props> = ({ onFrameExport }) => {
   const sheet = useSelectedSheet();
   const sheetColor = sheet?.bgcolor ? rednerRGBA(sheet.bgcolor) : "#fff";
   const documentMap = useDocumentMapWithoutTmpInfo();
-  const imageStore = getCtx().getImageStore();
+  const imageStore = useContext(ImageStoreContext);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const shapeComposite = useStaticShapeComposite();

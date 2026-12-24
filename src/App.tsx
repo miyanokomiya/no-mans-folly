@@ -4,7 +4,7 @@ import { AppToolbar } from "./components/appToolbar/AppToolbar";
 import { AppFootbar } from "./components/AppFootbar";
 import { createStyleScheme } from "./models/factories";
 import { SheetList } from "./components/sheets/SheetList";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { usePersistence } from "./hooks/persistence";
 import { getSheetURL } from "./utils/route";
 import { AppHeader } from "./components/AppHeader";
@@ -311,7 +311,8 @@ function App() {
   const hasMultipleSheet = useHasMultipleSheet(sheetStore);
   const hasTemporaryDiagram = !workspaceType && (hasShape || hasMultipleSheet);
   const saveProcessingFlag = !!workspaceType && (savePendingFlag || savingFlag);
-  useUnloadWarning(!userSetting.getState().debug && (saveProcessingFlag || hasTemporaryDiagram));
+  const debug = useSyncExternalStore(userSetting.watch, () => userSetting.getState().debug);
+  useUnloadWarning(!debug && (saveProcessingFlag || hasTemporaryDiagram));
 
   const loading = !ready || revoking || exportProgress !== undefined;
 

@@ -29,7 +29,7 @@ import { HighlightShapeMeta } from "../../composables/states/appCanvas/core";
 import { FloatMenuVnNodeItems } from "./FloatMenuVnNodeItems";
 import { isTableShape, TableShape } from "../../shapes/table/table";
 import { InspectorLayout } from "./InspectorLayout";
-import { useSelectedTmpShape } from "../../hooks/storeHooks";
+import { useSelectedSheet, useSelectedTmpShape } from "../../hooks/storeHooks";
 
 const popupDefaultDirection: PopupDirection = "top";
 
@@ -52,8 +52,9 @@ export const FloatMenuInspector: React.FC<Props> = ({
 }) => {
   const { shapeStore } = useContext(AppCanvasContext);
   const { handleEvent } = useContext(AppStateMachineContext);
-  const { getShapeStruct, setTmpShapeMap, patchShapes, updateShapes, getSelectedSheet } = useContext(AppStateContext);
+  const { getShapeStruct, setTmpShapeMap, patchShapes, updateShapes } = useContext(AppStateContext);
   const indexShape = useSelectedTmpShape();
+  const sheet = useSelectedSheet();
 
   const highlighShape = useCallback(
     (meta: HighlightShapeMeta) => {
@@ -392,7 +393,7 @@ export const FloatMenuInspector: React.FC<Props> = ({
               onDocChanged={onDocAttributesChanged}
               docAttrInfo={indexDocAttrInfo}
               textEditing={textEditing}
-              sheetId={getSelectedSheet()?.id ?? ""}
+              sheetId={sheet?.id ?? ""}
             />
           </>
         ) : undefined}
