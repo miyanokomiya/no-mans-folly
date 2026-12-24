@@ -28,3 +28,22 @@ jobs:
       - run: pnpm lint
       - run: pnpm type
       - run: pnpm test run
+
+  e2e:
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-node@v3
+        with:
+          node-version: 22.x
+      - run: corepack enable pnpm
+      - run: pnpm install
+      - run: pnpm playwright install --with-deps --only-shell chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-traces
+          path: test-results

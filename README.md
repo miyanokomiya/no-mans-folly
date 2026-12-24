@@ -32,6 +32,14 @@ https://github.com/miyanokomiya/no-mans-folly-assets
 Operations in the canvas should be managed via state pattern.
 All state transition and handling should be shynchronous. Use `defineAsyncState` to make a state that handles something asynchronously.
 
+### Browser tests
+Browser tests in `e2e` run against the production build with [Playwright](https://playwright.dev/).
+
+```sh
+pnpm playwright install chromium # Only for the first time
+pnpm test:e2e
+```
+
 ### Data persistence via Indexed DB 
 Diagram data can be saved and restored via Indexed DB without opening a workspace. Add `indexeddb=1` to URL query to turn on this functionality.  
 Asset files aren't kept in Indexed DB, so they are available until leaving the page.  
