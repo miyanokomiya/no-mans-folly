@@ -5,7 +5,13 @@ import { generateUuid } from "../utils/random";
 import { newStateMachine } from "../composables/states/core";
 import { ToastMessage } from "../composables/states/types";
 import { ToastMessageContext } from "./ToastMessageContext";
-import { AppStateContext, AppStateMachineContext, GetAppStateContext, SetAppStateContext } from "./AppContext";
+import {
+  AppStateContext,
+  AppStateMachineContext,
+  GetAppStateContext,
+  ImageStoreContext,
+  SetAppStateContext,
+} from "./AppContext";
 import { AssetAPI } from "../composables/assetAPI";
 
 interface AppCanvasProviderProps {
@@ -77,13 +83,17 @@ export const AppCanvasProvider: React.FC<AppCanvasProviderProps> = ({
     return stateContextRef.current;
   }, []);
 
+  const imageStore = stateContext.getImageStore();
+
   return (
     <AppCanvasContext.Provider value={acctx}>
       <AppStateMachineContext.Provider value={stateMachine}>
         <SetAppStateContext.Provider value={handleSetStateContext}>
           <GetAppStateContext.Provider value={getStateContext}>
             <ToastMessageContext.Provider value={toastMessages}>
-              <AppStateContext.Provider value={stateContext}>{children}</AppStateContext.Provider>
+              <ImageStoreContext.Provider value={imageStore}>
+                <AppStateContext.Provider value={stateContext}>{children}</AppStateContext.Provider>
+              </ImageStoreContext.Provider>
             </ToastMessageContext.Provider>
           </GetAppStateContext.Provider>
         </SetAppStateContext.Provider>

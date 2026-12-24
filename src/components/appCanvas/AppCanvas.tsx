@@ -29,6 +29,7 @@ import { ModifierSupportPanel } from "../molecules/ModifierSupportPanel";
 import { newCanvasBank } from "../../composables/canvasBank";
 import { PreviewDialog } from "../PreviewDialog";
 import { useImageStore, useLoadShapeAssets, useSetupStateContext } from "./hooks";
+import { StateLabel } from "./StateLabel";
 import { CommandExamFloatPanel } from "./CommandExamFloatPanel";
 import { renderFrameNames } from "../../composables/frame";
 import { FloatMenuOption } from "../../composables/states/commons";
@@ -792,7 +793,9 @@ export const AppCanvas: React.FC = () => {
         </FileDropArea>
       </div>
       {userSetting.debug === "on" ? (
-        <div className="fixed right-16 top-0 pointer-events-none">{sm.getStateSummary().label}</div>
+        <div className="fixed right-16 top-0 pointer-events-none">
+          <StateLabel />
+        </div>
       ) : undefined}
       <div className="fixed bottom-0 left-0 flex pointer-events-none">
         <CommandExamFloatPanel commandExams={commandExams} displayMode={userSetting.displayMode} />

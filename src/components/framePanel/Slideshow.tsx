@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRe
 import { useDocumentMapWithoutTmpInfo, useSelectedSheet, useStaticShapeComposite } from "../../hooks/storeHooks";
 import { getAllFrameIdsInTreeOrder, getFrameRect } from "../../composables/frame";
 import { isFrameShape } from "../../shapes/frame";
-import { AppStateMachineContext, GetAppStateContext } from "../../contexts/AppContext";
+import { AppStateMachineContext, GetAppStateContext, ImageStoreContext } from "../../contexts/AppContext";
 import { getViewportForRectWithinSize } from "../../utils/geometry";
 import { newShapeRenderer } from "../../composables/shapeRenderer";
 import { newCanvasBank } from "../../composables/canvasBank";
@@ -101,7 +101,7 @@ const SlideshowBody: React.FC<{
   const getCtx = useContext(GetAppStateContext);
   const shapeComposite = useStaticShapeComposite();
   const documentMap = useDocumentMapWithoutTmpInfo();
-  const imageStore = getCtx().getImageStore();
+  const imageStore = useContext(ImageStoreContext);
   const canvasBank = useMemo(() => newCanvasBank(), []);
   const sheet = useSelectedSheet();
   const sheetColor = sheet?.bgcolor ? rednerRGBA(sheet.bgcolor) : "#fff";

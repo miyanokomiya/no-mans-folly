@@ -42,7 +42,7 @@ interface ShapeInspectorPanelWithShapeProps {
 
 const ShapeInspectorPanelWithShape: React.FC<ShapeInspectorPanelWithShapeProps> = ({ targetShape }) => {
   const { handleEvent } = useContext(AppStateMachineContext);
-  const { getTmpShapeMap, setTmpShapeMap, patchShapes, getShapeComposite } = useContext(GetAppStateContext)();
+  const getCtx = useContext(GetAppStateContext);
   const targetTmpShape = useSelectedTmpShape() ?? targetShape;
 
   const shapeComposite = useShapeComposite();
@@ -87,13 +87,14 @@ const ShapeInspectorPanelWithShape: React.FC<ShapeInspectorPanelWithShapeProps> 
    * - Commit tmp data on slider mouseup.
    */
   const commit = useCallback(() => {
-    const tmp = getTmpShapeMap();
+    const ctx = getCtx();
+    const tmp = ctx.getTmpShapeMap();
     if (Object.keys(tmp).length > 0) {
-      setTmpShapeMap({});
-      patchShapes(tmp);
+      ctx.setTmpShapeMap({});
+      ctx.patchShapes(tmp);
     }
     breakState();
-  }, [getTmpShapeMap, setTmpShapeMap, patchShapes, breakState]);
+  }, [getCtx, breakState]);
 
   const handleSubmit = useCallback(
     (e: React.SubmitEvent) => {
@@ -105,24 +106,26 @@ const ShapeInspectorPanelWithShape: React.FC<ShapeInspectorPanelWithShapeProps> 
 
   const updateTmpTargetShape = useCallback(
     (patch: Partial<Shape>) => {
-      const shapeComposite = getShapeComposite();
+      const ctx = getCtx();
+      const shapeComposite = ctx.getShapeComposite();
       const layoutPatch = getPatchByLayouts(shapeComposite, {
         update: { [targetShape.id]: patch },
       });
-      setTmpShapeMap(layoutPatch);
+      ctx.setTmpShapeMap(layoutPatch);
     },
-    [targetShape, getShapeComposite, setTmpShapeMap],
+    [targetShape, getCtx],
   );
 
   const updateTmpShapes = useCallback(
     (patch: { [id: string]: Partial<Shape> }) => {
-      const shapeComposite = getShapeComposite();
+      const ctx = getCtx();
+      const shapeComposite = ctx.getShapeComposite();
       const layoutPatch = getPatchByLayouts(shapeComposite, {
         update: patch,
       });
-      setTmpShapeMap(layoutPatch);
+      ctx.setTmpShapeMap(layoutPatch);
     },
-    [getShapeComposite, setTmpShapeMap],
+    [getCtx],
   );
 
   const handleBoundsEyeDropperClick = useCallback(
@@ -138,7 +141,8 @@ const ShapeInspectorPanelWithShape: React.FC<ShapeInspectorPanelWithShapeProps> 
   // Intended for patching common attributes rather than transforming.
   const updateTargetShapesBySamePatch = useCallback(
     (patch: Partial<Shape>, draft = false) => {
-      const shapeComposite = getShapeComposite();
+      const ctx = getCtx();
+      const shapeComposite = ctx.getShapeComposite();
 
       const layoutPatch = getPatchByLayouts(shapeComposite, {
         update: targetShapes.reduce<{ [id: string]: Partial<Shape> }>((p, s) => {
@@ -148,18 +152,19 @@ const ShapeInspectorPanelWithShape: React.FC<ShapeInspectorPanelWithShapeProps> 
       });
 
       if (draft) {
-        setTmpShapeMap(layoutPatch);
+        ctx.setTmpShapeMap(layoutPatch);
       } else {
-        setTmpShapeMap({});
-        patchShapes(layoutPatch);
+        ctx.setTmpShapeMap({});
+        ctx.patchShapes(layoutPatch);
       }
     },
-    [targetShapes, getShapeComposite, patchShapes, setTmpShapeMap],
+    [targetShapes, getCtx],
   );
 
   const updateGroupShapesBySamePatch = useCallback(
     (patch: Partial<GroupShape>) => {
-      const shapeComposite = getShapeComposite();
+      const ctx = getCtx();
+      const shapeComposite = ctx.getShapeComposite();
 
       const layoutPatch = getPatchByLayouts(shapeComposite, {
         update: targetShapes.reduce<{ [id: string]: Partial<Shape> }>((p, s) => {
@@ -168,9 +173,9 @@ const ShapeInspectorPanelWithShape: React.FC<ShapeInspectorPanelWithShapeProps> 
           return p;
         }, {}),
       });
-      patchShapes(layoutPatch);
+      ctx.patchShapes(layoutPatch);
     },
-    [targetShapes, getShapeComposite, patchShapes],
+    [targetShapes, getCtx],
   );
 
   const lineAttached = shapeComposite.attached(targetShape, "line");
@@ -179,7 +184,8 @@ const ShapeInspectorPanelWithShape: React.FC<ShapeInspectorPanelWithShapeProps> 
   // Either shapes having line attachments or shape attachments will be udpated.
   const updateAttachmentBySamePatch = useCallback(
     (val: Partial<ShapeAttachment>, draft = false) => {
-      const shapeComposite = getShapeComposite();
+      const ctx = getCtx();
+      const shapeComposite = ctx.getShapeComposite();
 
       const updateTargets = targetShapes.filter((s) => shapeComposite.attached(s, lineAttached ? "line" : "shape"));
       const layoutPatch = getPatchByLayouts(shapeComposite, {
@@ -192,13 +198,13 @@ const ShapeInspectorPanelWithShape: React.FC<ShapeInspectorPanelWithShapeProps> 
       });
 
       if (draft) {
-        setTmpShapeMap(layoutPatch);
+        ctx.setTmpShapeMap(layoutPatch);
       } else {
-        setTmpShapeMap({});
-        patchShapes(layoutPatch);
+        ctx.setTmpShapeMap({});
+        ctx.patchShapes(layoutPatch);
       }
     },
-    [targetShapes, getShapeComposite, patchShapes, setTmpShapeMap, lineAttached],
+    [targetShapes, getCtx, lineAttached],
   );
 
   const handleNoExportChange = useCallback(

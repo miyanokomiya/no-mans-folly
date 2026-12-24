@@ -28,7 +28,7 @@ export const FrameThumbnail: React.FC<Props> = ({
   frame,
   noCrop,
 }) => {
-  const wrapperRef = useRef<HTMLDivElement>(null);
+  const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const canvasBank = useMemo(() => newCanvasBank(), []);
   const [canvasSize, setCanvasSize] = useState<Size>();
@@ -40,17 +40,14 @@ export const FrameThumbnail: React.FC<Props> = ({
   }, [frameRectWithBorder, canvasSize]);
 
   const updateCanvasSize = useCallback(() => {
-    if (!wrapperRef.current) return;
+    if (!wrapper) return;
 
-    const bounds = wrapperRef.current.getBoundingClientRect();
+    const bounds = wrapper.getBoundingClientRect();
     setCanvasSize({ width: bounds.width, height: bounds.height });
-  }, []);
+  }, [wrapper]);
 
-  useEffect(() => {
-    updateCanvasSize();
-  }, [updateCanvasSize]);
-  // eslint-disable-next-line react-hooks/refs
-  useResizeObserver(wrapperRef.current, updateCanvasSize);
+  // The observer also notifies the initial size when it starts observing.
+  useResizeObserver(wrapper, updateCanvasSize);
 
   useEffect(() => {
     if (!canvasRef.current || !viewport) return;
@@ -87,7 +84,7 @@ export const FrameThumbnail: React.FC<Props> = ({
   }, [shapeComposite, canvasBank, documentMap, frame, imageStore, viewport, frameRectWithBorder, noCrop]);
 
   return (
-    <div ref={wrapperRef} className="h-full">
+    <div ref={setWrapper} className="h-full">
       {canvasSize ? (
         <canvas ref={canvasRef} width={canvasSize.width} height={canvasSize.height} style={{ backgroundColor }} />
       ) : undefined}
