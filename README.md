@@ -56,8 +56,17 @@ Changes made by AI have their own undo history: `src/composables/realtime/localM
 
 See `src/mcp/package/README.md` for environment variables.
 
-To release the package, update the version in `src/mcp/package/package.json`, run `pnpm build:mcp`, then run `npm publish ./dist-mcp`.  
 `pnpm pack:mcp` creates a tarball to try the package without publishing it. e.g. `npx -y --package=/path/to/no-mans-folly-mcp-0.1.0.tgz no-mans-folly-mcp`
+
+#### Release the MCP server
+1. Raise the version in `src/mcp/package/package.json` in the pull request that changes the server, and merge it to `main`.
+2. Run the "Publish MCP server" workflow on `main` from the "Actions" tab. It stops if the version is already on npm.
+3. Approve the "publish" job once the tests and the build pass. The package is published to npm after that.
+
+The workflow relies on the following settings.
+
+- GitHub: the environment `npm` has a required reviewer, and allows only `main` to be deployed.
+- npm: the package trusts the workflow `publish-mcp.yml` with the environment `npm`, and allows it to run `npm publish`. No token is stored in the repository.
 
 ### Terminology hint
 Terminologies are defined in `src/utils/terminology.ts`.  
