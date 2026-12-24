@@ -26,7 +26,7 @@ import { GridBackground } from "../atoms/GridBackground";
 import { LinkMenu } from "../linkMenu/LinkMenu";
 import { useClickable } from "../../hooks/clickable";
 import { ModifierSupportPanel } from "../molecules/ModifierSupportPanel";
-import { newCanvasBank } from "../../composables/canvasBank";
+import { useCanvasBank } from "../../hooks/canvasBank";
 import { PreviewDialog } from "../PreviewDialog";
 import { useImageStore, useLoadShapeAssets, useSetupStateContext } from "./hooks";
 import { StateLabel } from "./StateLabel";
@@ -70,11 +70,7 @@ export const AppCanvas: React.FC = () => {
   const [userSetting, setUserSetting] = useState(userSettingStore.getState());
   const [modifierOptions, setModifierOptions] = useState<ModifierOptions>({});
 
-  const canvasBank = useMemo(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-    shapeStore; // For exhaustive-deps
-    return newCanvasBank();
-  }, [shapeStore]);
+  const canvasBank = useCanvasBank(shapeStore);
 
   const sheets = useSyncExternalStore(sheetStore.watch, () => sheetStore.getEntities());
   const imageStore = useImageStore(shapeStore, sheets);
