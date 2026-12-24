@@ -1,4 +1,6 @@
 import * as Y from "yjs";
+import { Size } from "../../models";
+import { DocOutput } from "../../models/document";
 import { RealtimeHandler, RTMessageData, UserAwareness } from "./core";
 import { encodeStateAsUpdateWithGC, stringToUint8Array, uint8ArrayToString } from "../../utils/yjs";
 import { newCallback } from "../../utils/stateful/reactives";
@@ -335,24 +337,37 @@ export const newWSChannel: RealtimeHandler = (props) => {
 /**
  * Ignores requests from the realtime room, since they're available only for the local MCP server.
  */
-export function watchLocalMcpSvgRequest(
-  createSvg: (sheetId: string, shapeIds?: string[]) => Promise<string>,
-): () => void {
+export function watchLocalMcpRequests(handlers: {
+  createSvg: (sheetId: string, shapeIds?: string[]) => Promise<string>;
+  measureText: (doc: DocOutput, maxWidth: number) => Size;
+}): () => void {
+  async function createResponse(data: RTMessageData): Promise<RTMessageData | undefined> {
+    switch (data.type) {
+      case "local-mcp-svg-req":
+        try {
+          const svg = await handlers.createSvg(data.sheetId, data.shapeIds);
+          return { type: "local-mcp-svg-res", id: data.id, svg };
+        } catch (e: any) {
+          return { type: "local-mcp-svg-res", id: data.id, error: e?.message || "Failed to create SVG." };
+        }
+      case "local-mcp-text-size-req":
+        try {
+          return { type: "local-mcp-text-size-res", id: data.id, size: handlers.measureText(data.doc, data.maxWidth) };
+        } catch (e: any) {
+          return { type: "local-mcp-text-size-res", id: data.id, error: e?.message || "Failed to measure text." };
+        }
+      default:
+        return;
+    }
+  }
+
   return messageCallback.bind(async (e) => {
     const requester = client;
     if (requester?.kind !== "local-mcp") return;
 
-    const data = JSON.parse(e.data) as RTMessageData;
-    if (data.type !== "local-mcp-svg-req") return;
-
-    let res: RTMessageData;
-    try {
-      res = { type: "local-mcp-svg-res", id: data.id, svg: await createSvg(data.sheetId, data.shapeIds) };
-    } catch (e: any) {
-      res = { type: "local-mcp-svg-res", id: data.id, error: e?.message || "Failed to create SVG." };
-    }
-    // The connection can be replaced while creating SVG.
-    if (client?.client === requester.client) postWSMessage(res);
+    const res = await createResponse(JSON.parse(e.data) as RTMessageData);
+    // The connection can be replaced while creating the response.
+    if (res && client?.client === requester.client) postWSMessage(res);
   });
 }
 

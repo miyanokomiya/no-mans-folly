@@ -1,6 +1,7 @@
 import * as Y from "yjs";
 import { AssetAPI } from "../assetAPI";
-import { Color } from "../../models";
+import { Color, Size } from "../../models";
+import { DocOutput } from "../../models/document";
 
 type RTData = {
   sender?: string; // Set by the server
@@ -75,9 +76,25 @@ type RTLocalMcpSvgResponse = {
   error?: string;
 };
 
+type RTLocalMcpTextSizeRequest = {
+  type: "local-mcp-text-size-req";
+  id: string; // ID of the request
+  doc: DocOutput;
+  maxWidth: number;
+};
+
+type RTLocalMcpTextSizeResponse = {
+  type: "local-mcp-text-size-res";
+  id: string; // ID of the request
+  size?: Size;
+  error?: string;
+};
+
 export type RTMessageData =
   | RTLocalMcpSvgRequest
   | RTLocalMcpSvgResponse
+  | RTLocalMcpTextSizeRequest
+  | RTLocalMcpTextSizeResponse
   | RTPing
   | RTAwareness
   | RTUpdateData

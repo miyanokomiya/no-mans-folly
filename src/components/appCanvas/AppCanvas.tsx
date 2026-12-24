@@ -35,12 +35,13 @@ import { FloatMenuOption } from "../../composables/states/commons";
 import { newDebounce } from "../../utils/stateful/debounce";
 import { createSvgText, saveSheetThumbnailAsSvg } from "../../composables/states/appCanvas/utils/shapeExport";
 import { isImageAssetShape } from "../../shapes/image";
-import { sendAwareness, watchLocalMcpSvgRequest } from "../../composables/realtime/websocketChannel";
+import { sendAwareness, watchLocalMcpRequests } from "../../composables/realtime/websocketChannel";
 import { useWebsocketAwareness } from "../../hooks/realtimeHooks";
 import { applyStrokeStyle } from "../../utils/strokeStyle";
 import { applyDefaultTextStyle } from "../../utils/renderer";
 import { renderAllShapeAttachmentAnchors } from "../../composables/shapeAttachmentHandler";
 import { ShapeLink } from "../../utils/texts/textLink";
+import { calcOriginalDocSize } from "../../utils/texts/textEditor";
 
 // image files, folly sheet files (having empty type).
 const DroppableFileRegs = [/image\/.+/, /^$/];
@@ -121,9 +122,16 @@ export const AppCanvas: React.FC = () => {
   }, [sheetStore, shapeStore, sm]);
 
   useEffect(() => {
-    return watchLocalMcpSvgRequest(async (sheetId, shapeIds) => {
-      if (sheetStore.getSelectedSheet()?.id !== sheetId) throw new Error("The user switched sheets.");
-      return createSvgText(getSmctx(), shapeIds);
+    return watchLocalMcpRequests({
+      createSvg: async (sheetId, shapeIds) => {
+        if (sheetStore.getSelectedSheet()?.id !== sheetId) throw new Error("The user switched sheets.");
+        return createSvgText(getSmctx(), shapeIds);
+      },
+      measureText: (doc, maxWidth) => {
+        const renderCtx = getSmctx().getRenderCtx();
+        if (!renderCtx) throw new Error("The canvas isn't ready.");
+        return calcOriginalDocSize(doc, renderCtx, maxWidth);
+      },
     });
   }, [sheetStore, getSmctx]);
 

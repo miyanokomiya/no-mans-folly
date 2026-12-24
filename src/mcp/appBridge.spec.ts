@@ -67,6 +67,10 @@ async function connectApp(port: number, respondSheet = true) {
       const result = data.shapeIds ? { error: "Shape not found" } : { svg: `<svg>${data.sheetId}</svg>` };
       send({ type: "local-mcp-svg-res", id: data.id, ...result });
     }
+    if (data.type === "local-mcp-text-size-req" && respondSheet) {
+      const result = data.doc.length > 0 ? { size: { width: data.maxWidth, height: 20 } } : { error: "Not ready" };
+      send({ type: "local-mcp-text-size-res", id: data.id, ...result });
+    }
     if (data.type === "sheet-update") Y.applyUpdate(sheet, stringToUint8Array(data.update!));
   });
   send({ type: "diagram-sync-req", id: "d", update: encode(diagram) });
@@ -109,6 +113,18 @@ describe("newAppBridge", () => {
     await expect.poll(() => bridge.isConnected() && bridge.getSheets().openSheetId).toBe("s0");
     await expect(bridge.fetchSvg("s0")).resolves.toBe("<svg>s0</svg>");
     await expect(bridge.fetchSvg("s0", ["x"])).rejects.toThrow("Shape not found");
+  });
+
+  test("should request text size to the app", async () => {
+    const { bridge, port } = await startBridge();
+    await connectApp(port);
+    await expect.poll(() => bridge.isConnected() && bridge.getSheets().openSheetId).toBe("s0");
+    const doc = [{ insert: "a\n" }];
+    await expect(Promise.all([bridge.measureText(doc, 10), bridge.measureText(doc, 30)])).resolves.toEqual([
+      { width: 10, height: 20 },
+      { width: 30, height: 20 },
+    ]);
+    await expect(bridge.measureText([], 10)).rejects.toThrow("Not ready");
   });
 
   test("should reject requests when the app doesn't respond or is disconnected", async () => {

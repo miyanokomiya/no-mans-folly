@@ -39,6 +39,17 @@ const paintSchema = z
 const coordinateSchema = z.number().min(-1e6).max(1e6);
 const textSchema = z.string().max(10000);
 const sizeSchema = z.number().min(1).max(1e5);
+const maxWidthSchema = z.number().min(10).max(1e5);
+const textStyleSchema = {
+  fontSize: z.number().min(1).max(1000).optional().describe("14 by default"),
+  bold: z.boolean().optional(),
+  textColor: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional()
+    .describe('"#rrggbb"'),
+  textAlign: z.enum(["left", "center", "right"]).optional(),
+};
 
 export function newMcpServer({ bridge, port, token, exportDir, version }: Option): McpServer {
   const server = new McpServer({ name: "no-mans-folly", version }, { instructions: INSTRUCTIONS });
@@ -116,9 +127,9 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
   server.registerTool(
     "add_shapes",
     {
-      title: "Add shapes and connectors",
+      title: "Add shapes, texts and connectors",
       description:
-        "Add shapes and connectors to the open sheet. They appear on the canvas immediately. Connectors attach to the outlines of shapes automatically.",
+        "Add shapes, standalone texts and connectors to the open sheet. They appear on the canvas immediately. Connectors attach to the outlines of shapes automatically. Sizes of texts are derived from their content and returned as textBounds, so check that they don't overlap others.",
       inputSchema: z.object({
         shapes: z
           .array(
@@ -130,12 +141,27 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
               width: sizeSchema,
               height: sizeSchema,
               text: textSchema.optional().describe("Shown in the center of the shape"),
+              ...textStyleSchema,
               fill: paintSchema.optional(),
               stroke: paintSchema.optional(),
             }),
           )
           .max(200)
           .default([]),
+        texts: z
+          .array(
+            z.object({
+              ref: z.string().min(1).describe("Unique among shapes and texts in this call"),
+              x: coordinateSchema.describe("Left"),
+              y: coordinateSchema.describe("Top"),
+              text: textSchema.min(1),
+              maxWidth: maxWidthSchema.default(600).describe("Text wraps at this width"),
+              ...textStyleSchema,
+            }),
+          )
+          .max(200)
+          .default([])
+          .describe("Texts without any box. e.g. titles, notes"),
         connectors: z
           .array(
             z.object({
@@ -152,10 +178,11 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ shapes, connectors }) => {
-      if (shapes.length + connectors.length === 0) throw new Error("No shapes or connectors to add.");
-
-      return editOpenSheet(bridge, (doc) => addShapesToSheet(doc, shapes, connectors));
+    async (input) => {
+      if (input.shapes.length + input.texts.length + input.connectors.length === 0) {
+        throw new Error("No shapes, texts or connectors to add.");
+      }
+      return editOpenSheet(bridge, (doc) => addShapesToSheet(doc, bridge.measureText, input));
     },
   );
 
@@ -164,7 +191,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
     {
       title: "Update shapes and connectors",
       description:
-        "Update shapes and connectors in the open sheet. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts adjust shapes. Shapes locked by the user can't be updated.",
+        "Update shapes including texts, and connectors in the open sheet. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts adjust shapes. Shapes locked by the user can't be updated.",
       inputSchema: z.object({
         shapes: z
           .array(
@@ -174,7 +201,11 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
               y: coordinateSchema.optional().describe("Top of the bounds"),
               width: sizeSchema.optional(),
               height: sizeSchema.optional(),
+              maxWidth: maxWidthSchema
+                .optional()
+                .describe("Only for text shapes, which can't have width and height because they fit their content"),
               text: textSchema.optional().describe("Replaces the whole text"),
+              ...textStyleSchema,
               fill: paintSchema.optional(),
               stroke: paintSchema.optional(),
             }),
@@ -198,9 +229,9 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    async ({ shapes, connectors }) => {
-      if (shapes.length + connectors.length === 0) throw new Error("No shapes or connectors to update.");
-      return editOpenSheet(bridge, (doc) => updateShapesInSheet(doc, shapes, connectors));
+    async (input) => {
+      if (input.shapes.length + input.connectors.length === 0) throw new Error("No shapes or connectors to update.");
+      return editOpenSheet(bridge, (doc) => updateShapesInSheet(doc, bridge.measureText, input));
     },
   );
 
@@ -253,14 +284,14 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
 
 async function editOpenSheet<T extends { update: Uint8Array }>(
   bridge: AppBridge,
-  edit: (doc: Y.Doc) => T,
+  edit: (doc: Y.Doc) => T | Promise<T>,
   isApplied: (latest: Y.Doc, result: T) => boolean = () => true,
 ) {
   await bridge.listen();
   const { openSheetId } = bridge.getSheets();
   const doc = await bridge.fetchSheetDoc(openSheetId);
   try {
-    const edited = edit(doc);
+    const edited = await edit(doc);
     const { update, ...result } = edited;
     if (bridge.getSheets().openSheetId !== openSheetId) {
       throw new Error("The user switched sheets. Nothing was changed.");

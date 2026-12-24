@@ -4,7 +4,8 @@ import { WebSocketServer, type WebSocket } from "ws";
 import * as Y from "yjs";
 import type { RTMessageData } from "../composables/realtime/core";
 import { getTokenFromLocalMcpProtocols, LOCAL_MCP_PROTOCOL } from "../composables/realtime/localMcp";
-import type { Sheet } from "../models";
+import type { Sheet, Size } from "../models";
+import type { DocOutput } from "../models/document";
 import { newSheetStore } from "../stores/sheets";
 import { stringToUint8Array, uint8ArrayToString } from "../utils/yjs";
 
@@ -19,7 +20,7 @@ type Option = {
   requestTimeout?: number;
 };
 
-type AppRequest = { key: string; resolve: (data: string) => void; reject: (e: Error) => void };
+type AppRequest = { key: string; resolve: (data: any) => void; reject: (e: Error) => void };
 
 type AppConnection = {
   ws: WebSocket;
@@ -38,7 +39,7 @@ export function newAppBridge(option: Option) {
   let server: WebSocketServer | undefined;
   let listening: Promise<void> | undefined;
   let connection: AppConnection | undefined;
-  let svgRequestCount = 0;
+  let requestCount = 0;
 
   function listen(): Promise<void> {
     listening ??= new Promise<void>((resolve, reject) => {
@@ -138,6 +139,13 @@ export function newAppBridge(option: Option) {
         );
         return;
       }
+      case "local-mcp-text-size-res": {
+        const { size, error } = data;
+        getRequests(current, getTextSizeRequestKey(data.id)).forEach((req) =>
+          size ? req.resolve(size) : req.reject(new Error(error ?? "Failed to measure text.")),
+        );
+        return;
+      }
     }
   }
 
@@ -168,7 +176,7 @@ export function newAppBridge(option: Option) {
   /**
    * Sends the message, and waits for the response having the same key.
    */
-  function request(key: string, message: RTMessageData): Promise<string> {
+  function request<T>(key: string, message: RTMessageData): Promise<T> {
     const current = getReadyConnection();
     return new Promise((resolve, reject) => {
       const finish = () => {
@@ -200,7 +208,7 @@ export function newAppBridge(option: Option) {
     const emptyUpdate = uint8ArrayToString(Y.encodeStateAsUpdate(emptyDoc));
     emptyDoc.destroy();
 
-    const update = await request(getSheetRequestKey(sheetId), {
+    const update = await request<string>(getSheetRequestKey(sheetId), {
       type: "sheet-sync-req",
       id: sheetId,
       update: emptyUpdate,
@@ -215,8 +223,17 @@ export function newAppBridge(option: Option) {
    * The sheet has to be open in the app.
    */
   async function fetchSvg(sheetId: string, shapeIds?: string[]): Promise<string> {
-    const id = `${++svgRequestCount}`;
+    const id = `${++requestCount}`;
     return request(getSvgRequestKey(id), { type: "local-mcp-svg-req", id, sheetId, shapeIds });
+  }
+
+  /**
+   * Returns the size of the text wrapped at "maxWidth".
+   * Only the app can measure it because it depends on the fonts of the browser.
+   */
+  async function measureText(doc: DocOutput, maxWidth: number): Promise<Size> {
+    const id = `${++requestCount}`;
+    return request(getTextSizeRequestKey(id), { type: "local-mcp-text-size-req", id, doc, maxWidth });
   }
 
   function sendSheetUpdate(sheetId: string, update: Uint8Array) {
@@ -245,6 +262,7 @@ export function newAppBridge(option: Option) {
     getSheets,
     fetchSheetDoc,
     fetchSvg,
+    measureText,
     sendSheetUpdate,
   };
 }
@@ -256,6 +274,10 @@ function getSheetRequestKey(sheetId: string): string {
 
 function getSvgRequestKey(requestId: string): string {
   return `svg:${requestId}`;
+}
+
+function getTextSizeRequestKey(requestId: string): string {
+  return `text-size:${requestId}`;
 }
 
 function getRequests(connection: AppConnection, key: string): AppRequest[] {
