@@ -1,4 +1,5 @@
-const ua = window.navigator.userAgent.toLowerCase();
+// "window" doesn't exist when this module is used by the local MCP server.
+const ua = typeof window === "undefined" ? "" : window.navigator.userAgent.toLowerCase();
 
 const _isMac = ua.indexOf("mac os x") !== -1;
 export function isMac(): boolean {

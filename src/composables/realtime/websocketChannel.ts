@@ -6,6 +6,7 @@ import { base64ToBlob, blobToBase64 } from "../../utils/fileAccess";
 import { generateUIColorFromInteger } from "../../utils/color";
 import { generateSimpleIntegerHash } from "../../utils/hash";
 import { newThrottle } from "../../utils/stateful/throttle";
+import { getLocalMcpProtocols } from "./localMcp";
 
 const WS_ENDPOINT = process.env.API_HOST!.replace(/^http(s?):/, "ws$1:") + "ws";
 export const WS_UPDATE_ORIGIN = "ws-update";
@@ -13,6 +14,7 @@ export const WS_UPDATE_ORIGIN = "ws-update";
 let connectionId: string | undefined = undefined;
 
 export type WSClient = {
+  kind: "room" | "local-mcp";
   client: WebSocket;
   id: string;
   count: number;
@@ -54,12 +56,28 @@ export async function initWSClient(props: { canHost: boolean; roomId: string; on
   closeWSClient();
   const encodedRoomId = encodeURI(props.roomId);
   const preClient = new WebSocket(`${WS_ENDPOINT}/room?id=${encodedRoomId}&canHost=${props.canHost ? 1 : 0}`);
+  return openWSClient(preClient, { kind: "room", id: props.roomId, onClose: props.onClose });
+}
 
+/**
+ * The local MCP server behaves as a peer in the room.
+ * => Only one connection is available at a time, so this and the realtime room are exclusive.
+ */
+export async function initLocalMcpClient(props: { port: number; token: string; onClose?: () => void }) {
+  closeWSClient();
+  const preClient = new WebSocket(`ws://127.0.0.1:${props.port}`, getLocalMcpProtocols(props.token));
+  return openWSClient(preClient, { kind: "local-mcp", id: "local-mcp", onClose: props.onClose });
+}
+
+function openWSClient(preClient: WebSocket, props: Pick<WSClient, "kind" | "id"> & { onClose?: () => void }) {
   return new Promise<void>((resolve, reject) => {
     preClient?.addEventListener("error", reject);
     if (props.onClose) {
       preClient?.addEventListener("close", () => {
-        setClient(undefined);
+        // Ignore the old connection when another one has been established.
+        if (client?.client !== preClient) return;
+        closeWSClient();
+        props.onClose?.();
       });
     }
     preClient?.addEventListener(
@@ -67,8 +85,9 @@ export async function initWSClient(props: { canHost: boolean; roomId: string; on
       () => {
         preClient?.removeEventListener("error", reject);
         const nextClient = {
+          kind: props.kind,
           client: preClient,
-          id: props.roomId,
+          id: props.id,
           count: 0,
           awareness: new Map<string, UserAwareness>(),
         };
