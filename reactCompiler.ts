@@ -5,7 +5,10 @@ import { reactCompilerPreset } from "@vitejs/plugin-react";
  * Directories React Compiler is applied to. Everything else is left uncompiled.
  * Add a directory here to expand the coverage.
  */
-const COMPILED_PATHS = [/\/src\/components\/(atoms|molecules)\/.+\.tsx?$/];
+const COMPILED_PATHS = [
+  /\/src\/components\/(atoms|molecules)\/.+\.tsx?$/,
+  /\/src\/components\/(floatMenu|linkMenu|shapeInspectorPanel)\/.+\.tsx?$/,
+];
 
 /**
  * Keep "@babel/core" on v7 while "babel-plugin-react-compiler" depends on "@babel/types" v7.

@@ -1,5 +1,5 @@
 import { IRectangle, IVec2, add, getRectCenter } from "okageo";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Size } from "../../models";
 import { canvasToView } from "../../hooks/canvas";
@@ -106,7 +106,9 @@ export const FloatMenu: React.FC<Option> = ({
     );
   }, [adjustedTargetRect, viewSize, rootFixed]);
 
-  useEffect(() => {
+  // Place the menu before the browser paints it.
+  // => Otherwise, an opened popup can be measured at the initial location of the menu and open in the wrong direction.
+  useLayoutEffect(() => {
     updateRootAttrs();
   }, [updateRootAttrs, type]); // "type" affects the content
 
