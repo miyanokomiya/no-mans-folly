@@ -1,8 +1,8 @@
-import { multiAffines } from "okageo";
+import { type IVec2, isSame, multiAffines } from "okageo";
 import * as Y from "yjs";
-import type { ConnectionPoint, FillStyle, LineHead, Shape, Size, StrokeStyle } from "../models";
+import type { FillStyle, Shape, Size, StrokeStyle } from "../models";
 import type { DocAttributes, DocDelta, DocOutput } from "../models/document";
-import { getNextShapeComposite, type ShapeComposite } from "../composables/shapeComposite";
+import { canGroupShapes, getNextShapeComposite, type ShapeComposite } from "../composables/shapeComposite";
 import { getEntityPatchByDelete, getPatchByLayouts, getPatchInfoByLayouts } from "../composables/shapeLayoutHandler";
 import { resizeShapeTrees } from "../composables/shapeResizing";
 import {
@@ -14,17 +14,32 @@ import {
   updateCommonStyle,
 } from "../shapes";
 import type { EllipseShape } from "../shapes/ellipse";
-import { isLineShape, type LineShape } from "../shapes/line";
+import { getLinePath, isLineShape, type LineShape } from "../shapes/line";
+import type { CapsuleShape } from "../shapes/polygons/capsule";
+import type { RoundedRectangleShape } from "../shapes/polygons/roundedRectangle";
 import type { RectangleShape } from "../shapes/rectangle";
 import { isTextShape, type TextShape } from "../shapes/text";
+import { isLineLabelShape } from "../shapes/utils/lineLabel";
 import { newDocumentStore } from "../stores/documents";
 import { newShapeStore } from "../stores/shapes";
 import { colorToHex, hexToColor, rednerRGBA } from "../utils/color";
 import { createFillStyle } from "../utils/fillStyle";
 import { generateKeyBetween } from "../utils/findex";
 import { generateUuid } from "../utils/random";
-import { createStrokeStyle } from "../utils/strokeStyle";
+import { mapFilter, mapReduce } from "../utils/commons";
+import { createStrokeStyle, getStrokeWidth } from "../utils/strokeStyle";
+import { flatTree } from "../utils/tree";
 import { getInitialOutput } from "../utils/texts/textEditor";
+import {
+  type ConnectorInput,
+  createConnector,
+  getConnectorPatch,
+  getHeadName,
+  getLabelAttributes,
+  type LabelPlacement,
+  placeLabel,
+} from "./connector";
+import { getLineStyleName, getStrokePatch, type LineStyleName, parsePaint, type StrokeInput } from "./style";
 
 export const ADDABLE_SHAPE_TYPES = [
   "rectangle",
@@ -39,14 +54,6 @@ export const ADDABLE_SHAPE_TYPES = [
   "document_symbol",
 ] as const;
 
-export const CONNECTOR_HEADS = {
-  none: undefined,
-  arrow: "closed_filled",
-  open_arrow: "open",
-  dot: "dot_filled",
-  diamond: "diamond_filled",
-} as const;
-
 /**
  * Returns the size of the text wrapped at "maxWidth".
  */
@@ -57,19 +64,20 @@ export type TextStyleInput = {
   bold?: boolean;
   textColor?: string;
   textAlign?: "left" | "center" | "right";
+  textVerticalAlign?: "top" | "middle" | "bottom";
 };
 
-export type NewShapeInput = TextStyleInput & {
-  ref: string;
-  type: (typeof ADDABLE_SHAPE_TYPES)[number];
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  text?: string;
-  fill?: string;
-  stroke?: string;
-};
+export type NewShapeInput = TextStyleInput &
+  StrokeInput & {
+    ref: string;
+    type: (typeof ADDABLE_SHAPE_TYPES)[number];
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    text?: string;
+    fill?: string;
+  };
 
 export type NewTextInput = TextStyleInput & {
   ref: string;
@@ -79,33 +87,54 @@ export type NewTextInput = TextStyleInput & {
   text: string;
 };
 
-export type NewConnectorInput = {
-  from: string;
-  to: string;
-  route?: "straight" | "elbow";
-  startHead?: keyof typeof CONNECTOR_HEADS;
-  endHead?: keyof typeof CONNECTOR_HEADS;
-  stroke?: string;
+export type LabelInput = TextStyleInput & {
+  text: string;
+  position?: number;
+  placement?: LabelPlacement;
 };
 
-export type ShapeUpdateInput = TextStyleInput & {
+export type NewConnectorInput = ConnectorInput & {
+  ref?: string;
+  from: string | IVec2;
+  to: string | IVec2;
+  labels?: LabelInput[];
+};
+
+export type NewGroupInput = {
+  ref: string;
+  members: string[];
+};
+
+export type ShapeUpdateInput = TextStyleInput &
+  StrokeInput & {
+    id: string;
+    x?: number;
+    y?: number;
+    width?: number;
+    height?: number;
+    maxWidth?: number;
+    text?: string;
+    fill?: string;
+  };
+
+export type ConnectorUpdateInput = ConnectorInput & {
   id: string;
-  x?: number;
-  y?: number;
-  width?: number;
-  height?: number;
-  maxWidth?: number;
-  text?: string;
-  fill?: string;
-  stroke?: string;
+  /** Replaces all labels of the connector */
+  labels?: LabelInput[];
 };
 
-export type ConnectorUpdateInput = Partial<NewConnectorInput> & { id: string };
+type Bounds = { x: number; y: number; width: number; height: number };
+
+export type ConnectorSummary = {
+  id: string;
+  path: IVec2[];
+  labels?: { id: string; bounds: Bounds }[];
+};
 
 export type ShapeSummary = {
   id: string;
   type: string;
-  bounds: { x: number; y: number; width: number; height: number };
+  bounds: Bounds;
   rotation?: number;
   locked?: boolean;
   parentId?: string;
@@ -114,8 +143,14 @@ export type ShapeSummary = {
   fontSize?: number;
   fill?: string;
   stroke?: string;
+  strokeWidth?: number;
+  lineStyle?: LineStyleName;
   from?: string;
   to?: string;
+  route?: "straight" | "elbow";
+  startHead?: string;
+  endHead?: string;
+  path?: IVec2[];
 };
 
 export function summarizeSheet(
@@ -129,7 +164,9 @@ export function summarizeSheet(
     const shapeComposite = shapeStore.shapeComposite;
     const docMap = documentStore.getDocMap();
     const total = shapeComposite.shapes.length;
-    const shapes = shapeComposite.shapes.slice(offset, offset + limit).map<ShapeSummary>((s) => {
+    // Children are rendered along with their parent.
+    const sorted = flatTree(shapeComposite.mergedShapeTree).map((t) => shapeComposite.shapeMap[t.id]);
+    const shapes = sorted.slice(offset, offset + limit).map<ShapeSummary>((s) => {
       const { fill, stroke } = s as { fill?: FillStyle; stroke?: StrokeStyle };
       const line = isLineShape(s) ? s : undefined;
       // Undefined properties are omitted when this is converted to JSON.
@@ -145,8 +182,18 @@ export function summarizeSheet(
         fontSize: findTextAttributes(docMap[s.id])?.size ?? undefined,
         fill: fill && !fill.disabled ? colorToHex(fill.color) : undefined,
         stroke: stroke && !stroke.disabled ? colorToHex(stroke.color) : undefined,
-        from: line?.pConnection?.id,
-        to: line?.qConnection?.id,
+        strokeWidth: stroke && !stroke.disabled ? getStrokeWidth(stroke) : undefined,
+        lineStyle: stroke && !stroke.disabled ? getLineStyleName(stroke) : undefined,
+        ...(line
+          ? {
+              from: line.pConnection?.id,
+              to: line.qConnection?.id,
+              route: line.lineType === "elbow" ? "elbow" : "straight",
+              startHead: getHeadName(line.pHead),
+              endHead: getHeadName(line.qHead),
+              path: getRoundedPath(line),
+            }
+          : {}),
       };
     });
     return { total, nextOffset: offset + limit < total ? offset + limit : undefined, shapes };
@@ -166,12 +213,18 @@ export async function addShapesToSheet(
     shapes: shapeInputs = [],
     texts: textInputs = [],
     connectors: connectorInputs = [],
-  }: { shapes?: NewShapeInput[]; texts?: NewTextInput[]; connectors?: NewConnectorInput[] },
+    groups: groupInputs = [],
+  }: {
+    shapes?: NewShapeInput[];
+    texts?: NewTextInput[];
+    connectors?: NewConnectorInput[];
+    groups?: NewGroupInput[];
+  },
 ): Promise<{
   update: Uint8Array;
   shapeIds: { [ref: string]: string };
-  textBounds: { [ref: string]: ShapeSummary["bounds"] };
-  connectorIds: string[];
+  textBounds: { [ref: string]: Bounds };
+  connectors: ConnectorSummary[];
 }> {
   const shapeStore = newShapeStore({ ydoc });
   const documentStore = newDocumentStore({ ydoc });
@@ -209,41 +262,56 @@ export async function addShapesToSheet(
 
     const texts: Shape[] = [];
     for (const input of textInputs) {
-      assertTextShapeContent(input.text, input.ref);
-      const inline = getInlineAttributes(input);
-      const doc = createDoc(input.text, inline, {
-        ...inline,
-        align: "left",
-        ...getBlockAttributes(input),
-      });
-      const src = createShape<TextShape>(getCommonStruct, "text", {
-        id: generateUuid(),
+      const [shape, doc] = await createText(input, measureText, input.ref, {
         findex: nextFindex(),
         p: { x: input.x, y: input.y },
         maxWidth: input.maxWidth,
       });
-      const shape = { ...src, ...(await getPatchToFitText(src, doc, measureText)) };
       register(input.ref, shape);
       docs[shape.id] = doc;
       texts.push(shape);
     }
 
+    const connectableComposite = getNextShapeComposite(shapeComposite, { add: [...shapes, ...texts] });
     const connectors = connectorInputs.map((input) => {
-      const [from, to] = [input.from, input.to].map((key) => {
-        const target = targetMap.get(key);
-        if (!target) throw new Error(`Connector target not found: ${key}`);
-        if (isLineShape(target)) throw new Error(`Connectors can't be connected to lines: ${key}`);
-        return target;
-      });
-      if (from.id === to.id) throw new Error(`Connector must connect two different shapes: ${input.from}`);
-      return createConnector(input, from, to, nextFindex());
+      const src = { id: generateUuid(), findex: nextFindex() };
+      const connector = createConnector(connectableComposite, input, src, (key) => targetMap.get(key));
+      if (input.ref) register(input.ref, connector);
+      return connector;
     });
 
-    const patchInfo = getPatchInfoByLayouts(shapeComposite, { add: [...shapes, ...texts, ...connectors] });
+    const { groups, parentIds } = createGroups(
+      getNextShapeComposite(connectableComposite, { add: connectors }),
+      groupInputs,
+      (key) => targetMap.get(key),
+      register,
+    );
+    const newShapes = [...shapes, ...texts, ...connectors, ...groups].map((s) =>
+      parentIds[s.id] ? { ...s, parentId: parentIds[s.id] } : s,
+    );
+    const patchInfo = getPatchInfoByLayouts(shapeComposite, {
+      add: newShapes,
+      update: mapReduce(
+        mapFilter(parentIds, (_, id) => !!shapeComposite.shapeMap[id]),
+        (parentId) => ({ parentId }),
+      ),
+    });
+
+    // Labels have to be placed after the paths of connectors are settled.
+    const addedMap = new Map(patchInfo.add?.map((s) => [s.id, s]));
+    const labels: TextShape[] = [];
+    for (let i = 0; i < connectors.length; i++) {
+      const line = addedMap.get(connectors[i].id) as LineShape;
+      for (const input of connectorInputs[i].labels ?? []) {
+        const [label, doc] = await createLabel(line, input, measureText, nextFindex());
+        labels.push(label);
+        docs[label.id] = doc;
+      }
+    }
 
     const stateVector = Y.encodeStateVector(ydoc);
     ydoc.transact(() => {
-      shapeStore.addEntities(patchInfo.add ?? []);
+      shapeStore.addEntities([...(patchInfo.add ?? []), ...labels]);
       shapeStore.patchEntities(patchInfo.update ?? {});
       documentStore.patchDocs(docs);
     });
@@ -255,7 +323,7 @@ export async function addShapesToSheet(
       textBounds: Object.fromEntries(
         textInputs.map(({ ref }) => [ref, getRoundedBounds(latest, latest.shapeMap[shapeIds[ref]])]),
       ),
-      connectorIds: connectors.map((c) => c.id),
+      connectors: connectors.map((c) => getConnectorSummary(latest, c.id)),
     };
   } finally {
     shapeStore.dispose();
@@ -274,7 +342,7 @@ export async function updateShapesInSheet(
     shapes: shapeInputs = [],
     connectors: connectorInputs = [],
   }: { shapes?: ShapeUpdateInput[]; connectors?: ConnectorUpdateInput[] },
-): Promise<{ update: Uint8Array; shapes: Pick<ShapeSummary, "id" | "bounds">[] }> {
+): Promise<{ update: Uint8Array; shapes: Pick<ShapeSummary, "id" | "bounds">[]; connectors: ConnectorSummary[] }> {
   const shapeStore = newShapeStore({ ydoc });
   const documentStore = newDocumentStore({ ydoc });
   try {
@@ -314,20 +382,60 @@ export async function updateShapesInSheet(
       applyPatch(getTransformPatch(current, input));
     }
     connectorInputs.forEach((input) => {
-      applyPatch({ [input.id]: getConnectorPatch(current, input) });
+      const line = current.shapeMap[input.id];
+      if (!isLineShape(line)) throw new Error(`This shape isn't a connector: ${input.id}`);
+      applyPatch({ [input.id]: getConnectorPatch(current, line, input) });
     });
 
     const layoutPatch = getPatchByLayouts(original, { update: patch });
+
+    // Labels have to be placed after the paths of connectors are settled.
+    const next = getNextShapeComposite(original, { update: layoutPatch });
+    shapeInputs.forEach(({ id, x, y }) => {
+      const label = original.shapeMap[id];
+      if (x !== undefined || y !== undefined || !isLineLabelShape(original, label)) return;
+      // The layout logic can slide edited labels when their connectors change as well.
+      const { lineAttached } = label;
+      const { p } = placeLabel(next.shapeMap[label.parentId] as LineShape, {
+        ...(next.shapeMap[id] as TextShape),
+        lineAttached,
+      });
+      layoutPatch[id] = { ...layoutPatch[id], p, lineAttached } as Partial<TextShape>;
+    });
+    const labels: TextShape[] = [];
+    const deletedLabelIds: string[] = [];
+    let findex: string | undefined;
+    for (const input of connectorInputs) {
+      if (!input.labels) continue;
+
+      const currentLabels = getLabels(original, input.id);
+      currentLabels.forEach(({ id }) => {
+        assertEditable(original, id);
+        if (ids.includes(id)) throw new Error(`This label is replaced by "labels" of its connector: ${id}`);
+        deletedLabelIds.push(id);
+      });
+      for (const labelInput of input.labels) {
+        findex = findex ? generateKeyBetween(findex, null) : shapeStore.createLastIndex();
+        const [label, doc] = await createLabel(next.shapeMap[input.id] as LineShape, labelInput, measureText, findex);
+        labels.push(label);
+        docPatch[label.id] = doc;
+      }
+    }
+
     const stateVector = Y.encodeStateVector(ydoc);
     ydoc.transact(() => {
       shapeStore.patchEntities(layoutPatch);
+      shapeStore.deleteEntities(deletedLabelIds);
+      documentStore.deleteDocs(deletedLabelIds);
+      shapeStore.addEntities(labels);
       documentStore.patchDocs(docPatch);
     });
 
     const latest = shapeStore.shapeComposite;
     return {
       update: Y.encodeStateAsUpdate(ydoc, stateVector),
-      shapes: ids.map((id) => ({ id, bounds: getRoundedBounds(latest, latest.shapeMap[id]) })),
+      shapes: shapeInputs.map(({ id }) => ({ id, bounds: getRoundedBounds(latest, latest.shapeMap[id]) })),
+      connectors: connectorInputs.map(({ id }) => getConnectorSummary(latest, id)),
     };
   } finally {
     shapeStore.dispose();
@@ -395,7 +503,9 @@ function getTransformPatch(
   if ([x, y, width, height].every((v) => v === undefined)) return {};
 
   if (isLineShape(shape)) {
-    throw new Error(`Lines can't be moved or resized. Update connected shapes instead: ${id}`);
+    throw new Error(
+      `Lines can't be moved or resized. Update connected shapes, or from, to and points of the connector instead: ${id}`,
+    );
   }
 
   const src = shapeComposite.getWrapperRect(shape);
@@ -422,10 +532,11 @@ function getTransformPatch(
   );
 }
 
-function getStylePatch(shape: Shape, { fill, stroke }: Pick<ShapeUpdateInput, "fill" | "stroke">): Partial<Shape> {
+function getStylePatch(shape: Shape, input: Pick<ShapeUpdateInput, "fill" | keyof StrokeInput>): Partial<Shape> {
+  const stroke = getStrokePatch(input);
   return updateCommonStyle(getCommonStruct, shape, {
-    ...(fill ? { fill: { disabled: undefined, ...parsePaint(fill) } } : {}),
-    ...(stroke ? { stroke: { disabled: undefined, ...parsePaint(stroke) } } : {}),
+    ...(input.fill ? { fill: parsePaint(input.fill) } : {}),
+    ...(stroke ? { stroke } : {}),
   });
 }
 
@@ -490,91 +601,135 @@ function getInlineAttributes({ fontSize, bold, textColor }: TextStyleInput): Doc
   return ret;
 }
 
-function getBlockAttributes({ textAlign }: TextStyleInput): DocAttributes {
-  return textAlign ? { align: textAlign } : {};
+function getBlockAttributes({ textAlign, textVerticalAlign }: TextStyleInput): DocAttributes {
+  return {
+    ...(textAlign ? { align: textAlign } : {}),
+    ...(textVerticalAlign ? { direction: textVerticalAlign } : {}),
+  };
 }
 
-function getConnectorPatch(shapeComposite: ShapeComposite, input: ConnectorUpdateInput): Partial<LineShape> {
-  const line = shapeComposite.shapeMap[input.id];
-  if (!isLineShape(line)) throw new Error(`This shape isn't a connector: ${input.id}`);
-
-  const ret: Partial<LineShape> = { ...getStylePatch(line, { stroke: input.stroke }) };
-  if (input.from) ret.pConnection = createOptimizedConnection(input.from);
-  if (input.to) ret.qConnection = createOptimizedConnection(input.to);
-  [input.from, input.to].forEach((id) => {
-    if (!id) return;
-    const target = shapeComposite.shapeMap[id];
-    if (!target) throw new Error(`Connector target not found: ${id}`);
-    if (isLineShape(target)) throw new Error(`Connectors can't be connected to lines: ${id}`);
-  });
-  const next = { ...line, ...ret };
-  if ((input.from || input.to) && next.pConnection?.id === next.qConnection?.id) {
-    throw new Error(`Connector must connect two different shapes: ${input.id}`);
-  }
-
-  if (input.route && (input.route === "elbow") !== (line.lineType === "elbow")) {
-    ret.lineType = input.route === "elbow" ? "elbow" : undefined;
-    // Inner vertices depend on the line type.
-    ret.body = undefined;
-    ret.curves = undefined;
-  }
-  if (input.startHead) ret.pHead = createHead(input.startHead);
-  if (input.endHead) ret.qHead = createHead(input.endHead);
-  return ret;
-}
-
-function createHead(head: keyof typeof CONNECTOR_HEADS): LineHead | undefined {
-  const type = CONNECTOR_HEADS[head];
-  return type ? { type } : undefined;
-}
-
-function getRoundedBounds(shapeComposite: ShapeComposite, shape: Shape): ShapeSummary["bounds"] {
+function getRoundedBounds(shapeComposite: ShapeComposite, shape: Shape): Bounds {
   const rect = shapeComposite.getWrapperRect(shape);
   return { x: round(rect.x), y: round(rect.y), width: round(rect.width), height: round(rect.height) };
 }
 
+function getRoundedPath(line: LineShape): IVec2[] {
+  return getLinePath(line)
+    .map((p) => ({ x: round(p.x), y: round(p.y) }))
+    .filter((p, i, list) => i === 0 || !isSame(p, list[i - 1]));
+}
+
+function getLabels(shapeComposite: ShapeComposite, lineId: string): Shape[] {
+  return shapeComposite.shapes.filter((s) => s.parentId === lineId && isLineLabelShape(shapeComposite, s));
+}
+
+function getConnectorSummary(shapeComposite: ShapeComposite, id: string): ConnectorSummary {
+  const labels = getLabels(shapeComposite, id);
+  return {
+    id,
+    path: getRoundedPath(shapeComposite.shapeMap[id] as LineShape),
+    labels:
+      labels.length > 0 ? labels.map((s) => ({ id: s.id, bounds: getRoundedBounds(shapeComposite, s) })) : undefined,
+  };
+}
+
 function createShapeFromInput(input: NewShapeInput, findex: string): Shape {
+  const { type, width, height } = input;
   const base = {
     id: generateUuid(),
     findex,
     p: { x: input.x, y: input.y },
     fill: input.fill ? createFillStyle(parsePaint(input.fill)) : undefined,
-    stroke: input.stroke ? createStrokeStyle(parsePaint(input.stroke)) : undefined,
+    stroke: createStrokeStyle(getStrokePatch(input)),
   };
-  if (input.type === "ellipse") {
-    return createShape<EllipseShape>(getCommonStruct, input.type, {
-      ...base,
-      rx: input.width / 2,
-      ry: input.height / 2,
-    });
+  switch (type) {
+    case "ellipse":
+      return createShape<EllipseShape>(getCommonStruct, type, { ...base, rx: width / 2, ry: height / 2 });
+    case "capsule": {
+      // Round both ends. Only the right one is round by default.
+      const rate = Math.min(height / width, 1) / 2;
+      const [c0, c1] = [rate, 1 - rate].map((x) => ({ x, y: 0.5 }));
+      return createShape<CapsuleShape>(getCommonStruct, type, { ...base, width, height, c0, c1 });
+    }
+    case "rounded_rectangle": {
+      // The default radius is too large for small shapes.
+      const r = Math.min(10, Math.min(width, height) / 4);
+      return createShape<RoundedRectangleShape>(getCommonStruct, type, { ...base, width, height, rx: r, ry: r });
+    }
+    default:
+      return createShape<RectangleShape>(getCommonStruct, type, { ...base, width, height });
   }
-  return createShape<RectangleShape>(getCommonStruct, input.type, {
-    ...base,
-    width: input.width,
-    height: input.height,
+}
+
+async function createText(
+  input: TextStyleInput & { text: string },
+  measureText: MeasureText,
+  key: string,
+  src: Partial<TextShape>,
+): Promise<[TextShape, DocOutput]> {
+  assertTextShapeContent(input.text, key);
+  const inline = getInlineAttributes(input);
+  const doc = createDoc(input.text, inline, { ...inline, align: "left", ...getBlockAttributes(input) });
+  const shape = createShape<TextShape>(getCommonStruct, "text", { id: generateUuid(), ...src });
+  return [{ ...shape, ...(await getPatchToFitText(shape, doc, measureText)) }, doc];
+}
+
+async function createLabel(
+  line: LineShape,
+  input: LabelInput,
+  measureText: MeasureText,
+  findex: string,
+): Promise<[TextShape, DocOutput]> {
+  const src = { ...getLabelAttributes(line, input.position, input.placement), findex };
+  const [label, doc] = await createText({ textAlign: "center", ...input }, measureText, input.text, src);
+  return [placeLabel(line, label), doc];
+}
+
+/**
+ * Groups can contain preceding ones.
+ */
+function createGroups(
+  shapeComposite: ShapeComposite,
+  inputs: NewGroupInput[],
+  resolveTarget: (key: string) => Shape | undefined,
+  register: (ref: string, group: Shape) => void,
+): { groups: Shape[]; parentIds: { [id: string]: string } } {
+  const groups: Shape[] = [];
+  const parentIds: { [id: string]: string } = {};
+  let current = shapeComposite;
+
+  inputs.forEach(({ ref, members }) => {
+    const targets = members.map((key) => {
+      const target = resolveTarget(key);
+      if (!target) throw new Error(`Group member not found: ${key}`);
+      // New shapes can't be locked.
+      assertEditable(current, target.id);
+      return current.shapeMap[target.id];
+    });
+    const targetIds = Array.from(new Set(targets.map((s) => s.id)));
+    if (targets.some((s) => s.parentId !== targets[0].parentId) || !canGroupShapes(current, targetIds)) {
+      throw new Error(`Groups need two or more shapes, and each shape can belong to only one group: ${ref}`);
+    }
+
+    const parentId = targets[0].parentId;
+    const group = createShape(getCommonStruct, "group", {
+      id: generateUuid(),
+      parentId,
+      // Adopt the backmost one, so that a filled member doesn't cover shapes that were in front of it.
+      // The members no longer use this among the siblings of the group.
+      findex: targets.reduce((a, b) => (a.findex < b.findex ? a : b)).findex,
+    });
+    register(ref, group);
+    groups.push(group);
+    if (parentId) parentIds[group.id] = parentId;
+    targetIds.forEach((id) => (parentIds[id] = group.id));
+    current = getNextShapeComposite(current, {
+      add: [group],
+      update: Object.fromEntries(targetIds.map((id) => [id, { parentId: group.id }])),
+    });
   });
-}
 
-function createConnector(input: NewConnectorInput, from: Shape, to: Shape, findex: string): LineShape {
-  // "p" and "q" are derived from "optimized" connections by the layout logic.
-  return createShape<LineShape>(getCommonStruct, "line", {
-    id: generateUuid(),
-    findex,
-    lineType: input.route === "elbow" ? "elbow" : undefined,
-    pConnection: createOptimizedConnection(from.id),
-    qConnection: createOptimizedConnection(to.id),
-    pHead: createHead(input.startHead ?? "none"),
-    qHead: createHead(input.endHead ?? "arrow"),
-    stroke: input.stroke ? createStrokeStyle({ width: 2, lineCap: "round", ...parsePaint(input.stroke) }) : undefined,
-  });
-}
-
-function createOptimizedConnection(id: string): ConnectionPoint {
-  return { id, rate: { x: 0.5, y: 0.5 }, optimized: true };
-}
-
-function parsePaint(src: string): Partial<FillStyle & StrokeStyle> {
-  return src === "none" ? { disabled: true } : { color: hexToColor(src) };
+  return { groups, parentIds };
 }
 
 function createDoc(text: string, inline: DocAttributes, linebreak: DocAttributes): DocOutput {

@@ -4,6 +4,7 @@ import {
   ADDABLE_SHAPE_TYPES,
   type ConnectorUpdateInput,
   type NewConnectorInput,
+  type NewGroupInput,
   type NewShapeInput,
   type NewTextInput,
   type ShapeUpdateInput,
@@ -43,8 +44,14 @@ async function measureText(doc: DocOutput, maxWidth: number): Promise<Size> {
   };
 }
 
-function add(doc: Y.Doc, shapes: NewShapeInput[], connectors: NewConnectorInput[], texts?: NewTextInput[]) {
-  return addShapesToSheet(doc, measureText, { shapes, texts, connectors });
+function add(
+  doc: Y.Doc,
+  shapes: NewShapeInput[],
+  connectors: NewConnectorInput[],
+  texts?: NewTextInput[],
+  groups?: NewGroupInput[],
+) {
+  return addShapesToSheet(doc, measureText, { shapes, texts, connectors, groups });
 }
 
 function update(doc: Y.Doc, shapes: ShapeUpdateInput[], connectors: ConnectorUpdateInput[] = []) {
@@ -90,14 +97,14 @@ describe("addShapesToSheet", () => {
         { from: "b", to: a, route: "elbow", startHead: "dot", endHead: "none" },
       ],
     );
-    const line = getLine(doc, res1.connectorIds[0]);
+    const line = getLine(doc, res1.connectors[0].id);
     expect(line.p).toEqualPoint({ x: 100, y: 25 });
     expect(line.q).toEqualPoint({ x: 300, y: 25 });
     expect(line.pConnection?.id).toBe(a);
     expect(line.qConnection?.id).toBe(res1.shapeIds.b);
     expect(line.qHead?.type).toBe("closed_filled");
 
-    const elbow = getLine(doc, res1.connectorIds[1]);
+    const elbow = getLine(doc, res1.connectors[1].id);
     expect(elbow.lineType).toBe("elbow");
     expect(elbow.p).toEqualPoint({ x: 300, y: 25 });
     expect(elbow.pHead?.type).toBe("dot_filled");
@@ -138,8 +145,8 @@ describe("addShapesToSheet", () => {
     await expect(add(doc, [a], [{ from: "a", to: "a" }])).rejects.toThrow("two different shapes");
     expect(summarizeSheet(doc, 0, 10).total).toBe(0);
 
-    const { connectorIds } = await add(doc, [a, b], [{ from: "a", to: "b" }]);
-    await expect(add(doc, [{ ...a, ref: "c" }], [{ from: "c", to: connectorIds[0] }])).rejects.toThrow("lines");
+    const { connectors } = await add(doc, [a, b], [{ from: "a", to: "b" }]);
+    await expect(add(doc, [{ ...a, ref: "c" }], [{ from: "c", to: connectors[0].id }])).rejects.toThrow("lines");
   });
 });
 
@@ -228,10 +235,248 @@ describe("standalone texts", () => {
   });
 });
 
+describe("connector geometry", () => {
+  const shapes = [
+    { ...box, ref: "a", x: 0, y: 0 },
+    { ...box, ref: "b", x: 300, y: 200 },
+  ];
+
+  test("should attach to the specified position on the side", async () => {
+    const doc = new Y.Doc();
+    const { connectors } = await add(
+      doc,
+      [...shapes, { ...box, ref: "t", type: "triangle", x: 0, y: 300 }],
+      [
+        { from: "a", to: "b", fromSide: "bottom", toSide: "left", toPosition: 0.2 },
+        { from: "a", to: "b", fromSide: "right" },
+        { from: "t", to: { x: 200, y: 325 }, fromSide: "right" },
+      ],
+    );
+    expect(connectors[0].path).toEqual([
+      { x: 50, y: 50 },
+      { x: 300, y: 210 },
+    ]);
+    expect(connectors[1].path[0]).toEqual({ x: 100, y: 25 });
+    // The slope of the triangle
+    expect(connectors[2].path).toEqual([
+      { x: 75, y: 325 },
+      { x: 200, y: 325 },
+    ]);
+  });
+
+  test("should attach elbow connectors to the center of sides by default, and keep it when shapes move", async () => {
+    const doc = new Y.Doc();
+    const { shapeIds, connectors } = await add(doc, shapes, [
+      { from: "a", to: "b", route: "elbow" },
+      { from: "a", to: "b", route: "elbow", fromSide: "bottom", toSide: "top" },
+    ]);
+    expect(connectors[0].path).toEqual([
+      { x: 100, y: 25 },
+      { x: 200, y: 25 },
+      { x: 200, y: 225 },
+      { x: 300, y: 225 },
+    ]);
+    expect(connectors[1].path).toEqual([
+      { x: 50, y: 50 },
+      { x: 50, y: 125 },
+      { x: 350, y: 125 },
+      { x: 350, y: 200 },
+    ]);
+    await update(doc, [{ id: shapeIds.b, x: 400 }]);
+    expect(getLine(doc, connectors[1].id).q).toEqualPoint({ x: 450, y: 200 });
+  });
+
+  test("should connect a shape to itself when sides or positions are different", async () => {
+    const doc = new Y.Doc();
+    const { connectors } = await add(doc, shapes, [
+      { from: "a", to: "a", route: "elbow", fromSide: "right", fromPosition: 0.2, toPosition: 0.8 },
+      { from: "b", to: "b", fromSide: "left", toSide: "right", toPosition: 0.4, fromPosition: 0.4 },
+    ]);
+    expect(connectors[0].path).toEqual([
+      { x: 100, y: 10 },
+      { x: 130, y: 10 },
+      { x: 130, y: 40 },
+      { x: 100, y: 40 },
+    ]);
+    expect(connectors[1].path).toEqual([
+      { x: 300, y: 220 },
+      { x: 400, y: 220 },
+    ]);
+    await expect(add(doc, shapes, [{ from: "a", to: "a", fromSide: "top" }])).rejects.toThrow("two different");
+  });
+
+  test("should accept points as both ends and waypoints", async () => {
+    const doc = new Y.Doc();
+    const { connectors } = await add(doc, shapes, [
+      { from: { x: 0, y: 100 }, to: { x: 50, y: 100 } },
+      { from: "a", to: "b", points: [{ x: 200, y: 25 }] },
+    ]);
+    expect(connectors.map((c) => c.path)).toEqual([
+      [
+        { x: 0, y: 100 },
+        { x: 50, y: 100 },
+      ],
+      [{ x: 100, y: 25 }, { x: 200, y: 25 }, expect.anything()],
+    ]);
+    const { id } = connectors[1];
+    const res0 = await update(doc, [], [{ id, to: { x: 200, y: 300 }, points: [] }]);
+    expect(res0.connectors[0].path).toHaveLength(2);
+    expect(res0.connectors[0].path[1]).toEqual({ x: 200, y: 300 });
+    expect(getLine(doc, id).qConnection).toBe(undefined);
+    const res1 = await update(doc, [], [{ id, route: "elbow", fromSide: "bottom" }]);
+    expect(res1.connectors[0].path[0]).toEqual({ x: 50, y: 50 });
+  });
+
+  test("should place labels on the settled path, and keep them on it", async () => {
+    const doc = new Y.Doc();
+    const { shapeIds, connectors } = await add(
+      doc,
+      [shapes[0], { ...shapes[1], y: 0 }],
+      [
+        {
+          from: "a",
+          to: "b",
+          labels: [
+            { text: "Yes" },
+            { text: "1", position: 0.1, placement: "above" },
+            { text: "N", position: 0.9, placement: "below" },
+          ],
+        },
+      ],
+    );
+    const [{ id, labels }] = connectors;
+    expect(labels?.map((l) => l.bounds)).toEqual([
+      { x: 185, y: 20, width: 30, height: 10 },
+      { x: 115, y: 8, width: 10, height: 10 },
+      { x: 275, y: 32, width: 10, height: 10 },
+    ]);
+    const res = await update(doc, [
+      { id: shapeIds.b, x: 500 },
+      { id: labels![0].id, text: "Maybe" },
+    ]);
+    expect(res.shapes[1].bounds).toEqual({ x: 275, y: 20, width: 50, height: 10 });
+
+    const replaced = await update(doc, [], [{ id, labels: [{ text: "No", position: 0.25 }] }]);
+    expect(replaced.connectors[0].labels?.map((l) => l.bounds)).toEqual([{ x: 190, y: 20, width: 20, height: 10 }]);
+    expect(summarizeSheet(doc, 0, 10).total).toBe(4);
+    deleteShapesFromSheet(doc, [id]);
+    expect(summarizeSheet(doc, 0, 10).total).toBe(2);
+  });
+
+  test("should apply line styles and return them", async () => {
+    const doc = new Y.Doc();
+    const { shapeIds, connectors } = await add(
+      doc,
+      [{ ...shapes[0], lineStyle: "dotted", strokeWidth: 3 }, shapes[1]],
+      [{ from: "a", to: "b", lineStyle: "dashed", startHead: "er_one", endHead: "er_zero_or_many" }],
+    );
+    const get = (id: string) => summarizeSheet(doc, 0, 10).shapes.find((s) => s.id === id);
+    expect(get(shapeIds.a)).toMatchObject({ lineStyle: "dotted", strokeWidth: 3, stroke: "#000000" });
+    const { id } = connectors[0];
+    expect(get(id)).toMatchObject({
+      lineStyle: "dashed",
+      strokeWidth: 2,
+      route: "straight",
+      startHead: "er_one",
+      endHead: "er_zero_or_many",
+      path: connectors[0].path,
+    });
+    await update(doc, [], [{ id, lineStyle: "solid", strokeWidth: 1 }]);
+    expect(get(id)).toMatchObject({ lineStyle: "solid", strokeWidth: 1, endHead: "er_zero_or_many" });
+  });
+
+  test("should throw when the geometry is invalid", async () => {
+    const doc = new Y.Doc();
+    const p = { x: 0, y: 0 };
+    await expect(add(doc, shapes, [{ from: "a", to: "b", route: "elbow", points: [p] }])).rejects.toThrow("straight");
+    await expect(add(doc, shapes, [{ from: p, to: "b", fromSide: "top" }])).rejects.toThrow("connected shapes");
+    await expect(add(doc, shapes, [{ from: p, to: p }])).rejects.toThrow("two different");
+    await expect(add(doc, shapes, [{ from: "a", to: "b", labels: [{ text: " " }] }])).rejects.toThrow("empty");
+    expect(summarizeSheet(doc, 0, 10).total).toBe(0);
+  });
+});
+
+describe("groups", () => {
+  const shapes = ["a", "b", "c", "d"].map((ref, i) => ({ ...box, ref, x: i * 200, y: 0 }));
+
+  test("should group new shapes and existing ones along with connectors", async () => {
+    const doc = new Y.Doc();
+    const res0 = await add(doc, shapes, []);
+    const { a, b, c } = res0.shapeIds;
+    const res1 = await add(
+      doc,
+      [{ ...box, ref: "e", x: 0, y: 100 }],
+      [{ ref: "line", from: a, to: b, labels: [{ text: "L" }] }],
+      [],
+      [
+        { ref: "g0", members: [a, b, "line"] },
+        { ref: "g1", members: ["g0", "e"] },
+      ],
+    );
+    const { g0, g1, e, line } = res1.shapeIds;
+    const map = Object.fromEntries(summarizeSheet(doc, 0, 20).shapes.map((s) => [s.id, s]));
+    expect([a, b, line, g0, e, g1, c].map((id) => map[id].parentId)).toEqual([
+      g0,
+      g0,
+      g0,
+      g1,
+      g1,
+      undefined,
+      undefined,
+    ]);
+    expect(map[res1.connectors[0].labels![0].id].parentId).toBe(line);
+    expect(map[g1].bounds).toEqual({ x: 0, y: 0, width: 300, height: 150 });
+
+    await update(doc, [{ id: g1, y: 1000 }]);
+    const moved = summarizeSheet(doc, 0, 20).shapes;
+    expect(moved.find((s) => s.id === a)?.bounds.y).toBe(1000);
+    expect(moved.find((s) => s.id === line)?.path?.[0]).toEqual({ x: 100, y: 1025 });
+    await expect(add(doc, [], [{ from: g1, to: c }])).rejects.toThrow("groups");
+  });
+
+  test("should place the group where its backmost member was", async () => {
+    const doc = new Y.Doc();
+    const { shapeIds } = await add(doc, shapes, [], [], [{ ref: "g", members: ["a", "d"] }]);
+    const roots = summarizeSheet(doc, 0, 20).shapes.filter((s) => !s.parentId);
+    expect(roots.map((s) => s.id)).toEqual([shapeIds.g, shapeIds.b, shapeIds.c]);
+  });
+
+  test("should throw when members are invalid", async () => {
+    const doc = new Y.Doc();
+    const group = (...list: string[][]) =>
+      add(
+        doc,
+        shapes,
+        [],
+        [],
+        list.map((members, i) => ({ ref: `g${i}`, members })),
+      );
+    await expect(group(["a", "x"])).rejects.toThrow("not found: x");
+    await expect(group(["a", "a"])).rejects.toThrow("two or more");
+    await expect(group(["a", "b"], ["b", "c"])).rejects.toThrow("only one group");
+    expect(summarizeSheet(doc, 0, 10).total).toBe(0);
+  });
+});
+
+test("should make both ends of capsules round and the radius of small rounded rectangles small", async () => {
+  const doc = new Y.Doc();
+  const { shapeIds } = await add(
+    doc,
+    [
+      { ...box, ref: "a", type: "capsule", x: 0, y: 0 },
+      { ref: "b", type: "rounded_rectangle", x: 0, y: 0, width: 20, height: 12 },
+    ],
+    [],
+  );
+  const store = newShapeStore({ ydoc: doc });
+  expect(store.getEntity(shapeIds.a)).toMatchObject({ c0: { x: 0.25, y: 0.5 }, c1: { x: 0.75, y: 0.5 } });
+  expect(store.getEntity(shapeIds.b)).toMatchObject({ rx: 3, ry: 3 });
+});
+
 describe("updateShapesInSheet", () => {
   async function setup() {
     const doc = new Y.Doc();
-    const { shapeIds, connectorIds } = await add(
+    const { shapeIds, connectors } = await add(
       doc,
       [
         { ...box, ref: "a", x: 0, y: 0, text: "A" },
@@ -240,7 +485,13 @@ describe("updateShapesInSheet", () => {
       ],
       [{ from: "a", to: "b" }],
     );
-    return { doc, ...shapeIds, line: connectorIds[0] } as { doc: Y.Doc; a: string; b: string; c: string; line: string };
+    return { doc, ...shapeIds, line: connectors[0].id } as {
+      doc: Y.Doc;
+      a: string;
+      b: string;
+      c: string;
+      line: string;
+    };
   }
 
   test("should move and resize shapes along with connected lines", async () => {
@@ -312,11 +563,11 @@ describe("updateShapesInSheet", () => {
   test("should resize other shapes that fit their text", async () => {
     const doc = new Y.Doc();
     const store = newShapeStore({ ydoc: doc });
-    store.addEntity(createShape<TreeRootShape>(getCommonStruct, "tree_root", { id: "root", findex: "a", width: 100 }));
+    store.addEntity(createShape<TreeRootShape>(getCommonStruct, "tree_root", { id: "root", findex: "a0", width: 100 }));
     store.addEntity(
       createShape<TreeNodeShape>(getCommonStruct, "tree_node", {
         id: "node",
-        findex: "b",
+        findex: "a1",
         parentId: "root",
         treeParentId: "root",
       }),
@@ -332,13 +583,14 @@ describe("updateShapesInSheet", () => {
     const { doc, a, b } = await setup();
     await update(doc, [{ id: a, text: "A\nB" }]);
     await update(doc, [
-      { id: a, fontSize: 20, textAlign: "left" },
+      { id: a, fontSize: 20, textAlign: "left", textVerticalAlign: "top" },
       { id: b, bold: true },
     ]);
     const { shapes } = summarizeSheet(doc, 0, 10);
     expect(shapes[0]).toMatchObject({ text: "A\nB", fontSize: 20, bounds: { width: 100, height: 50 } });
     const docMap = newDocumentStore({ ydoc: doc }).getDocMap();
     expect(docMap[a].filter((d) => d.insert === "\n").map((d) => d.attributes?.align)).toEqual(["left", "left"]);
+    expect(docMap[a].at(-1)?.attributes?.direction).toBe("top");
     expect(docMap[b]).toEqual([{ insert: "\n", attributes: { bold: true, align: "center", direction: "middle" } }]);
   });
 
@@ -377,7 +629,7 @@ describe("updateShapesInSheet", () => {
 describe("deleteShapesFromSheet", () => {
   async function setup() {
     const doc = new Y.Doc();
-    const { shapeIds, connectorIds } = await add(
+    const { shapeIds, connectors } = await add(
       doc,
       [
         { ...box, ref: "a", x: 0, y: 0, text: "A" },
@@ -388,7 +640,7 @@ describe("deleteShapesFromSheet", () => {
     const store = newShapeStore({ ydoc: doc });
     store.addEntity(createShape(getCommonStruct, "group", { id: "g", findex: store.createLastIndex() }));
     store.patchEntity(shapeIds.a, { parentId: "g" });
-    return { doc, store, a: shapeIds.a, b: shapeIds.b, line: connectorIds[0] };
+    return { doc, store, a: shapeIds.a, b: shapeIds.b, line: connectors[0].id };
   }
 
   test("should delete shapes with their children, and disconnect lines", async () => {
