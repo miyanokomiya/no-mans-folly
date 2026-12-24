@@ -20,6 +20,7 @@ import {
   requestSheetSync,
   WS_UPDATE_ORIGIN,
 } from "../composables/realtime/websocketChannel";
+import { newLocalMcpUndoManager } from "../composables/realtime/localMcpUndo";
 import { newFileInMemoryAccess } from "../composables/fileInMemoryAccess";
 import { i18n } from "../i18n";
 
@@ -140,6 +141,10 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         captureTimeout: 0,
       },
     );
+  }, [sheetStores]);
+
+  const aiUndoManager = useMemo(() => {
+    return newLocalMcpUndoManager(Object.values(sheetStores).map((s) => s.getScope()));
   }, [sheetStores]);
 
   const saveDiagramUpdateThrottle = useMemo(() => {
@@ -280,6 +285,12 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       undoManager?.destroy();
     };
   }, [undoManager]);
+
+  useEffect(() => {
+    return () => {
+      aiUndoManager.destroy();
+    };
+  }, [aiUndoManager]);
 
   useEffect(() => {
     return () => {
@@ -576,6 +587,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     openDiagramFromWorkspace,
     clearDiagram,
     undoManager,
+    aiUndoManager,
     ready,
     savePending,
     saveToWorkspace,

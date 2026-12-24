@@ -44,6 +44,21 @@ You can turn on this flag in other than develop environment by directly modifyin
 Debug information list
 - Current state name at the top right of the canvas
 
+### Local MCP server (experimental)
+`src/mcp` is an MCP server that runs on the user's device. The app connects to it via `ws://127.0.0.1` as if it were a peer of the realtime feature, so diagram data doesn't go through the API server.
+AI clients can list and read sheets, add, update and delete shapes and connectors in the open sheet, and export it as SVG.
+Changes made by AI have their own undo history: `src/composables/realtime/localMcpUndo.ts`.
+
+1. Run `pnpm build:mcp`. It creates an npm package in `dist-mcp`.
+2. Register it to an AI client. e.g. `claude mcp add no-mans-folly -- node /path/to/no-mans-folly/dist-mcp/server.mjs`
+3. Ask the AI client for the connection status of No-man's folly. It shows the port and the token.
+4. Open the "Realtime" tab in the app, and enter them into "Local MCP server".
+
+See `src/mcp/package/README.md` for environment variables.
+
+To release the package, update the version in `src/mcp/package/package.json`, run `pnpm build:mcp`, then run `npm publish ./dist-mcp`.  
+`pnpm pack:mcp` creates a tarball to try the package without publishing it. e.g. `npx -y --package=/path/to/no-mans-folly-mcp-0.1.0.tgz no-mans-folly-mcp`
+
 ### Terminology hint
 Terminologies are defined in `src/utils/terminology.ts`.  
 `<AppText>` creates hints for terminologies when the text contains `[[KEYWORD]]` format.

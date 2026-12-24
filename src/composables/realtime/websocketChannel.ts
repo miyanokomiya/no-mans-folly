@@ -1,4 +1,6 @@
 import * as Y from "yjs";
+import { Size } from "../../models";
+import { DocOutput } from "../../models/document";
 import { RealtimeHandler, RTMessageData, UserAwareness } from "./core";
 import { encodeStateAsUpdateWithGC, stringToUint8Array, uint8ArrayToString } from "../../utils/yjs";
 import { newCallback } from "../../utils/stateful/reactives";
@@ -6,6 +8,7 @@ import { base64ToBlob, blobToBase64 } from "../../utils/fileAccess";
 import { generateUIColorFromInteger } from "../../utils/color";
 import { generateSimpleIntegerHash } from "../../utils/hash";
 import { newThrottle } from "../../utils/stateful/throttle";
+import { getLocalMcpProtocols, LOCAL_MCP_UPDATE_ORIGIN } from "./localMcp";
 
 const WS_ENDPOINT = process.env.API_HOST!.replace(/^http(s?):/, "ws$1:") + "ws";
 export const WS_UPDATE_ORIGIN = "ws-update";
@@ -13,12 +16,15 @@ export const WS_UPDATE_ORIGIN = "ws-update";
 let connectionId: string | undefined = undefined;
 
 export type WSClient = {
+  kind: "room" | "local-mcp";
   client: WebSocket;
   id: string;
   count: number;
   awareness: Map<string, UserAwareness>;
 };
 let client: WSClient | undefined;
+// The latest attempt that hasn't been opened yet
+let pendingSocket: WebSocket | undefined;
 let myAwareness: Omit<UserAwareness, "id" | "color"> | undefined;
 
 export const websocketCallback = newCallback<WSClient | undefined>();
@@ -54,21 +60,49 @@ export async function initWSClient(props: { canHost: boolean; roomId: string; on
   closeWSClient();
   const encodedRoomId = encodeURI(props.roomId);
   const preClient = new WebSocket(`${WS_ENDPOINT}/room?id=${encodedRoomId}&canHost=${props.canHost ? 1 : 0}`);
+  return openWSClient(preClient, { kind: "room", id: props.roomId, onClose: props.onClose });
+}
 
+/**
+ * The local MCP server behaves as a peer in the room.
+ * => Only one connection is available at a time, so this and the realtime room are exclusive.
+ */
+export async function initLocalMcpClient(props: { port: number; token: string; onClose?: () => void }) {
+  closeWSClient();
+  const preClient = new WebSocket(`ws://127.0.0.1:${props.port}`, getLocalMcpProtocols(props.token));
+  return openWSClient(preClient, { kind: "local-mcp", id: "local-mcp", onClose: props.onClose });
+}
+
+function openWSClient(preClient: WebSocket, props: Pick<WSClient, "kind" | "id"> & { onClose?: () => void }) {
+  pendingSocket = preClient;
   return new Promise<void>((resolve, reject) => {
-    preClient?.addEventListener("error", reject);
+    preClient?.addEventListener("error", (e) => {
+      if (pendingSocket === preClient) pendingSocket = undefined;
+      reject(e);
+    });
     if (props.onClose) {
       preClient?.addEventListener("close", () => {
-        setClient(undefined);
+        // Ignore the old connection when another one has been established.
+        if (client?.client !== preClient) return;
+        closeWSClient();
+        props.onClose?.();
       });
     }
     preClient?.addEventListener(
       "open",
       () => {
-        preClient?.removeEventListener("error", reject);
+        // Opening can take a while, and another attempt can be made in the meantime.
+        if (pendingSocket !== preClient) {
+          preClient.close();
+          reject(new Error("The connection was canceled."));
+          return;
+        }
+
+        pendingSocket = undefined;
         const nextClient = {
+          kind: props.kind,
           client: preClient,
-          id: props.roomId,
+          id: props.id,
           count: 0,
           awareness: new Map<string, UserAwareness>(),
         };
@@ -82,6 +116,11 @@ export async function initWSClient(props: { canHost: boolean; roomId: string; on
 }
 
 export function closeWSClient() {
+  // Closing the pending one makes its promise rejected.
+  const canceled = pendingSocket;
+  pendingSocket = undefined;
+  canceled?.close();
+
   if (!client) return;
 
   connectionId = undefined;
@@ -110,7 +149,7 @@ export const newWSChannel: RealtimeHandler = (props) => {
   let closed = false;
 
   function onDiagramUpdate(update: Uint8Array, origin: string) {
-    if (closed || origin === WS_UPDATE_ORIGIN) return;
+    if (closed || isReceivedUpdate(origin)) return;
 
     postWSMessage({
       type: "diagram-update",
@@ -133,7 +172,7 @@ export const newWSChannel: RealtimeHandler = (props) => {
   }
   const postSheetUpdateThrottle = newThrottle(postSheetUpdate, 2000, true);
   function onSheetUpdate(update: Uint8Array, origin: string) {
-    if (closed || origin === WS_UPDATE_ORIGIN) return;
+    if (closed || isReceivedUpdate(origin)) return;
 
     sheetUpdates.push(update);
     postSheetUpdateThrottle();
@@ -146,6 +185,7 @@ export const newWSChannel: RealtimeHandler = (props) => {
     if (closed || !client) return;
 
     const data = JSON.parse(e.data) as RTMessageData;
+    const requester = client.client;
     resetKeepAliveTimer();
 
     // Preparation events
@@ -225,6 +265,12 @@ export const newWSChannel: RealtimeHandler = (props) => {
         const isCurrentSheet = props.sheetDoc.meta.sheetId === data.id;
         const sheet = isCurrentSheet ? props.sheetDoc : await props.loadSheet(data.id);
 
+        // The connection can be replaced while loading the sheet.
+        if (client?.client !== requester) {
+          if (!isCurrentSheet) sheet.destroy();
+          return;
+        }
+
         // Merge and return the sheet to the requester
         Y.applyUpdate(sheet, stringToUint8Array(data.update), WS_UPDATE_ORIGIN);
         postWSMessage({
@@ -244,7 +290,11 @@ export const newWSChannel: RealtimeHandler = (props) => {
         if (!data.update) return;
 
         if (data.id === props.sheetDoc.meta.sheetId) {
-          Y.applyUpdate(props.sheetDoc, stringToUint8Array(data.update), WS_UPDATE_ORIGIN);
+          Y.applyUpdate(
+            props.sheetDoc,
+            stringToUint8Array(data.update),
+            client.kind === "local-mcp" ? LOCAL_MCP_UPDATE_ORIGIN : WS_UPDATE_ORIGIN,
+          );
         } else {
           props.saveSheet(data.id, stringToUint8Array(data.update));
         }
@@ -256,6 +306,8 @@ export const newWSChannel: RealtimeHandler = (props) => {
         if (!file) return;
 
         const asset = await blobToBase64(file);
+        if (client?.client !== requester) return;
+
         postWSMessage({
           type: "asset-res",
           id: data.id,
@@ -308,6 +360,48 @@ export const newWSChannel: RealtimeHandler = (props) => {
     },
   };
 };
+
+/**
+ * Ignores requests from the realtime room, since they're available only for the local MCP server.
+ */
+export function watchLocalMcpRequests(handlers: {
+  createSvg: (sheetId: string, shapeIds?: string[]) => Promise<string>;
+  measureText: (doc: DocOutput, maxWidth: number) => Size;
+}): () => void {
+  async function createResponse(data: RTMessageData): Promise<RTMessageData | undefined> {
+    switch (data.type) {
+      case "local-mcp-svg-req":
+        try {
+          const svg = await handlers.createSvg(data.sheetId, data.shapeIds);
+          return { type: "local-mcp-svg-res", id: data.id, svg };
+        } catch (e: any) {
+          return { type: "local-mcp-svg-res", id: data.id, error: e?.message || "Failed to create SVG." };
+        }
+      case "local-mcp-text-size-req":
+        try {
+          return { type: "local-mcp-text-size-res", id: data.id, size: handlers.measureText(data.doc, data.maxWidth) };
+        } catch (e: any) {
+          return { type: "local-mcp-text-size-res", id: data.id, error: e?.message || "Failed to measure text." };
+        }
+      default:
+        return;
+    }
+  }
+
+  return messageCallback.bind(async (e) => {
+    const requester = client;
+    if (requester?.kind !== "local-mcp") return;
+
+    const res = await createResponse(JSON.parse(e.data) as RTMessageData);
+    // The connection can be replaced while creating the response.
+    if (res && client?.client === requester.client) postWSMessage(res);
+  });
+}
+
+// Received updates shouldn't be sent back.
+function isReceivedUpdate(origin: string): boolean {
+  return origin === WS_UPDATE_ORIGIN || origin === LOCAL_MCP_UPDATE_ORIGIN;
+}
 
 function requestDiagramSync(id: string, update: Uint8Array) {
   postWSMessage({

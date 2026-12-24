@@ -23,6 +23,7 @@ export interface IAppCanvasContext {
   shapeStore: ShapeStore;
   documentStore: DocumentStore;
   undoManager: AppUndoManager;
+  aiUndoManager: AppUndoManager; // Only for changes made via the local MCP server
   getStyleScheme: () => StyleScheme;
   userSettingStore: UserSettingStore;
 }

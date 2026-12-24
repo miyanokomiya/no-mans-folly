@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc && vite build --emptyOutDir",
+    "build:mcp": "vite build -c vite.mcp.config.ts",
+    "pack:mcp": "pnpm build:mcp && npm pack ./dist-mcp",
     "preview": "vite preview",
     "test": "vitest",
     "bench": "vitest bench",
@@ -37,12 +39,14 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/gapi": "^0.0.47",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
     "@typescript-eslint/eslint-plugin": "^8.74.0",
     "@typescript-eslint/parser": "^8.74.0",
     "@vitejs/plugin-react": "^6.3.0",
@@ -63,6 +67,8 @@
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2",
     "workbox-window": "^7.4.1",
-    "y-indexeddb": "^9.0.12"
+    "ws": "^8.23.4",
+    "y-indexeddb": "^9.0.12",
+    "zod": "^4.6.7"
   }
 }

@@ -64,6 +64,21 @@ const en = {
       open_remote_diagram_confirm: "Opening the remote diagram will close the current one. Do you want to proceed?",
     },
 
+    local_mcp: {
+      title: "Local MCP server",
+      description:
+        "AI clients on this device can read this diagram and edit the open sheet via the local MCP server. What they read is sent to their AI models.",
+      port: "Port",
+      token: "Token",
+      exclusive: "Connecting to the local MCP server disconnects the realtime room, and vice versa.",
+      undo: '"Undo AI edit" appears at the bottom after AI changes the sheet. The regular undo reverts only your changes.',
+      undo_ai: "Undo AI edit",
+      redo_ai: "Redo AI edit",
+      failed:
+        "Failed to connect. Make sure that the local MCP server is running, the port and the token are correct, and this site is allowed to access the local network in the browser.",
+      closed: "Disconnected from the local MCP server.",
+    },
+
     exconnection: {
       revoke: "Revoke connections",
       "revoke.description": "You can revoke external connections via below button.",
@@ -316,6 +331,21 @@ const ja: TranslationResource = {
         host: "ルーム内の誰もがワークスペースのデータ配信者となる可能性があります。",
       },
       open_remote_diagram_confirm: "リモートの図を開くと、現在の図は閉じられます。続行しますか？",
+    },
+
+    local_mcp: {
+      title: "ローカルMCPサーバー",
+      description:
+        "このデバイス上のAIクライアントが、ローカルMCPサーバーを介してこの図を読み取り、開いているシートを編集できるようになります。読み取られた内容はAIモデルに送信されます。",
+      port: "ポート",
+      token: "トークン",
+      exclusive: "ローカルMCPサーバーに接続するとリアルタイムのルームは切断されます。逆の場合も同様です。",
+      undo: "AIがシートを変更すると、画面下部に「AIの変更を元に戻す」が表示されます。通常の「元に戻す」は自分の変更のみを取り消します。",
+      undo_ai: "AIの変更を元に戻す",
+      redo_ai: "AIの変更をやり直す",
+      failed:
+        "接続に失敗しました。ローカルMCPサーバーが起動していること、ポートとトークンが正しいこと、ブラウザがこのサイトにローカルネットワークへのアクセスを許可していることを確認してください。",
+      closed: "ローカルMCPサーバーから切断されました。",
     },
 
     exconnection: {

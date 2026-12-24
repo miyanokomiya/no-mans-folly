@@ -1,6 +1,7 @@
 import * as Y from "yjs";
 import { AssetAPI } from "../assetAPI";
-import { Color } from "../../models";
+import { Color, Size } from "../../models";
+import { DocOutput } from "../../models/document";
 
 type RTData = {
   sender?: string; // Set by the server
@@ -58,8 +59,49 @@ type RTPing = {
   type: "ping";
 };
 
+/**
+ * Only for the local MCP server. The app has to render SVG since it requires browser's functionalities.
+ */
+type RTLocalMcpSvgRequest = {
+  type: "local-mcp-svg-req";
+  id: string; // ID of the request
+  sheetId: string;
+  shapeIds?: string[]; // All shapes in the sheet are the targets when it's undefined
+};
+
+type RTLocalMcpSvgResponse = {
+  type: "local-mcp-svg-res";
+  id: string; // ID of the request
+  svg?: string;
+  error?: string;
+};
+
+type RTLocalMcpTextSizeRequest = {
+  type: "local-mcp-text-size-req";
+  id: string; // ID of the request
+  doc: DocOutput;
+  maxWidth: number;
+};
+
+type RTLocalMcpTextSizeResponse = {
+  type: "local-mcp-text-size-res";
+  id: string; // ID of the request
+  size?: Size;
+  error?: string;
+};
+
 export type RTMessageData =
-  RTPing | RTAwareness | RTUpdateData | RTRoomData | RTConnectionData | RTInitialData | RTAssetData;
+  | RTLocalMcpSvgRequest
+  | RTLocalMcpSvgResponse
+  | RTLocalMcpTextSizeRequest
+  | RTLocalMcpTextSizeResponse
+  | RTPing
+  | RTAwareness
+  | RTUpdateData
+  | RTRoomData
+  | RTConnectionData
+  | RTInitialData
+  | RTAssetData;
 
 export type RealtimeHandler = (props: {
   roomId: string;

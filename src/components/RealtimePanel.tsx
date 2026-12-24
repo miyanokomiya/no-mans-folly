@@ -7,10 +7,12 @@ import { GetAppStateContext } from "../contexts/AppContext";
 import { useTranslation } from "react-i18next";
 import { AppCanvasContext } from "../contexts/AppCanvasContext";
 import { useWebsocketClient } from "../hooks/realtimeHooks";
+import { LocalMcpPanel } from "./LocalMcpPanel";
 
 export const RealtimePanel: React.FC = () => {
   const { t } = useTranslation();
-  const client = useWebsocketClient();
+  const anyClient = useWebsocketClient();
+  const client = anyClient?.kind === "room" ? anyClient : undefined;
   const [roomIdDraft, setRoomIdDraft] = useState(client?.id ?? "");
   const [status, setStatus] = useState<"disconnected" | "connecting" | "connected">(
     client ? "connected" : "disconnected",
@@ -21,7 +23,7 @@ export const RealtimePanel: React.FC = () => {
 
   useEffect(() => {
     return websocketCallback.bind((client) => {
-      setStatus(client ? "connected" : "disconnected");
+      setStatus(client?.kind === "room" ? "connected" : "disconnected");
     });
   }, []);
 
@@ -34,6 +36,7 @@ export const RealtimePanel: React.FC = () => {
       try {
         await initWSClient({ canHost: !!workspaceType, roomId: roomIdDraft });
       } catch {
+        setStatus("disconnected");
         const ctx = getCtx();
         ctx.showToastMessage({
           type: "error",
@@ -87,6 +90,8 @@ export const RealtimePanel: React.FC = () => {
         <h3 className="mt-2 text-lg font-bold">{t("realtime.about_dataflow.title")}</h3>
         <p>{t("realtime.about_dataflow.dataflow")}</p>
         <p>{t("realtime.about_dataflow.host")}</p>
+        <hr className="my-2" />
+        <LocalMcpPanel />
       </div>
     </div>
   );

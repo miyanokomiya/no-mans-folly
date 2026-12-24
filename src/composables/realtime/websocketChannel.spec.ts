@@ -1,0 +1,140 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import * as Y from "yjs";
+import { uint8ArrayToString } from "../../utils/yjs";
+import { LOCAL_MCP_UPDATE_ORIGIN } from "./localMcp";
+
+// The endpoint is derived from this when the module is loaded.
+vi.stubEnv("API_HOST", "http://localhost/");
+const { closeWSClient, getWebsocketClient, initLocalMcpClient, initWSClient, newWSChannel, WS_UPDATE_ORIGIN } =
+  await import("./websocketChannel");
+
+class FakeWebSocket extends EventTarget {
+  static list: FakeWebSocket[] = [];
+  sent: any[] = [];
+  closed = false;
+
+  constructor(public url: string) {
+    super();
+    FakeWebSocket.list.push(this);
+  }
+
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+
+  close() {
+    this.closed = true;
+  }
+
+  open() {
+    this.dispatchEvent(new Event("open"));
+  }
+
+  receive(data: unknown) {
+    this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(data) }));
+  }
+}
+
+const mcp = { port: 47291, token: "token" };
+const room = { canHost: true, roomId: "room" };
+
+beforeEach(() => {
+  FakeWebSocket.list = [];
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+});
+afterEach(() => {
+  closeWSClient();
+  vi.unstubAllGlobals();
+});
+
+function setupChannel(loadSheet: (id: string) => Promise<Y.Doc> = async () => new Y.Doc()) {
+  const [diagramDoc, sheetDoc] = [new Y.Doc({ meta: { diagramId: "d" } }), new Y.Doc({ meta: { sheetId: "s" } })];
+  const channel = newWSChannel({ diagramDoc, sheetDoc, loadSheet } as any);
+  const origins: unknown[] = [];
+  sheetDoc.on("update", (_, origin) => origins.push(origin));
+  return { channel, origins };
+}
+
+function getUpdate() {
+  const doc = new Y.Doc();
+  doc.getMap("a").set("b", 1);
+  return uint8ArrayToString(Y.encodeStateAsUpdate(doc));
+}
+
+describe("connections", () => {
+  test.each([
+    ["the room", () => initLocalMcpClient(mcp), () => initWSClient(room), "room"],
+    ["the local MCP server", () => initWSClient(room), () => initLocalMcpClient(mcp), "local-mcp"],
+  ])("should cancel the pending connection when %s is requested", async (_, connect0, connect1, kind) => {
+    const first = connect0();
+    const second = connect1();
+    const [ws0, ws1] = FakeWebSocket.list;
+    expect(ws0.closed).toBe(true);
+
+    ws1.open();
+    await second;
+    // The browser can open it before processing "close".
+    ws0.open();
+    await expect(first).rejects.toThrow("canceled");
+    expect(getWebsocketClient()?.kind).toBe(kind);
+    expect(getWebsocketClient()?.client).toBe(ws1);
+    expect(ws1.closed).toBe(false);
+  });
+
+  test("should cancel the pending connection when it's closed", async () => {
+    const promise = initLocalMcpClient(mcp);
+    closeWSClient();
+    const [ws] = FakeWebSocket.list;
+    expect(ws.closed).toBe(true);
+    ws.dispatchEvent(new Event("error"));
+    await expect(promise).rejects.toBeTruthy();
+    expect(getWebsocketClient()).toBe(undefined);
+  });
+
+  test("should be able to connect again after a failure", async () => {
+    const failed = initWSClient(room);
+    FakeWebSocket.list[0].dispatchEvent(new Event("error"));
+    await expect(failed).rejects.toBeTruthy();
+
+    const promise = initWSClient(room);
+    FakeWebSocket.list[1].open();
+    await promise;
+    expect(getWebsocketClient()?.client).toBe(FakeWebSocket.list[1]);
+  });
+});
+
+describe("newWSChannel", () => {
+  test("should tell updates of the local MCP server from ones of the room", async () => {
+    const { channel, origins } = setupChannel();
+    for (const connect of [() => initWSClient(room), () => initLocalMcpClient(mcp)]) {
+      const promise = connect();
+      const ws = FakeWebSocket.list.at(-1)!;
+      ws.open();
+      await promise;
+      ws.receive({ type: "initial", id: "me" });
+      ws.receive({ type: "sheet-update", id: "s", update: getUpdate(), sender: "x" });
+    }
+    expect(origins).toEqual([WS_UPDATE_ORIGIN, LOCAL_MCP_UPDATE_ORIGIN]);
+    channel.close();
+  });
+
+  test("should not send a sheet to the new connection when it was requested by the old one", async () => {
+    let resolveSheet!: (doc: Y.Doc) => void;
+    const { channel } = setupChannel(() => new Promise((resolve) => (resolveSheet = resolve)));
+    const first = initLocalMcpClient(mcp);
+    const ws0 = FakeWebSocket.list[0];
+    ws0.open();
+    await first;
+    ws0.receive({ type: "initial", id: "me" });
+    ws0.receive({ type: "sheet-sync-req", id: "other", update: getUpdate(), sender: "x" });
+
+    const second = initWSClient(room);
+    const ws1 = FakeWebSocket.list[1];
+    ws1.open();
+    await second;
+    resolveSheet(new Y.Doc());
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(ws1.sent.filter((d) => d.type === "sheet-sync-res")).toEqual([]);
+    channel.close();
+  });
+});

@@ -48,6 +48,7 @@ function App() {
     shapeStore,
     documentStore,
     undoManager,
+    aiUndoManager,
     ready,
     savePending,
     saving,
@@ -113,9 +114,20 @@ function App() {
       documentStore,
       getStyleScheme: () => createStyleScheme(),
       undoManager: createAppUndoManager(undoManager),
+      aiUndoManager: createAppUndoManager(aiUndoManager),
     };
     return context;
-  }, [workspaceType, diagramStore, sheetStore, layerStore, shapeStore, documentStore, undoManager, userSetting]);
+  }, [
+    workspaceType,
+    diagramStore,
+    sheetStore,
+    layerStore,
+    shapeStore,
+    documentStore,
+    undoManager,
+    aiUndoManager,
+    userSetting,
+  ]);
 
   const [workspaceActionType, setWorkspaceActionType] = useState<"open" | "save" | "export">();
   const [openDialog, setOpenDialog] = useState<undefined | "entrance" | "workspace">(

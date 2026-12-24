@@ -11,6 +11,8 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dist-mcp
+no-mans-folly-mcp-*.tgz
 dev-dist
 *.local
 
