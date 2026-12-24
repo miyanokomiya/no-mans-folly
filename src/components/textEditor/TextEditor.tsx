@@ -22,6 +22,9 @@ export const TextEditor: React.FC<Props> = ({
   showEmojiPicker,
   setShowEmojiPicker,
 }) => {
+  // React Compiler would memoize "setTextareaRef" and stop it from calling "focus" on every render.
+  "use no memo";
+
   const inputRef = useRef<HTMLTextAreaElement>(undefined);
   const [draft, setDraft] = useState("");
   const [composition, setComposition] = useState(false);

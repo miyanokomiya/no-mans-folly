@@ -4,7 +4,7 @@ import { useDocumentMap, useSelectedTmpSheet, useShapeComposite } from "../hooks
 import { newShapeRenderer } from "../composables/shapeRenderer";
 import { useCanvas } from "../hooks/canvas";
 import { AppStateContext } from "../contexts/AppContext";
-import { newCanvasBank } from "../composables/canvasBank";
+import { useCanvasBank } from "../hooks/canvasBank";
 import { AppCanvasContext } from "../contexts/AppCanvasContext";
 import { rednerRGBA } from "../utils/color";
 import { useClickable } from "../hooks/clickable";
@@ -31,11 +31,7 @@ export const PreviewDialog: React.FC<Props> = ({ open, onClose }) => {
   const { shapeStore } = useContext(AppCanvasContext);
   const sheet = useSelectedTmpSheet();
   const smctx = useContext(AppStateContext);
-  const canvasBank = useMemo(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-    shapeStore; // For exhaustive-deps
-    return newCanvasBank();
-  }, [shapeStore]);
+  const canvasBank = useCanvasBank(shapeStore);
   const [canvasState, setCanvasState] = useState<any>({});
 
   const {
