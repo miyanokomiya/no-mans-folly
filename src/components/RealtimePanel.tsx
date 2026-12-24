@@ -36,6 +36,7 @@ export const RealtimePanel: React.FC = () => {
       try {
         await initWSClient({ canHost: !!workspaceType, roomId: roomIdDraft });
       } catch {
+        setStatus("disconnected");
         const ctx = getCtx();
         ctx.showToastMessage({
           type: "error",

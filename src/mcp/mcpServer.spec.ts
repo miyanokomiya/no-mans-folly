@@ -1,0 +1,77 @@
+import { describe, expect, test } from "vitest";
+import * as Y from "yjs";
+import type { AppBridge } from "./appBridge";
+import { newMcpServer } from "./mcpServer";
+
+/**
+ * Behaves as the app having an open sheet.
+ */
+async function setup() {
+  const sheet = new Y.Doc();
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 1));
+  const bridge = {
+    listen: async () => {},
+    isConnected: () => true,
+    getSheets: () => ({ sheets: [{ id: "s", name: "Sheet" }], openSheetId: "s" }),
+    fetchSheetDoc: async () => {
+      await wait();
+      const doc = new Y.Doc();
+      Y.applyUpdate(doc, Y.encodeStateAsUpdate(sheet));
+      return doc;
+    },
+    measureText: async () => {
+      await wait();
+      return { width: 20, height: 17 };
+    },
+    sendSheetUpdate: (_: string, update: Uint8Array) => Y.applyUpdate(sheet, update),
+  } as unknown as AppBridge;
+  const server = newMcpServer({ bridge, port: 1, token: "token", exportDir: "", version: "0.0.0" });
+
+  const resolvers = new Map<number, (message: any) => void>();
+  const transport: any = {
+    start: async () => {},
+    close: async () => {},
+    send: async (message: any) => resolvers.get(message.id)?.(message),
+  };
+  await server.connect(transport);
+
+  let id = 0;
+  function request(method: string, params: unknown): Promise<any> {
+    id += 1;
+    const ret = new Promise((resolve) => resolvers.set(id, resolve));
+    transport.onmessage({ jsonrpc: "2.0", id, method, params });
+    return ret;
+  }
+  await request("initialize", {
+    protocolVersion: "2025-06-18",
+    capabilities: {},
+    clientInfo: { name: "test", version: "0" },
+  });
+  transport.onmessage({ jsonrpc: "2.0", method: "notifications/initialized" });
+
+  return async (name: string, args: unknown) => {
+    const { result } = await request("tools/call", { name, arguments: args });
+    const { text } = result.content[0];
+    return result.isError ? { error: text } : JSON.parse(text);
+  };
+}
+
+describe("newMcpServer", () => {
+  test("should apply parallel edits one by one, regardless of failed ones", async () => {
+    const call = await setup();
+    const { shapeIds } = await call("add_shapes", { tables: [{ ref: "t", x: 0, y: 0, rows: [["a"], ["b"]] }] });
+    const id = shapeIds.t;
+    const results = await Promise.all([
+      call("update_table", { id, insertRows: [{ before: 1, cells: ["1"] }] }),
+      call("update_table", { id: "unknown", deleteRows: [0] }),
+      call("update_table", { id, insertRows: [{ before: 1, cells: ["2"] }] }),
+    ]);
+    expect(results[0].rows).toEqual([["a"], ["1"], ["b"]]);
+    expect(results[1].error).toContain("not found");
+    expect(results[2].rows).toEqual([["a"], ["2"], ["1"], ["b"]]);
+
+    const { shapes } = await call("read_sheet", {});
+    expect(shapes[0].rows).toEqual(results[2].rows);
+    expect(shapes[0].bounds.height).toBe(results[2].bounds.height);
+  });
+});

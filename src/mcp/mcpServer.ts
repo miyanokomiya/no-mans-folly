@@ -113,6 +113,10 @@ const connectorSchema = {
 };
 
 export function newMcpServer({ bridge, port, token, exportDir, version }: Option): McpServer {
+  // Clients can call tools in parallel, but each edit has to be based on the result of the previous one.
+  const queue = newTaskQueue();
+  const editOpenSheet: typeof editSheet = (...args) => queue(() => editSheet(...args));
+
   const server = new McpServer({ name: "no-mans-folly", version }, { instructions: INSTRUCTIONS });
 
   server.registerTool(
@@ -322,7 +326,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
     {
       title: "Update shapes and connectors",
       description:
-        "Update shapes including texts, and connectors in the open sheet. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts or fitText adjust shapes. textIssues lists changed shapes whose label doesn't fit, with suggestedBounds enough for it regardless of neighbors. connectors are ones updated by this call, including ones following shapes. Shapes locked by the user can't be updated.",
+        "Update shapes including texts, and connectors in the open sheet. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts or fitText adjust shapes. textIssues lists changed shapes whose label doesn't fit, with suggestedBounds enough for it regardless of neighbors. connectors are ones updated by this call, including ones following shapes. Shapes locked by the user can't be updated, and their parents can't be moved or resized.",
       inputSchema: z.object({
         shapes: z
           .array(
@@ -481,7 +485,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
   return server;
 }
 
-async function editOpenSheet<T extends { update: Uint8Array }>(
+async function editSheet<T extends { update: Uint8Array }>(
   bridge: AppBridge,
   edit: (doc: Y.Doc) => T | Promise<T>,
   isApplied: (latest: Y.Doc, result: T) => boolean = () => true,
@@ -508,6 +512,16 @@ async function editOpenSheet<T extends { update: Uint8Array }>(
   } finally {
     doc.destroy();
   }
+}
+
+function newTaskQueue() {
+  let last: Promise<unknown> = Promise.resolve();
+  return function <T>(task: () => Promise<T>): Promise<T> {
+    const ret = last.then(task);
+    // Failed tasks shouldn't block following ones.
+    last = ret.catch(() => undefined);
+    return ret;
+  };
 }
 
 function toResult(data: unknown) {

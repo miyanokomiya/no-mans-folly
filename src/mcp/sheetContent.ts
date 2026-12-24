@@ -511,6 +511,9 @@ export async function updateShapesInSheet(
         applyPatch({ [id]: (await getPatchToFitText(current.shapeMap[id], doc, measureText)) ?? {} });
       }
 
+      if ([input.x, input.y, input.width, input.height].some((v) => v !== undefined)) {
+        assertBranchEditable(original, id);
+      }
       // This has to be the last because the position can change along with the size of the text.
       applyPatch(getTransformPatch(current, input));
 
@@ -776,6 +779,13 @@ function assertEditable(shapeComposite: ShapeComposite, id: string) {
   if (path.some((p) => shapeComposite.shapeMap[p]?.locked)) throw new Error(`The user locked this shape: ${id}`);
 }
 
+/**
+ * Children are transformed along with their parent.
+ */
+function assertBranchEditable(shapeComposite: ShapeComposite, id: string) {
+  shapeComposite.getAllBranchMergedShapes([id]).forEach((s) => assertEditable(shapeComposite, s.id));
+}
+
 function getTransformPatch(
   shapeComposite: ShapeComposite,
   { id, x, y, width, height }: ShapeUpdateInput,
@@ -878,6 +888,7 @@ function createCellsToConnect(
     }
     if (row === undefined || !shape || !isTableShape(shape)) return;
     const cells = createOuterCells(current, shape, row, nextFindex);
+    if (cells.length > 0) assertEditable(current, shape.id);
     ret.push(...cells);
     current = getNextShapeComposite(current, { add: cells });
   }

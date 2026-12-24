@@ -409,8 +409,16 @@ describe("updateTableInSheet", () => {
     store.patchEntity(getCell(doc, "id")[0].id, { locked: true });
     await expect(update(doc, { id, cells: [{ row: 1, column: 1, text: "a" }] })).rejects.toThrow("locked");
     await expect(update(doc, { id, deleteRows: [1] })).rejects.toThrow("locked");
+    const move = updateShapesInSheet(doc, measureText, { shapes: [{ id, x: 0 }] });
+    await expect(move).rejects.toThrow("locked");
     store.patchEntity(id, { locked: true });
     await expect(update(doc, { id, deleteRows: [3] })).rejects.toThrow("locked");
+
+    // Filled cells are available without changing the table.
+    const from = { x: 500, y: 0 };
+    await addShapesToSheet(doc, measureText, { connectors: [{ from, to: id, toRow: 1, toSide: "left" }] });
+    const blank = addShapesToSheet(doc, measureText, { connectors: [{ from, to: id, toRow: 3 }] });
+    await expect(blank).rejects.toThrow("locked");
   });
 
   test("should throw an error when the cell has a shape unable to have text", async () => {

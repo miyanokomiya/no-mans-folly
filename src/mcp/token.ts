@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { isValidLocalMcpToken } from "../composables/realtime/localMcp";
@@ -11,11 +11,18 @@ export const DEFAULT_TOKEN_PATH = join(homedir(), ".no-mans-folly-mcp", "token")
  */
 export function loadOrCreateToken(path: string): string {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  try {
-    // "wx" fails when the file exists, so servers starting simultaneously never overwrite each other's token.
-    writeFileSync(path, randomBytes(24).toString("base64url"), { flag: "wx", mode: 0o600 });
-  } catch (e: any) {
-    if (e?.code !== "EEXIST") throw e;
+  if (!existsSync(path)) {
+    const tmpPath = `${path}.${randomBytes(6).toString("hex")}.tmp`;
+    try {
+      writeFileSync(tmpPath, randomBytes(24).toString("base64url"), { flag: "wx", mode: 0o600 });
+      // This fails when the file exists, so servers starting simultaneously never overwrite each other's token.
+      // The file always has the whole token since it appears after written.
+      linkSync(tmpPath, path);
+    } catch (e: any) {
+      if (e?.code !== "EEXIST") throw e;
+    } finally {
+      rmSync(tmpPath, { force: true });
+    }
   }
 
   const token = readFileSync(path, "utf8").trim();

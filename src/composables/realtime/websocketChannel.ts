@@ -23,6 +23,8 @@ export type WSClient = {
   awareness: Map<string, UserAwareness>;
 };
 let client: WSClient | undefined;
+// The latest attempt that hasn't been opened yet
+let pendingSocket: WebSocket | undefined;
 let myAwareness: Omit<UserAwareness, "id" | "color"> | undefined;
 
 export const websocketCallback = newCallback<WSClient | undefined>();
@@ -72,8 +74,12 @@ export async function initLocalMcpClient(props: { port: number; token: string; o
 }
 
 function openWSClient(preClient: WebSocket, props: Pick<WSClient, "kind" | "id"> & { onClose?: () => void }) {
+  pendingSocket = preClient;
   return new Promise<void>((resolve, reject) => {
-    preClient?.addEventListener("error", reject);
+    preClient?.addEventListener("error", (e) => {
+      if (pendingSocket === preClient) pendingSocket = undefined;
+      reject(e);
+    });
     if (props.onClose) {
       preClient?.addEventListener("close", () => {
         // Ignore the old connection when another one has been established.
@@ -85,7 +91,14 @@ function openWSClient(preClient: WebSocket, props: Pick<WSClient, "kind" | "id">
     preClient?.addEventListener(
       "open",
       () => {
-        preClient?.removeEventListener("error", reject);
+        // Opening can take a while, and another attempt can be made in the meantime.
+        if (pendingSocket !== preClient) {
+          preClient.close();
+          reject(new Error("The connection was canceled."));
+          return;
+        }
+
+        pendingSocket = undefined;
         const nextClient = {
           kind: props.kind,
           client: preClient,
@@ -103,6 +116,11 @@ function openWSClient(preClient: WebSocket, props: Pick<WSClient, "kind" | "id">
 }
 
 export function closeWSClient() {
+  // Closing the pending one makes its promise rejected.
+  const canceled = pendingSocket;
+  pendingSocket = undefined;
+  canceled?.close();
+
   if (!client) return;
 
   connectionId = undefined;
@@ -167,6 +185,7 @@ export const newWSChannel: RealtimeHandler = (props) => {
     if (closed || !client) return;
 
     const data = JSON.parse(e.data) as RTMessageData;
+    const requester = client.client;
     resetKeepAliveTimer();
 
     // Preparation events
@@ -246,6 +265,12 @@ export const newWSChannel: RealtimeHandler = (props) => {
         const isCurrentSheet = props.sheetDoc.meta.sheetId === data.id;
         const sheet = isCurrentSheet ? props.sheetDoc : await props.loadSheet(data.id);
 
+        // The connection can be replaced while loading the sheet.
+        if (client?.client !== requester) {
+          if (!isCurrentSheet) sheet.destroy();
+          return;
+        }
+
         // Merge and return the sheet to the requester
         Y.applyUpdate(sheet, stringToUint8Array(data.update), WS_UPDATE_ORIGIN);
         postWSMessage({
@@ -281,6 +306,8 @@ export const newWSChannel: RealtimeHandler = (props) => {
         if (!file) return;
 
         const asset = await blobToBase64(file);
+        if (client?.client !== requester) return;
+
         postWSMessage({
           type: "asset-res",
           id: data.id,
