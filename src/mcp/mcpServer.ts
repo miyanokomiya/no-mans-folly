@@ -11,7 +11,7 @@ import {
   hasAnyShape,
   hasChangesOf,
   hasSameTableSize,
-  summarizeSheet,
+  summarizeSheetWithTextIssues,
   updateShapesInSheet,
   updateTableInSheet,
 } from "./sheetContent";
@@ -161,7 +161,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
     {
       title: "Read a sheet",
       description:
-        "Read shapes in a sheet from back to front. Lines have from and to when they are connected to other shapes, and path is their vertices. Children have parentId. e.g. members of a group, labels of a connector. Tables have rows, which are texts of all cells including the header rows, and fills, which are colored cells. fromRow and toRow are the rows that lines are connected to. When nextOffset is returned, more shapes remain.",
+        "Read shapes in a sheet from back to front. Lines have from and to when they are connected to other shapes, and path is their vertices. Children have parentId. e.g. members of a group, labels of a connector. Tables have rows, which are texts of all cells including the header rows, and fills, which are colored cells. fromRow and toRow are the rows that lines are connected to. textIssue is returned when a label doesn't fit its shape: broken_word means a word is split across lines, and overflow means the text is taller than its area. suggestedBounds is enough for the label and shares the center with the current bounds, but it can overlap neighbors. When nextOffset is returned, more shapes remain.",
       inputSchema: z.object({
         sheetId: z.string().optional().describe("The open sheet by default"),
         offset: z.number().int().min(0).default(0),
@@ -178,7 +178,11 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
 
       const doc = await bridge.fetchSheetDoc(targetId);
       try {
-        return toResult({ id: sheet.id, name: sheet.name, ...summarizeSheet(doc, offset, limit) });
+        return toResult({
+          id: sheet.id,
+          name: sheet.name,
+          ...(await summarizeSheetWithTextIssues(doc, bridge.measureText, offset, limit)),
+        });
       } finally {
         doc.destroy();
       }
@@ -190,7 +194,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
     {
       title: "Add shapes, tables, texts, connectors and groups",
       description:
-        "Add shapes, tables, standalone texts and connectors to the open sheet. They appear on the canvas immediately. Shapes are at the back, followed by tables, texts and connectors, and later ones in each list are in front of earlier ones. Sizes of tables and texts are derived from their content and returned as tableBounds and textBounds. Paths of connectors and bounds of their labels are returned as well, in the order of the input. Check that they don't overlap others.",
+        "Add shapes, tables, standalone texts and connectors to the open sheet. They appear on the canvas immediately. Shapes are at the back, followed by tables, texts and connectors, and later ones in each list are in front of earlier ones. Sizes of tables and texts are derived from their content and returned as tableBounds and textBounds. Paths of connectors and bounds of their labels are returned as well, in the order of the input. Check that they don't overlap others. textIssues lists shapes whose label doesn't fit: broken_word means a word is split across lines, and overflow means the text is taller than its area, which is smaller than the bounds in some shapes such as rhombus and ellipse. Fix them with suggestedBounds or shorter text. suggestedBounds can overlap neighbors.",
       inputSchema: z.object({
         shapes: z
           .array(
@@ -201,7 +205,17 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
               y: coordinateSchema.describe("Top"),
               width: sizeSchema,
               height: sizeSchema,
-              text: textSchema.optional().describe("Shown in the center of the shape by default"),
+              text: textSchema
+                .optional()
+                .describe(
+                  "Shown in the center of the shape by default. Wrapped lines are aligned as a whole, so break lines with \\n to center each of them",
+                ),
+              fitText: z
+                .boolean()
+                .optional()
+                .describe(
+                  "Grow the shape from its center when the text doesn't fit. It gets wider only when a word is broken or lines are too short, and then taller. New bounds are returned as fittedBounds. Leave enough space around the shape",
+                ),
               ...textStyleSchema,
               fill: paintSchema.optional(),
               ...strokeSchema,
@@ -308,7 +322,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
     {
       title: "Update shapes and connectors",
       description:
-        "Update shapes including texts, and connectors in the open sheet. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts adjust shapes. Shapes locked by the user can't be updated.",
+        "Update shapes including texts, and connectors in the open sheet. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts or fitText adjust shapes. textIssues lists changed shapes whose label doesn't fit, with suggestedBounds enough for it regardless of neighbors. connectors are ones updated by this call, including ones following shapes. Shapes locked by the user can't be updated.",
       inputSchema: z.object({
         shapes: z
           .array(
@@ -322,6 +336,12 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
                 .optional()
                 .describe("Only for text shapes, which can't have width and height because they fit their content"),
               text: textSchema.optional().describe("Replaces the whole text"),
+              fitText: z
+                .boolean()
+                .optional()
+                .describe(
+                  "Grow the shape from its center when its text doesn't fit. It gets wider only when a word is broken or lines are too short, and then taller. It never shrinks",
+                ),
               ...textStyleSchema,
               fill: paintSchema.optional(),
               ...strokeSchema,

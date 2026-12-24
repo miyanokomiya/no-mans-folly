@@ -1,11 +1,18 @@
 import { type IVec2, isSame, multiAffines } from "okageo";
 import * as Y from "yjs";
-import type { FillStyle, Shape, StrokeStyle } from "../models";
+import type { FillStyle, Shape, Size, StrokeStyle } from "../models";
 import type { DocDelta, DocOutput } from "../models/document";
 import { canGroupShapes, getNextShapeComposite, type ShapeComposite } from "../composables/shapeComposite";
 import { getEntityPatchByDelete, getPatchInfoByLayouts } from "../composables/shapeLayoutHandler";
 import { resizeShapeTrees } from "../composables/shapeResizing";
-import { canHaveText, createShape, getCommonStruct, shouldResizeOnTextEdit, updateCommonStyle } from "../shapes";
+import {
+  canHaveText,
+  createShape,
+  getCommonStruct,
+  getTextRangeRect,
+  shouldResizeOnTextEdit,
+  updateCommonStyle,
+} from "../shapes";
 import type { EllipseShape } from "../shapes/ellipse";
 import { getLinePath, isLineShape, type LineShape } from "../shapes/line";
 import type { CapsuleShape } from "../shapes/polygons/capsule";
@@ -46,6 +53,13 @@ import {
   type TextStyleInput,
 } from "./text";
 import {
+  getAffineToResizeFromCenter,
+  getSizeToFitText,
+  getTextIssue,
+  hasFixedTextArea,
+  type TextIssue,
+} from "./textFit";
+import {
   createOuterCells,
   createTable,
   getPatchInfoToRestoreRowConnections,
@@ -81,6 +95,7 @@ export type NewShapeInput = TextStyleInput &
     width: number;
     height: number;
     text?: string;
+    fitText?: boolean;
     fill?: string;
   };
 
@@ -119,6 +134,7 @@ export type ShapeUpdateInput = TextStyleInput &
     height?: number;
     maxWidth?: number;
     text?: string;
+    fitText?: boolean;
     fill?: string;
   };
 
@@ -158,6 +174,7 @@ export type ShapeSummary = {
   path?: IVec2[];
   fromRow?: number;
   toRow?: number;
+  textIssue?: TextIssue;
 } & Partial<TableSummary>;
 
 export function summarizeSheet(
@@ -212,6 +229,51 @@ export function summarizeSheet(
   }
 }
 
+/**
+ * Reports labels not fitting their shapes as well.
+ */
+export async function summarizeSheetWithTextIssues(
+  ydoc: Y.Doc,
+  measureText: MeasureText,
+  offset: number,
+  limit: number,
+): Promise<ReturnType<typeof summarizeSheet> & { note?: string }> {
+  const summary = summarizeSheet(ydoc, offset, limit);
+  const shapeStore = newShapeStore({ ydoc });
+  const documentStore = newDocumentStore({ ydoc });
+  try {
+    const ids = summary.shapes.map((s) => s.id);
+    const issues = await getTextIssues(shapeStore.shapeComposite, documentStore.getDocMap(), measureText, ids);
+    return { ...summary, shapes: summary.shapes.map((s) => ({ ...s, textIssue: issues.get(s.id) })) };
+  } catch (e: any) {
+    // Reading the sheet is still helpful without measuring labels.
+    return { ...summary, note: `Couldn't check whether labels fit their shapes: ${e?.message}` };
+  } finally {
+    shapeStore.dispose();
+    documentStore.dispose();
+  }
+}
+
+async function getTextIssues(
+  shapeComposite: ShapeComposite,
+  docMap: { [id: string]: DocOutput },
+  measureText: MeasureText,
+  ids: string[],
+): Promise<Map<string, TextIssue>> {
+  const ret = new Map<string, TextIssue>();
+  await Promise.all(
+    ids.map(async (id) => {
+      const shape = shapeComposite.shapeMap[id];
+      if (!hasFixedTextArea(shapeComposite, shape)) return;
+      const issue = await getTextIssue(shape, docMap[id], measureText);
+      if (!issue) return;
+      const { problems, suggestedBounds } = issue;
+      ret.set(id, { problems, suggestedBounds: suggestedBounds && roundBounds(suggestedBounds) });
+    }),
+  );
+  return ret;
+}
+
 function getConnectedTargets(
   shapeComposite: ShapeComposite,
   line: LineShape,
@@ -248,6 +310,9 @@ export async function addShapesToSheet(
   shapeIds: { [ref: string]: string };
   tableBounds: { [ref: string]: Bounds };
   textBounds: { [ref: string]: Bounds };
+  /** Bounds of shapes grown by "fitText" */
+  fittedBounds?: { [ref: string]: Bounds };
+  textIssues?: ({ ref: string } & TextIssue)[];
   connectors: ConnectorSummary[];
 }> {
   const shapeStore = newShapeStore({ ydoc });
@@ -274,15 +339,30 @@ export async function addShapesToSheet(
       targetMap.set(ref, shape);
     }
 
-    const shapes = shapeInputs.map((input) => {
-      const shape = createShapeFromInput(input, nextFindex());
-      register(input.ref, shape);
-      if (canHaveText(getCommonStruct, shape)) {
-        const inline = getInlineAttributes(input);
-        docs[shape.id] = createDoc(input.text ?? "", inline, { ...inline, ...getBlockAttributes(input) });
-      }
-      return shape;
-    });
+    const fittedInputs: NewShapeInput[] = [];
+    const shapes = await Promise.all(
+      shapeInputs
+        .map<[NewShapeInput, string]>((input) => [input, nextFindex()])
+        .map(async ([input, shapeFindex]) => {
+          const shape = createShapeFromInput(input, shapeFindex);
+          if (!canHaveText(getCommonStruct, shape)) return shape;
+
+          const inline = getInlineAttributes(input);
+          docs[shape.id] = createDoc(input.text ?? "", inline, { ...inline, ...getBlockAttributes(input) });
+          if (!input.fitText) return shape;
+
+          const resize = ({ width, height }: Size) => {
+            const x = input.x - (width - input.width) / 2;
+            const y = input.y - (height - input.height) / 2;
+            return { ...createShapeFromInput({ ...input, x, y, width, height }, shapeFindex), id: shape.id };
+          };
+          const size = await getSizeToFitText(shape, docs[shape.id], measureText, resize);
+          if (!size) return shape;
+          fittedInputs.push(input);
+          return resize(size);
+        }),
+    );
+    shapes.forEach((shape, i) => register(shapeInputs[i].ref, shape));
 
     const tables: Shape[] = [];
     for (const input of tableInputs) {
@@ -352,6 +432,16 @@ export async function addShapesToSheet(
     });
 
     const latest = shapeStore.shapeComposite;
+    const issues = await getTextIssues(
+      latest,
+      documentStore.getDocMap(),
+      measureText,
+      shapes.map((s) => s.id),
+    );
+    const textIssues = shapeInputs.flatMap(({ ref }) => {
+      const issue = issues.get(shapeIds[ref]);
+      return issue ? [{ ref, ...issue }] : [];
+    });
     const getBoundsByRef = (inputs: { ref: string }[]) =>
       Object.fromEntries(inputs.map(({ ref }) => [ref, getRoundedBounds(latest, latest.shapeMap[shapeIds[ref]])]));
     return {
@@ -359,6 +449,8 @@ export async function addShapesToSheet(
       shapeIds,
       tableBounds: getBoundsByRef(tableInputs),
       textBounds: getBoundsByRef(textInputs),
+      fittedBounds: fittedInputs.length > 0 ? getBoundsByRef(fittedInputs) : undefined,
+      textIssues: textIssues.length > 0 ? textIssues : undefined,
       connectors: connectors.map((c) => getConnectorSummary(latest, c.id)),
     };
   } finally {
@@ -378,7 +470,12 @@ export async function updateShapesInSheet(
     shapes: shapeInputs = [],
     connectors: connectorInputs = [],
   }: { shapes?: ShapeUpdateInput[]; connectors?: ConnectorUpdateInput[] },
-): Promise<{ update: Uint8Array; shapes: Pick<ShapeSummary, "id" | "bounds">[]; connectors: ConnectorSummary[] }> {
+): Promise<{
+  update: Uint8Array;
+  shapes: Pick<ShapeSummary, "id" | "bounds">[];
+  textIssues?: ({ id: string } & TextIssue)[];
+  connectors: ConnectorSummary[];
+}> {
   const shapeStore = newShapeStore({ ydoc });
   const documentStore = newDocumentStore({ ydoc });
   try {
@@ -416,6 +513,14 @@ export async function updateShapesInSheet(
 
       // This has to be the last because the position can change along with the size of the text.
       applyPatch(getTransformPatch(current, input));
+
+      if (input.fitText) {
+        const shape = current.shapeMap[id];
+        if (!canHaveText(getCommonStruct, shape)) throw new Error(`This shape can't have text: ${id}`);
+        const doc = delta ? documentStore.patchDocDryRun(id, delta) : docMap[id];
+        const size = hasFixedTextArea(current, shape) && (await getSizeToFitText(shape, doc, measureText));
+        if (size) applyPatch(resizeShapeTrees(current, [id], getAffineToResizeFromCenter(shape, size)));
+      }
     }
 
     let findex: string | undefined;
@@ -481,10 +586,22 @@ export async function updateShapesInSheet(
     });
 
     const latest = shapeStore.shapeComposite;
+    // Connectors follow updated shapes.
+    const updatedLineIds = [...new Set([...connectorInputs.map((c) => c.id), ...Object.keys(layoutPatch)])].filter(
+      (id) => {
+        const shape = latest.shapeMap[id];
+        return shape && isLineShape(shape);
+      },
+    );
+    const checkedIds = Object.keys({ ...layoutPatch, ...docPatch }).filter(
+      (id) => original.shapeMap[id] && (docPatch[id] || !hasSameTextArea(original.shapeMap[id], latest.shapeMap[id])),
+    );
+    const issues = await getTextIssues(latest, documentStore.getDocMap(), measureText, checkedIds);
     return {
       update: Y.encodeStateAsUpdate(ydoc, stateVector),
+      textIssues: issues.size > 0 ? Array.from(issues, ([id, issue]) => ({ id, ...issue })) : undefined,
       shapes: shapeInputs.map(({ id }) => ({ id, bounds: getRoundedBounds(latest, latest.shapeMap[id]) })),
-      connectors: connectorInputs.map(({ id }) => getConnectorSummary(latest, id)),
+      connectors: updatedLineIds.map((id) => getConnectorSummary(latest, id)),
     };
   } finally {
     shapeStore.dispose();
@@ -704,8 +821,19 @@ function getStylePatch(shape: Shape, input: Pick<ShapeUpdateInput, "fill" | keyo
   });
 }
 
+function hasSameTextArea(a: Shape, b?: Shape): boolean {
+  if (!b) return true;
+  const [rectA, rectB] = [a, b].map((s) => getTextRangeRect(getCommonStruct, s));
+  return (
+    round(rectA?.width ?? 0) === round(rectB?.width ?? 0) && round(rectA?.height ?? 0) === round(rectB?.height ?? 0)
+  );
+}
+
 function getRoundedBounds(shapeComposite: ShapeComposite, shape: Shape): Bounds {
-  const rect = shapeComposite.getWrapperRect(shape);
+  return roundBounds(shapeComposite.getWrapperRect(shape));
+}
+
+function roundBounds(rect: Bounds): Bounds {
   return { x: round(rect.x), y: round(rect.y), width: round(rect.width), height: round(rect.height) };
 }
 
