@@ -108,6 +108,7 @@ export const FloatMenu: React.FC<Option> = ({
 
   // Place the menu before the browser paints it.
   // => Otherwise, an opened popup can be measured at the initial location of the menu and open in the wrong direction.
+  // Note: The popup is still measured too early at first. "ResizeObserver" in "PopupButton" measures it again after this.
   useLayoutEffect(() => {
     updateRootAttrs();
   }, [updateRootAttrs, type]); // "type" affects the content
