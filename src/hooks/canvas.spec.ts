@@ -1,16 +1,88 @@
-import { expect, describe, test, beforeEach } from "vitest";
-import { renderHook, act, cleanup } from "@testing-library/react";
+import { expect, describe, test, beforeEach, afterEach, vi } from "vitest";
+import { createElement, useCallback, useRef } from "react";
+import { render, renderHook, act, cleanup } from "@testing-library/react";
 import { useCanvas } from "./canvas";
 
 describe("useCanvas", () => {
-  const getWrapper = () =>
-    ({
-      getBoundingClientRect: () => ({ x: 10, y: 20, width: 100, height: 200 }),
-    }) as any;
+  const wrapper = document.createElement("div");
+  wrapper.getBoundingClientRect = () => ({ x: 10, y: 20, width: 100, height: 200 }) as DOMRect;
+  const getWrapper = () => wrapper;
 
   beforeEach(() => {
     cleanup();
     localStorage.clear();
+  });
+
+  describe("viewSize", () => {
+    const observed = new Map<Element, () => void>();
+
+    // The wrapper is null in the first render since the ref is attached in the commit phase.
+    const Target = ({ wrapperKey }: { wrapperKey?: string }) => {
+      const ref = useRef<HTMLDivElement>(null);
+      const getWrapper = useCallback(() => ref.current, []);
+      const { viewSize } = useCanvas(getWrapper);
+      const size = `${viewSize.width}x${viewSize.height}`;
+      return createElement(
+        "div",
+        { "data-testid": "root", "data-size": size },
+        wrapperKey ? createElement("div", { key: wrapperKey, ref, "data-testid": wrapperKey }) : undefined,
+      );
+    };
+
+    function resize(elm: HTMLElement, width: number, height: number) {
+      elm.getBoundingClientRect = () => ({ x: 0, y: 0, width, height }) as DOMRect;
+      act(() => observed.get(elm)?.());
+    }
+
+    beforeEach(() => {
+      observed.clear();
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          private targets: Element[] = [];
+          constructor(private callback: () => void) {}
+          observe(elm: Element) {
+            this.targets.push(elm);
+            observed.set(elm, this.callback);
+          }
+          disconnect() {
+            this.targets.forEach((elm) => observed.delete(elm));
+          }
+        },
+      );
+    });
+
+    afterEach(() => {
+      cleanup();
+      vi.unstubAllGlobals();
+    });
+
+    test("should follow the wrapper size when the wrapper is null in the first render", () => {
+      const { getByTestId } = render(createElement(Target, { wrapperKey: "a" }));
+      expect(getByTestId("root").dataset.size).toBe("600x100");
+      resize(getByTestId("a"), 300, 400);
+      expect(getByTestId("root").dataset.size).toBe("300x400");
+      resize(getByTestId("a"), 500, 600);
+      expect(getByTestId("root").dataset.size).toBe("500x600");
+    });
+
+    test("should follow the wrapper when it is mounted later, replaced or unmounted", () => {
+      const { getByTestId, rerender } = render(createElement(Target));
+      expect(observed.size).toBe(0);
+
+      rerender(createElement(Target, { wrapperKey: "a" }));
+      const a = getByTestId("a");
+      expect([...observed.keys()]).toEqual([a]);
+
+      rerender(createElement(Target, { wrapperKey: "b" }));
+      const b = getByTestId("b");
+      expect([...observed.keys()]).toEqual([b]);
+      resize(b, 300, 400);
+      expect(getByTestId("root").dataset.size).toBe("300x400");
+
+      rerender(createElement(Target));
+      expect(observed.size).toBe(0);
+    });
   });
 
   describe("view transition", () => {
