@@ -12,6 +12,7 @@ import { AppCanvasContext } from "../contexts/AppCanvasContext";
 import { IconButton } from "./atoms/buttons/IconButton";
 import { useCanUndoRedo } from "../hooks/undoManager";
 import { useUserSetting } from "../hooks/storeHooks";
+import { AiUndoButtons } from "./AiUndoButtons";
 
 export const AppFootbar: React.FC = () => {
   const sm = useContext(AppStateMachineContext);
@@ -70,6 +71,7 @@ export const AppFootbar: React.FC = () => {
         <div className="flex gap-1 items-center">
           <IconButton icon={iconRedo} size={8} onClick={onUndo} disabled={!canUndo} flipH />
           <IconButton icon={iconRedo} size={8} onClick={onRedo} disabled={!canRedo} />
+          <AiUndoButtons />
         </div>
         {borderElm}
         <a href={process.env.BUYMEACOFFEE_URL} target="_blank" rel="noopener" className="p-1">

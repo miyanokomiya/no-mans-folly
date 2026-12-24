@@ -1,9 +1,18 @@
 import { describe, expect, test } from "vitest";
 import * as Y from "yjs";
-import { ADDABLE_SHAPE_TYPES, addShapesToSheet, hasAllShapes, summarizeSheet } from "./sheetContent";
+import {
+  ADDABLE_SHAPE_TYPES,
+  addShapesToSheet,
+  deleteShapesFromSheet,
+  hasAnyShape,
+  hasChangesOf,
+  summarizeSheet,
+  updateShapesInSheet,
+} from "./sheetContent";
 import { newShapeStore } from "../stores/shapes";
 import { newDocumentStore } from "../stores/documents";
 import { LineShape } from "../shapes/line";
+import { createShape, getCommonStruct } from "../shapes";
 
 const box = { type: "rectangle", width: 100, height: 50 } as const;
 
@@ -67,9 +76,9 @@ describe("addShapesToSheet", () => {
     Y.applyUpdate(appDoc, Y.encodeStateAsUpdate(doc));
 
     const res = addShapesToSheet(doc, [{ ...box, ref: "b", x: 300, y: 0, text: "line1\n\nline3" }], []);
-    expect(hasAllShapes(appDoc, [res.shapeIds.b])).toBe(false);
+    expect(hasChangesOf(appDoc, doc)).toBe(false);
     Y.applyUpdate(appDoc, res.update);
-    expect(hasAllShapes(appDoc, [res.shapeIds.b])).toBe(true);
+    expect(hasChangesOf(appDoc, doc)).toBe(true);
     expect(summarizeSheet(appDoc, 0, 10).shapes.map((s) => s.id)).toEqual([original.shapeIds.a, res.shapeIds.b]);
 
     const doc1 = newDocumentStore({ ydoc: appDoc }).getDocMap()[res.shapeIds.b];
@@ -96,6 +105,171 @@ describe("addShapesToSheet", () => {
 
     const { connectorIds } = addShapesToSheet(doc, [a, b], [{ from: "a", to: "b" }]);
     expect(() => addShapesToSheet(doc, [{ ...a, ref: "c" }], [{ from: "c", to: connectorIds[0] }])).toThrow("lines");
+  });
+});
+
+describe("updateShapesInSheet", () => {
+  function setup() {
+    const doc = new Y.Doc();
+    const { shapeIds, connectorIds } = addShapesToSheet(
+      doc,
+      [
+        { ...box, ref: "a", x: 0, y: 0, text: "A" },
+        { ...box, ref: "b", x: 300, y: 0, stroke: "#112233" },
+        { ...box, ref: "c", x: 300, y: 300 },
+      ],
+      [{ from: "a", to: "b" }],
+    );
+    return { doc, ...shapeIds, line: connectorIds[0] } as { doc: Y.Doc; a: string; b: string; c: string; line: string };
+  }
+
+  test("should move and resize shapes along with connected lines", () => {
+    const { doc, a, b, line } = setup();
+    const res = updateShapesInSheet(
+      doc,
+      [
+        { id: b, x: 400, y: 100, width: 200 },
+        { id: a, y: 100 },
+      ],
+      [],
+    );
+    expect(res.shapes).toEqual([
+      { id: b, bounds: { x: 400, y: 100, width: 200, height: 50 } },
+      { id: a, bounds: { x: 0, y: 100, width: 100, height: 50 } },
+    ]);
+    expect(getLine(doc, line).p).toEqualPoint({ x: 100, y: 125 });
+    expect(getLine(doc, line).q).toEqualPoint({ x: 400, y: 125 });
+  });
+
+  test("should move children along with their group", () => {
+    const { doc, a, c } = setup();
+    const store = newShapeStore({ ydoc: doc });
+    store.addEntity(createShape(getCommonStruct, "group", { id: "g", findex: store.createLastIndex() }));
+    store.patchEntities({ [a]: { parentId: "g" }, [c]: { parentId: "g" } });
+    const res = updateShapesInSheet(
+      doc,
+      [
+        { id: "g", x: 10 },
+        { id: c, y: 400 },
+      ],
+      [],
+    );
+    expect(res.shapes[0].bounds).toEqual({ x: 10, y: 0, width: 400, height: 450 });
+    expect(res.shapes[1].bounds).toEqual({ x: 310, y: 400, width: 100, height: 50 });
+    expect(newShapeStore({ ydoc: doc }).getEntity(a)?.p).toEqualPoint({ x: 10, y: 0 });
+  });
+
+  test("should update styles and keep unspecified ones", () => {
+    const { doc, b } = setup();
+    updateShapesInSheet(doc, [{ id: b, fill: "#445566" }], []);
+    const get = () => summarizeSheet(doc, 0, 10).shapes.find((s) => s.id === b)!;
+    expect([get().fill, get().stroke]).toEqual(["#445566", "#112233"]);
+    updateShapesInSheet(doc, [{ id: b, fill: "none" }], []);
+    expect(get().fill).toBe(undefined);
+    updateShapesInSheet(doc, [{ id: b, fill: "#000000" }], []);
+    expect(get().fill).toBe("#000000");
+  });
+
+  test("should replace text and inherit its style", () => {
+    const { doc, a } = setup();
+    const store = newDocumentStore({ ydoc: doc });
+    store.patchDoc(a, [
+      { retain: 1, attributes: { bold: true } },
+      { retain: 1, attributes: { align: "left" } },
+    ]);
+    updateShapesInSheet(doc, [{ id: a, text: "B\nC" }], []);
+    const block = { align: "left", direction: "middle" };
+    expect(store.getDocMap()[a]).toEqual([
+      { insert: "B", attributes: { bold: true } },
+      { insert: "\n", attributes: block },
+      { insert: "C", attributes: { bold: true } },
+      { insert: "\n", attributes: block },
+    ]);
+    updateShapesInSheet(doc, [{ id: a, text: "" }], []);
+    expect(store.getDocMap()[a]).toEqual([{ insert: "\n", attributes: block }]);
+  });
+
+  test("should update connectors", () => {
+    const { doc, a, c, line } = setup();
+    updateShapesInSheet(
+      doc,
+      [],
+      [{ id: line, to: c, route: "elbow", startHead: "dot", endHead: "none", stroke: "#ff0000" }],
+    );
+    const updated = getLine(doc, line);
+    expect(updated.pConnection?.id).toBe(a);
+    expect(updated.qConnection?.id).toBe(c);
+    expect(updated.lineType).toBe("elbow");
+    expect(updated.body?.length).toBeGreaterThan(0);
+    expect(updated.pHead?.type).toBe("dot_filled");
+    expect(updated.qHead).toBe(undefined);
+    expect(updated.stroke).toMatchObject({ color: { r: 255, g: 0, b: 0 }, width: 2 });
+
+    updateShapesInSheet(doc, [], [{ id: line, route: "straight" }]);
+    expect(getLine(doc, line).lineType).toBe(undefined);
+    expect(getLine(doc, line).body).toBe(undefined);
+  });
+
+  test("should throw and leave the doc as it is when the input is invalid", () => {
+    const { doc, a, b, line } = setup();
+    newShapeStore({ ydoc: doc }).patchEntity(b, { locked: true });
+    const before = Y.encodeStateAsUpdate(doc);
+    expect(() => updateShapesInSheet(doc, [{ id: a, x: 1 }, { id: "x" }], [])).toThrow("not found");
+    expect(() => updateShapesInSheet(doc, [{ id: b, x: 1 }], [])).toThrow("locked");
+    expect(() => updateShapesInSheet(doc, [{ id: a }, { id: a }], [])).toThrow("only once");
+    expect(() => updateShapesInSheet(doc, [{ id: line, x: 1 }], [])).toThrow("Lines");
+    expect(() => updateShapesInSheet(doc, [], [{ id: a }])).toThrow("isn't a connector");
+    expect(() => updateShapesInSheet(doc, [], [{ id: line, to: a }])).toThrow("two different shapes");
+    expect(() => updateShapesInSheet(doc, [], [{ id: line, to: "x" }])).toThrow("not found");
+    expect(Y.encodeStateAsUpdate(doc)).toEqual(before);
+  });
+});
+
+describe("deleteShapesFromSheet", () => {
+  function setup() {
+    const doc = new Y.Doc();
+    const { shapeIds, connectorIds } = addShapesToSheet(
+      doc,
+      [
+        { ...box, ref: "a", x: 0, y: 0, text: "A" },
+        { ...box, ref: "b", x: 300, y: 0 },
+      ],
+      [{ from: "a", to: "b" }],
+    );
+    const store = newShapeStore({ ydoc: doc });
+    store.addEntity(createShape(getCommonStruct, "group", { id: "g", findex: store.createLastIndex() }));
+    store.patchEntity(shapeIds.a, { parentId: "g" });
+    return { doc, store, a: shapeIds.a, b: shapeIds.b, line: connectorIds[0] };
+  }
+
+  test("should delete shapes with their children, and disconnect lines", () => {
+    const { doc, store, a, b, line } = setup();
+    const appDoc = new Y.Doc();
+    Y.applyUpdate(appDoc, Y.encodeStateAsUpdate(doc));
+
+    const res = deleteShapesFromSheet(doc, ["g"]);
+    expect(res.deletedIds.sort()).toEqual(["g", a].sort());
+    expect(store.getEntities().map((s) => s.id)).toEqual([b, line]);
+    expect(getLine(doc, line).pConnection).toBe(undefined);
+    expect(getLine(doc, line).qConnection?.id).toBe(b);
+    expect(newDocumentStore({ ydoc: doc }).getDocMap()[a]).toBe(undefined);
+
+    expect(hasAnyShape(appDoc, res.deletedIds)).toBe(true);
+    Y.applyUpdate(appDoc, res.update);
+    expect(hasAnyShape(appDoc, res.deletedIds)).toBe(false);
+  });
+
+  test("should delete groups getting empty", () => {
+    const { doc, a } = setup();
+    expect(deleteShapesFromSheet(doc, [a]).deletedIds.sort()).toEqual(["g", a].sort());
+  });
+
+  test("should throw when any target is locked or unavailable", () => {
+    const { doc, store, a, b } = setup();
+    store.patchEntity(a, { locked: true });
+    expect(() => deleteShapesFromSheet(doc, [b, "g"])).toThrow("locked");
+    expect(() => deleteShapesFromSheet(doc, [b, "x"])).toThrow("not found");
+    expect(hasAnyShape(doc, [b])).toBe(true);
   });
 });
 

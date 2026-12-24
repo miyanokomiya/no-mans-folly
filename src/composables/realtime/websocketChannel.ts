@@ -6,7 +6,7 @@ import { base64ToBlob, blobToBase64 } from "../../utils/fileAccess";
 import { generateUIColorFromInteger } from "../../utils/color";
 import { generateSimpleIntegerHash } from "../../utils/hash";
 import { newThrottle } from "../../utils/stateful/throttle";
-import { getLocalMcpProtocols } from "./localMcp";
+import { getLocalMcpProtocols, LOCAL_MCP_UPDATE_ORIGIN } from "./localMcp";
 
 const WS_ENDPOINT = process.env.API_HOST!.replace(/^http(s?):/, "ws$1:") + "ws";
 export const WS_UPDATE_ORIGIN = "ws-update";
@@ -129,7 +129,7 @@ export const newWSChannel: RealtimeHandler = (props) => {
   let closed = false;
 
   function onDiagramUpdate(update: Uint8Array, origin: string) {
-    if (closed || origin === WS_UPDATE_ORIGIN) return;
+    if (closed || isReceivedUpdate(origin)) return;
 
     postWSMessage({
       type: "diagram-update",
@@ -152,7 +152,7 @@ export const newWSChannel: RealtimeHandler = (props) => {
   }
   const postSheetUpdateThrottle = newThrottle(postSheetUpdate, 2000, true);
   function onSheetUpdate(update: Uint8Array, origin: string) {
-    if (closed || origin === WS_UPDATE_ORIGIN) return;
+    if (closed || isReceivedUpdate(origin)) return;
 
     sheetUpdates.push(update);
     postSheetUpdateThrottle();
@@ -263,7 +263,11 @@ export const newWSChannel: RealtimeHandler = (props) => {
         if (!data.update) return;
 
         if (data.id === props.sheetDoc.meta.sheetId) {
-          Y.applyUpdate(props.sheetDoc, stringToUint8Array(data.update), WS_UPDATE_ORIGIN);
+          Y.applyUpdate(
+            props.sheetDoc,
+            stringToUint8Array(data.update),
+            client.kind === "local-mcp" ? LOCAL_MCP_UPDATE_ORIGIN : WS_UPDATE_ORIGIN,
+          );
         } else {
           props.saveSheet(data.id, stringToUint8Array(data.update));
         }
@@ -327,6 +331,11 @@ export const newWSChannel: RealtimeHandler = (props) => {
     },
   };
 };
+
+// Received updates shouldn't be sent back.
+function isReceivedUpdate(origin: string): boolean {
+  return origin === WS_UPDATE_ORIGIN || origin === LOCAL_MCP_UPDATE_ORIGIN;
+}
 
 function requestDiagramSync(id: string, update: Uint8Array) {
   postWSMessage({

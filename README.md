@@ -46,7 +46,8 @@ Debug information list
 
 ### Local MCP server (experimental)
 `src/mcp` is an MCP server that runs on the user's device. The app connects to it via `ws://127.0.0.1` as if it were a peer of the realtime feature, so diagram data doesn't go through the API server.
-AI clients can list and read sheets, and add shapes and connectors to the open sheet.
+AI clients can list and read sheets, and add, update and delete shapes and connectors in the open sheet.
+Changes made by AI have their own undo history: `src/composables/realtime/localMcpUndo.ts`.
 
 1. Run `pnpm build:mcp`. It creates `dist-mcp/server.mjs`.
 2. Register it to an AI client. e.g. `claude mcp add no-mans-folly -- node /path/to/no-mans-folly/dist-mcp/server.mjs`

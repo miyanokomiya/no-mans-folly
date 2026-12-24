@@ -6,6 +6,12 @@ export const LOCAL_MCP_PROTOCOL = "no-mans-folly-mcp";
 const TOKEN_PROTOCOL_PREFIX = "token.";
 
 /**
+ * Unlike peers in the realtime room, the local MCP server never saves anything.
+ * => Updates having this origin should be persisted by this client.
+ */
+export const LOCAL_MCP_UPDATE_ORIGIN = "local-mcp-update";
+
+/**
  * The token is sent as a subprotocol because browsers can't set custom headers to WebSocket, and URLs are likely to be logged.
  */
 export function getLocalMcpProtocols(token: string): string[] {

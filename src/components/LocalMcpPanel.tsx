@@ -87,7 +87,6 @@ export const LocalMcpPanel: React.FC = () => {
       <ul className="list-disc pl-4">
         <li>{t("local_mcp.exclusive")}</li>
         <li>{t("local_mcp.undo")}</li>
-        <li>{t("local_mcp.save")}</li>
       </ul>
     </div>
   );

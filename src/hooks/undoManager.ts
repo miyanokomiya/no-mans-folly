@@ -10,8 +10,11 @@ export function createAppUndoManager(undoManager: Y.UndoManager): AppUndoManager
     canRedo: () => undoManager.canRedo(),
     watch: (fn: () => void) => {
       undoManager.on("stack-item-added", fn);
+      // Undoing can consume items without adding new one when there's nothing to revert.
+      undoManager.on("stack-item-popped", fn);
       return () => {
         undoManager.off("stack-item-added", fn);
+        undoManager.off("stack-item-popped", fn);
       };
     },
     setCaptureTimeout: (timeout = 0) => {

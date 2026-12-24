@@ -67,12 +67,13 @@ const en = {
     local_mcp: {
       title: "Local MCP server",
       description:
-        "AI clients on this device can read this diagram and add shapes to it via the local MCP server. What they read is sent to their AI models.",
+        "AI clients on this device can read this diagram and edit the open sheet via the local MCP server. What they read is sent to their AI models.",
       port: "Port",
       token: "Token",
       exclusive: "Connecting to the local MCP server disconnects the realtime room, and vice versa.",
-      undo: "Changes made by AI can't be undone by undo.",
-      save: "Changes made by AI are saved to Google Drive along with your next change to the sheet.",
+      undo: '"Undo AI edit" appears at the bottom after AI changes the sheet. The regular undo reverts only your changes.',
+      undo_ai: "Undo AI edit",
+      redo_ai: "Redo AI edit",
       failed:
         "Failed to connect. Make sure that the local MCP server is running, the port and the token are correct, and this site is allowed to access the local network in the browser.",
       closed: "Disconnected from the local MCP server.",
@@ -335,12 +336,13 @@ const ja: TranslationResource = {
     local_mcp: {
       title: "ローカルMCPサーバー",
       description:
-        "このデバイス上のAIクライアントが、ローカルMCPサーバーを介してこの図を読み取り、図形を追加できるようになります。読み取られた内容はAIモデルに送信されます。",
+        "このデバイス上のAIクライアントが、ローカルMCPサーバーを介してこの図を読み取り、開いているシートを編集できるようになります。読み取られた内容はAIモデルに送信されます。",
       port: "ポート",
       token: "トークン",
       exclusive: "ローカルMCPサーバーに接続するとリアルタイムのルームは切断されます。逆の場合も同様です。",
-      undo: "AIによる変更は「元に戻す」で取り消せません。",
-      save: "Google Driveの場合、AIによる変更は次にシートを変更したときに一緒に保存されます。",
+      undo: "AIがシートを変更すると、画面下部に「AIの変更を元に戻す」が表示されます。通常の「元に戻す」は自分の変更のみを取り消します。",
+      undo_ai: "AIの変更を元に戻す",
+      redo_ai: "AIの変更をやり直す",
       failed:
         "接続に失敗しました。ローカルMCPサーバーが起動していること、ポートとトークンが正しいこと、ブラウザがこのサイトにローカルネットワークへのアクセスを許可していることを確認してください。",
       closed: "ローカルMCPサーバーから切断されました。",
