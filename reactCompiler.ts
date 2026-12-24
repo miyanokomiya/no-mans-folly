@@ -8,6 +8,9 @@ import { reactCompilerPreset } from "@vitejs/plugin-react";
 const COMPILED_PATHS = [
   /\/src\/components\/(atoms|molecules)\/.+\.tsx?$/,
   /\/src\/components\/(floatMenu|linkMenu|shapeInspectorPanel)\/.+\.tsx?$/,
+  /\/src\/components\/(appToolbar|framePanel|navigations|shapeTreePanel|sheets)\/.+\.tsx?$/,
+  // "PreviewDialog" depends on the canvas hooks.
+  /\/src\/components\/(?!PreviewDialog)[^/]+\.tsx?$/,
 ];
 
 /**
