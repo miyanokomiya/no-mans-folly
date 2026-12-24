@@ -38,7 +38,7 @@ To mix styles in a label, pass an array as its text. Parts are joined as they ar
 The first part of each line determines whether the line is an item of a list. e.g. ["Duties\\n",{"text":"Deploy\\nMonitor","list":"bullet"}]`;
 
 const REPLACE_TEXT_DESCRIPTION =
-  "Replaces the whole text. Parts inherit only the styles that the whole current text has in common";
+  "Replaces the whole text. A string takes the style of the beginning of the current text, and parts inherit only the styles that the whole current text has in common";
 
 const headSchema = z.enum(Object.keys(CONNECTOR_HEADS) as [ConnectorHeadName]);
 const paintSchema = z
@@ -66,12 +66,16 @@ const partStyleSchema = {
   list: z
     .enum(LIST_TYPES)
     .optional()
-    .describe("Makes each line an item. Markers are drawn by the app, so don't write them in the text"),
+    .describe(
+      "Makes each line an item. Markers are drawn by the app, so don't write them in the text. continued is for lines without markers in the item above",
+    ),
 };
-const styledTextSchema = z.union([
-  textSchema,
-  z.array(z.union([textSchema, z.object({ text: textSchema, ...partStyleSchema })])).max(100),
-]);
+const styledTextSchema = z.union(
+  [textSchema, z.array(z.union([textSchema, z.strictObject({ text: textSchema, ...partStyleSchema })])).max(500)],
+  {
+    error: `Text must be a string or an array of up to 500 parts. Each part is a string or an object having text and optionally ${Object.keys(partStyleSchema).join(", ")}. list is one of ${LIST_TYPES.join(", ")}`,
+  },
+);
 const textStyleSchema = {
   ...partStyleSchema,
   textAlign: z.enum(["left", "center", "right"]).optional(),
@@ -92,9 +96,16 @@ const positionSchema = z.number().min(0).max(1);
 const tableIndexSchema = z.number().int().min(0).max(1000);
 const cellStyleSchema = { ...textStyleSchema, fill: paintSchema.optional() };
 const cellsSchema = z
-  .array(z.union([textSchema, z.object({ text: styledTextSchema.optional(), ...cellStyleSchema }), z.null()]))
+  .array(
+    z.union([textSchema, z.object({ text: styledTextSchema.optional(), ...cellStyleSchema }), z.null()], {
+      error:
+        'Each cell must be a string, null or an object. Put parts in the object. e.g. {"text":["a",{"text":"b","bold":true}]}',
+    }),
+  )
   .max(50)
-  .describe("Text of each cell, or an object to style it. null for an empty cell");
+  .describe(
+    'Text of each cell, or an object to style it. e.g. {"text":["a",{"text":"b","bold":true}]}. null for an empty cell',
+  );
 const connectorSchema = {
   fromSide: sideSchema
     .optional()
@@ -188,7 +199,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
     {
       title: "Read a sheet",
       description:
-        "Read shapes in a sheet from back to front. Lines have from and to when they are connected to other shapes, and path is their vertices. Children have parentId. e.g. members of a group, labels of a connector. Tables have rows, which are texts of all cells including the header rows, and fills, which are colored cells. fromRow and toRow are the rows that lines are connected to. textParts are returned when the text has two or more styles, in the same format as the input, and styledCells are such cells and lists in tables. textIssue is returned when a label doesn't fit its shape: broken_word means a word is split across lines, and overflow means the text is taller than its area. suggestedBounds is enough for the label and shares the center with the current bounds, but it can overlap neighbors. When nextOffset is returned, more shapes remain.",
+        "Read shapes in a sheet from back to front. Lines have from and to when they are connected to other shapes, and path is their vertices. Children have parentId. e.g. members of a group, labels of a connector. Tables have rows, which are texts of all cells including the header rows, and fills, which are colored cells. fromRow and toRow are the rows that lines are connected to. textParts are returned when the text has two or more styles, in the same format as the input, and styledCells are such cells and lists in tables. Other styles of cells aren't returned. textIssue is returned when a label doesn't fit its shape: broken_word means a word is split across lines, and overflow means the text is taller than its area. suggestedBounds is enough for the label and shares the center with the current bounds, but it can overlap neighbors. When nextOffset is returned, more shapes remain.",
       inputSchema: z.object({
         sheetId: z.string().optional().describe("The open sheet by default"),
         offset: z.number().int().min(0).default(0),

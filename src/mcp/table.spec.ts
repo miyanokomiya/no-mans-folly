@@ -366,6 +366,17 @@ describe("updateTableInSheet", () => {
     expect(getCell(doc, "head")[1][0].attributes).toEqual({ bold: true });
   });
 
+  test("should inherit only styles in common when new cells have parts", async () => {
+    const text = [{ text: "Title\n", bold: true, fontSize: 20 }, "description"];
+    const { doc, id } = await setup([{ ref: "t", x: 0, y: 0, rows: [[{ text, textColor: "#ff0000" }]] }]);
+    const res = await update(doc, { id, insertRows: [{ cells: [{ text }] }], insertColumns: [{ cells: [{ text }] }] });
+    const textParts = [
+      { text: "Title\n", bold: true, fontSize: 20, textColor: "#ff0000" },
+      { text: "description", textColor: "#ff0000" },
+    ];
+    expect(res.styledCells?.map((c) => c.textParts)).toEqual([textParts, textParts, textParts]);
+  });
+
   test("should add, update and report cells having two or more styles or a list", async () => {
     const { doc, id } = await setup([
       {

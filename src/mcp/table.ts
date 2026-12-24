@@ -35,6 +35,7 @@ import {
   createDoc,
   findTextAttributes,
   getBlockAttributes,
+  getCommonTextAttributes,
   getInlineAttributes,
   getPatchToFitText,
   getPlainText,
@@ -215,7 +216,7 @@ export async function getTableUpdateInfo(
         [srcInfo.rows[i].id, id],
         normalizeCellInput(cell),
         // Cells in the same row are likely to have the same style. e.g. headings
-        getSampleStyle([srcInfo.rows[i].id, columns[Math.max(0, coord - 1)].id], ["size", "color", "bold", "align"]),
+        getSampleStyle(cell, [srcInfo.rows[i].id, columns[Math.max(0, coord - 1)].id], ["size", "color", "bold"]),
       ]);
     });
   });
@@ -232,16 +233,22 @@ export async function getTableUpdateInfo(
       // The header is unlikely to be next to the end, so that the last row is the best sample.
       const sample = srcInfo.rows[before === undefined ? srcInfo.rows.length - 1 : before];
       const coords: TableCoords = [id, srcInfo.columns[i].id];
-      const style = getSampleStyle([sample.id, srcInfo.columns[i].id], ["size", "color", "align"]);
+      const style = getSampleStyle(cell, [sample.id, srcInfo.columns[i].id], ["size", "color"]);
       edits.push([coords, normalizeCellInput(cell), style]);
     });
   });
 
-  function getSampleStyle(sample: TableCoords, keys: (keyof DocAttributes)[]): DocAttributes {
+  function getSampleStyle(cell: TableCellInput, sample: TableCoords, keys: (keyof DocAttributes)[]): DocAttributes {
     const shape = getCellContents(shapeComposite, src as TableShape, sample)[0];
     const doc = shape ? docMap[shape.id] : undefined;
-    const attributes = { ...findTextAttributes(doc), align: doc?.at(-1)?.attributes?.align };
-    return Object.fromEntries(keys.filter((key) => attributes[key]).map((key) => [key, attributes[key]]));
+    // This is the same manner as replacing text.
+    const inline = Array.isArray(normalizeCellInput(cell).text)
+      ? getCommonTextAttributes(doc)
+      : findTextAttributes(doc);
+    const attributes = { ...inline, align: doc?.at(-1)?.attributes?.align };
+    return Object.fromEntries(
+      [...keys, "align" as const].flatMap((key) => (attributes[key] ? [[key, attributes[key]]] : [])),
+    );
   }
 
   input.columnWidths?.forEach(({ column, width }) => {

@@ -5,7 +5,7 @@ import { isTextShape } from "../shapes/text";
 import { colorToHex, hexToColor, parseRGBA, rednerRGBA } from "../utils/color";
 import { getInitialOutput } from "../utils/texts/textEditor";
 
-export const LIST_TYPES = ["bullet", "ordered", "none"] as const;
+export const LIST_TYPES = ["bullet", "ordered", "continued", "none"] as const;
 const FLAG_STYLES = ["bold", "italic", "underline", "strike"] as const;
 
 /**
@@ -22,7 +22,7 @@ export type InlineStyleInput = {
   textColor?: string;
 };
 
-/** "list" makes each line an item. */
+/** "list" makes each line an item. "continued" is for lines without markers in the item above. */
 export type TextPartStyleInput = InlineStyleInput & { list?: (typeof LIST_TYPES)[number] };
 
 export type TextStyleInput = TextPartStyleInput & {
@@ -121,14 +121,19 @@ export function getBlockAttributes({ textAlign, textVerticalAlign, list }: TextS
 
 function getListAttributes(list: TextPartStyleInput["list"]): DocAttributesBlock {
   if (!list) return {};
-  return list === "none" ? { list: null, indent: null } : { list };
+  if (list === "none") return { list: null, indent: null };
+  return { list: list === "continued" ? "empty" : list };
+}
+
+function isMarkerList(list: DocAttributes["list"]): list is "bullet" | "ordered" {
+  return list === "bullet" || list === "ordered";
 }
 
 /**
  * Blank lines in a list have no marker, but don't interrupt the numbering.
  */
 function getLineAttributes(block: DocAttributes, hasText: boolean): DocAttributes {
-  return block.list && !hasText ? { ...block, list: "empty" } : block;
+  return isMarkerList(block.list) && !hasText ? { ...block, list: "empty" } : block;
 }
 
 type DocLine = { outputs: DocOutput; linebreak?: DocAttributes };
@@ -155,13 +160,16 @@ function splitIntoLines(doc: DocOutput): DocLine[] {
  */
 function getCommonBlockAttributes(doc: DocOutput): DocAttributes {
   const { align, lineheight, direction } = doc.at(-1)?.attributes ?? {};
-  const [first, ...others] = splitIntoLines(doc)
+  const lines = splitIntoLines(doc)
     .filter((l) => l.outputs.length > 0)
-    .map((l) => l.linebreak);
-  const isCommonList = others.every((v) => v?.list === first?.list && v?.indent === first?.indent);
-  const { list, indent } = (isCommonList && first) || {};
+    .map((l) => l.linebreak ?? {});
+  // Lines without markers belong to the items above them.
+  const listLines = lines.filter((l) => l.list !== "empty");
+  const { list, indent } = getCommonAttributes(listLines.length > 0 ? listLines : lines);
   return Object.fromEntries(
-    Object.entries({ align, lineheight, direction, list, indent }).filter(([, v]) => v !== undefined && v !== null),
+    Object.entries({ align, lineheight, direction, list, indent: list ? indent : undefined }).filter(
+      ([, v]) => v !== undefined && v !== null,
+    ),
   );
 }
 
@@ -177,7 +185,9 @@ export function createDoc(text: TextInput, inline: DocAttributes, block: DocAttr
 
   function breakLine() {
     const style = lineStyle ?? baseStyle;
-    ret.push(...getInitialOutput({ ...style.inline, ...getLineAttributes(style.block, !!lineStyle) }));
+    // Links are only for texts.
+    const inline = style.inline.link ? { ...style.inline, link: null } : style.inline;
+    ret.push(...getInitialOutput({ ...inline, ...getLineAttributes(style.block, !!lineStyle) }));
     lineStyle = undefined;
   }
 
@@ -208,11 +218,13 @@ export function findTextAttributes(doc?: DocOutput): DocAttributes | undefined {
   return doc?.find((d) => d.insert.trim())?.attributes;
 }
 
-function getCommonTextAttributes(doc?: DocOutput): DocAttributes {
-  const list = (doc ?? []).filter((d) => d.insert.trim()).map((d) => d.attributes ?? {});
-  if (list.length === 0) return {};
+export function getCommonTextAttributes(doc: DocOutput = []): DocAttributes {
+  return getCommonAttributes(doc.filter((d) => d.insert.trim()).map((d) => d.attributes ?? {}));
+}
+
+function getCommonAttributes([first = {}, ...others]: DocAttributes[]): DocAttributes {
   return Object.fromEntries(
-    Object.entries(list[0]).filter(([key, v]) => list.every((attrs) => attrs[key as keyof DocAttributes] === v)),
+    Object.entries(first).filter(([key, v]) => others.every((attrs) => attrs[key as keyof DocAttributes] === v)),
   );
 }
 
@@ -227,22 +239,27 @@ export function summarizeTextStyle(doc: DocOutput = []): TextPartStyleInput | { 
     else parts.push({ text, style });
   }
 
-  let list: TextPartStyleInput["list"];
-  splitIntoLines(doc).forEach(({ outputs, linebreak }) => {
-    const srcList = linebreak?.list;
-    // Blank lines belong to the list before them.
-    if (srcList !== "empty" || outputs.length > 0) {
-      list = srcList === "bullet" || srcList === "ordered" ? srcList : undefined;
-    }
-    const getStyle = (attributes?: DocAttributes) => ({ ...getInlineStyle(attributes), ...(list ? { list } : {}) });
+  const lines = splitIntoLines(doc);
+  // Lines out of lists have to be explicit. Otherwise, they could inherit the list when the parts are used as the input.
+  const noList = lines.some((l) => isMarkerList(l.linebreak?.list)) ? ({ list: "none" } as const) : {};
+  let listStyle: Pick<TextPartStyleInput, "list"> = noList;
+  lines.forEach(({ outputs, linebreak }) => {
+    const list = linebreak?.list;
+    if (isMarkerList(list)) listStyle = { list };
+    else if (list !== "empty") listStyle = noList;
+    else if (outputs.length > 0) listStyle = { list: "continued" };
+    // Other blank lines without markers belong to the list before them.
+    const getStyle = (attributes?: DocAttributes) => ({ ...getInlineStyle(attributes), ...listStyle });
     outputs.forEach((d) => addPart(d.insert, getStyle(d.attributes)));
     // Inline styles of linebreaks are invisible.
     if (linebreak) addPart("\n", getStyle(outputs.length > 0 ? outputs.at(-1)!.attributes : linebreak));
   });
 
-  const [first, ...others] = parts.filter((p) => p.text.trim()).map((p) => p.style);
+  const first = parts.find((p) => p.text.trim())?.style;
   if (!first) return {};
-  if (others.every((style) => isSameStyle(style, first))) return first;
+  // Blank lines out of lists restart the numbering.
+  if (parts.every(({ text, style }) => (text.trim() ? isSameStyle(style, first) : style.list === first.list)))
+    return first;
   // The last linebreak isn't a part of the content.
   const last = parts.at(-1)!;
   last.text = last.text.replace(/\n$/, "");

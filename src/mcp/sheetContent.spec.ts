@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import * as Y from "yjs";
+import type { DocAttributes } from "../models/document";
 import {
   ADDABLE_SHAPE_TYPES,
   type ConnectorUpdateInput,
@@ -639,7 +640,12 @@ describe("updateShapesInSheet", () => {
     const note = { text: "Mo", bold: true, list: "bullet" as const };
     await update(doc, [{ id: a, text: ["Duties\n", duties, note, "re"] }]);
     expect(getLists()).toEqual([undefined, "ordered", "empty", "ordered", "bullet"]);
-    const textParts = [{ text: "Duties\n" }, duties, note, { text: "re", list: "bullet" as const }];
+    const textParts = [
+      { text: "Duties\n", list: "none" as const },
+      duties,
+      note,
+      { text: "re", list: "bullet" as const },
+    ];
     expect(getSummary()).toMatchObject({ text: "Duties\nDeploy\n\nMonitor\nMore", textParts });
 
     // Returned parts can be used as the input.
@@ -658,6 +664,58 @@ describe("updateShapesInSheet", () => {
     expect(getLists()).toEqual([undefined, "bullet"]);
     await update(doc, [{ id: a, list: "none" }]);
     expect(getLists()).toEqual([undefined, undefined]);
+  });
+
+  test("should keep numbering of lists when returned parts are used as the input", async () => {
+    const { doc, a } = await setup();
+    const store = newDocumentStore({ ydoc: doc });
+    const getSummary = () => summarizeSheet(doc, 0, 10).shapes.find((s) => s.id === a)!;
+    const setLines = (lines: [string, DocAttributes][]) => {
+      store.deleteDocs([a]);
+      store.patchDoc(
+        a,
+        lines.flatMap(([insert, attributes]) => [...(insert ? [{ insert }] : []), { insert: "\n", attributes }]),
+      );
+    };
+    const getLists = () =>
+      store.getDocMap()[a].flatMap((d) => d.insert.split("").flatMap((c) => (c === "\n" ? [d.attributes?.list] : [])));
+
+    // The blank line restarts the numbering.
+    setLines([
+      ["A", { list: "ordered" }],
+      ["", {}],
+      ["B", { list: "ordered" }],
+    ]);
+    const { textParts, list } = getSummary();
+    expect([textParts?.map((p) => p.list), list]).toEqual([["ordered", "none", "ordered"], undefined]);
+    await update(doc, [{ id: a, text: textParts }]);
+    expect(getLists()).toEqual(["ordered", undefined, "ordered"]);
+
+    // The line without a marker doesn't.
+    setLines([
+      ["A", { list: "ordered" }],
+      ["note", { list: "empty" }],
+      ["B", { list: "ordered" }],
+    ]);
+    expect(getSummary().textParts?.map((p) => p.list)).toEqual(["ordered", "continued", "ordered"]);
+    await update(doc, [{ id: a, text: getSummary().textParts }]);
+    expect(getLists()).toEqual(["ordered", "empty", "ordered"]);
+    await update(doc, [{ id: a, text: "C\nD" }]);
+    expect(getLists()).toEqual(["ordered", "ordered"]);
+
+    // Nested lists are flattened.
+    setLines([
+      ["A", { list: "bullet" }],
+      ["B", { list: "bullet", indent: 1 }],
+    ]);
+    expect(getSummary().list).toBe("bullet");
+    await update(doc, [{ id: a, text: "C\nD" }]);
+    expect(getLists()).toEqual(["bullet", "bullet"]);
+    expect(store.getDocMap()[a].at(-1)?.attributes?.indent).toBe(undefined);
+
+    setLines([["A", { list: "quote" }]]);
+    await update(doc, [{ id: a, text: "B\n\nC" }]);
+    expect(getLists()).toEqual(["quote", "quote", "quote"]);
   });
 
   test("should resize other shapes that fit their text", async () => {

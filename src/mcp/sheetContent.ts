@@ -48,7 +48,6 @@ import {
   getPatchToFitText,
   getPlainText,
   getTextPatch,
-  joinTextInput,
   type MeasureText,
   summarizeTextStyle,
   type TextInput,
@@ -960,7 +959,7 @@ async function createLabel(
   findex: string,
 ): Promise<[TextShape, DocOutput]> {
   const src = { ...getLabelAttributes(line, input.position, input.placement), findex };
-  const [label, doc] = await createText({ textAlign: "center", ...input }, measureText, joinTextInput(input.text), src);
+  const [label, doc] = await createText({ textAlign: "center", ...input }, measureText, `a label of ${line.id}`, src);
   return [placeLabel(line, label), doc];
 }
 

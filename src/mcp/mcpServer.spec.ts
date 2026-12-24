@@ -74,4 +74,26 @@ describe("newMcpServer", () => {
     expect(shapes[0].rows).toEqual(results[2].rows);
     expect(shapes[0].bounds.height).toBe(results[2].bounds.height);
   });
+
+  test("should accept text having parts, and explain invalid ones", async () => {
+    const call = await setup();
+    const add = (text: unknown) =>
+      call("add_shapes", { shapes: [{ ref: "a", type: "rectangle", x: 0, y: 0, width: 100, height: 100, text }] });
+    const parts = ["a", { text: "b", bold: true, list: "bullet" }];
+    const { shapeIds } = await add(parts);
+    await call("add_shapes", { tables: [{ ref: "t", x: 0, y: 0, rows: [["c", { text: parts }]] }] });
+    const { shapes } = await call("read_sheet", {});
+    expect(shapes[0]).toMatchObject({ id: shapeIds.a, textParts: [{ text: "a" }, { text: "b", bold: true }] });
+    expect(shapes[1]).toMatchObject({ rows: [["c", "ab"]] });
+    expect((await call("update_shapes", { shapes: [{ id: shapeIds.a, text: shapes[0].textParts }] })).error).toBe(
+      undefined,
+    );
+
+    for (const text of [{ text: "a" }, [{ text: "a", list: "number" }]]) {
+      expect((await add(text)).error).toContain("array of up to 500 parts");
+    }
+    expect((await add([{ text: "a", color: "#ff0000" }])).error).toContain('Unrecognized key: "color"');
+    const res = await call("add_shapes", { tables: [{ ref: "t", x: 0, y: 0, rows: [["c", parts]] }] });
+    expect(res.error).toContain("Put parts in the object");
+  });
 });
