@@ -240,7 +240,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
           connected: false,
           steps: [
             "Open No-man's folly in the browser and open a diagram.",
-            'Open the "AI" tab in the right panel, then open "Advanced: local MCP server".',
+            'Open the "AI" tab in the right panel and find "Local MCP server". It may be folded under "Advanced".',
             "Enter the port and the token below, then press Connect. Allow access to the local network if the browser asks.",
           ],
           port,

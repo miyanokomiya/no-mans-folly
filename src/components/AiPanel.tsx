@@ -24,7 +24,10 @@ export const AiPanel: React.FC = () => {
   return (
     <div className="flex flex-col gap-3">
       <RemoteMcpPanel badge={<BetaLabel />} />
-      <DisclosureField label={t("local_mcp.advanced")} storageKey="ai-panel-local" defaultOpen={localConnected}>
+      <DisclosureField
+        label={t("local_mcp.advanced") + (localConnected ? ` (${t("realtime.connected")})` : "")}
+        storageKey="ai-panel-local"
+      >
         <LocalMcpPanel />
       </DisclosureField>
     </div>
