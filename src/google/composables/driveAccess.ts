@@ -79,13 +79,7 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
   async function fetchFilesInFolder(): Promise<GoogleDriveFile[]> {
     if (!token) return [];
 
-    const res = await requestWrapper(async () => {
-      const res = await gapi.client.request({
-        path: `${GOOGLE_API_URI}/files?q='${folderId}' in parents and trashed=false`,
-      });
-      return res;
-    });
-    return (res.result?.files ?? []) as GoogleDriveFile[];
+    return fetchAllFilesInParent(folderId);
   }
 
   async function fetchFilesInAssetFolder(): Promise<GoogleDriveFile[]> {
@@ -93,14 +87,30 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
     const file = files?.find((f) => f.name === ASSET_DIRECTORY_NAME);
     if (!file) return [];
 
-    const res = await requestWrapper(async () => {
-      const res = await gapi.client.request({
-        // Assets that aren't in this list are regarded as missing, and the default size is only 100.
-        path: `${GOOGLE_API_URI}/files?q='${file.id}' in parents and trashed=false&pageSize=1000`,
+    return fetchAllFilesInParent(file.id);
+  }
+
+  /**
+   * Files that aren't in the returned list are regarded as missing, so that this has to follow all pages.
+   * When any page fails to load, this throws an error rather than returning a partial list.
+   */
+  async function fetchAllFilesInParent(parentId: string): Promise<GoogleDriveFile[]> {
+    const ret: GoogleDriveFile[] = [];
+    let pageToken: string | undefined;
+
+    do {
+      const pageQuery = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "";
+      const res = await requestWrapper(async () => {
+        const res = await gapi.client.request({
+          path: `${GOOGLE_API_URI}/files?q='${parentId}' in parents and trashed=false&pageSize=1000${pageQuery}`,
+        });
+        return res;
       });
-      return res;
-    });
-    return (res.result?.files ?? []) as GoogleDriveFile[];
+      ret.push(...((res.result?.files ?? []) as GoogleDriveFile[]));
+      pageToken = res.result?.nextPageToken;
+    } while (pageToken);
+
+    return ret;
   }
 
   async function getAssetFileNameList(): Promise<string[] | undefined> {

@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import * as Y from "yjs";
+import { newDriveAccess } from "./driveAccess";
+import { ASSET_DIRECTORY_NAME, DIAGRAM_FILE_NAME, getSheetFileName } from "../../utils/fileAccess";
+import { fetchGoogleAuthToken } from "../utils/auth";
+
+vi.mock("../utils/auth", () => ({ fetchGoogleAuthToken: vi.fn() }));
+
+type Page = { files: { id: string; name: string }[]; nextPageToken?: string };
+
+const assetFolder = { id: "asset_folder", name: ASSET_DIRECTORY_NAME };
+
+describe("newDriveAccess", () => {
+  const request = vi.fn();
+  const setToken = vi.fn();
+  const fetchMock = vi.fn();
+
+  /**
+   * "pages" are keyed by folder id, then by page token. The token of the first page is "".
+   */
+  function mockPages(pages: Record<string, Record<string, Page>>) {
+    request.mockImplementation(async ({ path, method = "GET" }: { path: string; method?: string }) => {
+      if (method !== "GET") return { status: 200, result: { id: "created", name: "created" } };
+
+      const params = new URL(path).searchParams;
+      const folderId = params.get("q")!.match(/^'(.+)' in parents and trashed=false$/)![1];
+      return { status: 200, result: pages[folderId][params.get("pageToken") ?? ""] };
+    });
+  }
+
+  function getWriteRequests() {
+    return request.mock.calls.filter(([arg]) => arg.method && arg.method !== "GET");
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal("gapi", {
+      load: (_: string, fn: () => void) => fn(),
+      client: { init: async () => {}, setToken, request },
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    // The test environment doesn't support Web Locks API.
+    vi.stubGlobal("navigator", { locks: { request: (_: string, fn: () => Promise<unknown>) => fn() } });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetAllMocks();
+  });
+
+  describe("openDirectory", () => {
+    test("should load files in all pages of the folder", async () => {
+      const srcDoc = new Y.Doc();
+      srcDoc.getMap("test").set("a", 1);
+      fetchMock.mockImplementation(async () => new Response(Y.encodeStateAsUpdate(srcDoc) as Uint8Array<ArrayBuffer>));
+      mockPages({
+        root: {
+          "": { files: [{ id: "f1", name: getSheetFileName("s1") }], nextPageToken: "p/2+=&" },
+          "p/2+=&": { files: [{ id: "f2", name: DIAGRAM_FILE_NAME }], nextPageToken: "p3" },
+          p3: { files: [{ id: "f3", name: getSheetFileName("s3") }, assetFolder] },
+        },
+        asset_folder: { "": { files: [] } },
+      });
+      const target = newDriveAccess({ folderId: "root", token: "token" });
+
+      const diagramDoc = new Y.Doc();
+      expect(await target.openDiagram(diagramDoc)).toBe(true);
+      expect(diagramDoc.getMap("test").get("a")).toBe(1);
+
+      const sheetDoc = new Y.Doc();
+      expect(await target.openSheet("s3", sheetDoc)).toBe(true);
+      expect(sheetDoc.getMap("test").get("a")).toBe(1);
+      expect(fetchMock.mock.lastCall?.[0]).toContain("/files/f3?");
+
+      expect(getWriteRequests(), "neither the diagram nor the asset folder is created again").toHaveLength(0);
+
+      await target.overwriteSheetDoc("s3", sheetDoc);
+      expect(getWriteRequests()).toHaveLength(1);
+      expect(getWriteRequests()[0][0]).toMatchObject({ method: "PATCH", path: "/upload/drive/v3/files/f3" });
+    });
+
+    test("should load files in all pages of the asset folder", async () => {
+      mockPages({
+        root: { "": { files: [assetFolder] } },
+        asset_folder: {
+          "": { files: [{ id: "a1", name: "a.png" }], nextPageToken: "p2" },
+          p2: { files: [{ id: "a2", name: "b.png" }] },
+        },
+      });
+      const target = newDriveAccess({ folderId: "root", token: "token" });
+      expect(await target.getAssetFileNameList()).toEqual(["a.png", "b.png"]);
+    });
+
+    test("should throw and create nothing when a page fails to load", async () => {
+      request.mockResolvedValueOnce({ status: 200, result: { files: [], nextPageToken: "p2" } });
+      request.mockRejectedValueOnce({ status: 500 });
+      const target = newDriveAccess({ folderId: "root", token: "token" });
+      await expect(target.openDiagram(new Y.Doc())).rejects.toEqual({ status: 500 });
+      expect(target.hasHandle()).toBe(false);
+      expect(getWriteRequests()).toHaveLength(0);
+    });
+
+    test("should request the same page again when the token expires halfway", async () => {
+      vi.mocked(fetchGoogleAuthToken).mockResolvedValue([200, "new_token"]);
+      request.mockResolvedValueOnce({ status: 200, result: { files: [], nextPageToken: "p2" } });
+      request.mockRejectedValueOnce({ status: 401 });
+      request.mockResolvedValueOnce({ status: 200, result: { files: [assetFolder] } });
+      request.mockResolvedValueOnce({ status: 200, result: { files: [] } });
+      const target = newDriveAccess({ folderId: "root", token: "token" });
+      expect(await target.openDirectory()).toBe(true);
+      expect(setToken).toHaveBeenLastCalledWith({ access_token: "new_token" });
+      expect(request.mock.calls[2][0].path).toContain("pageToken=p2");
+      expect(request.mock.calls[2][0].path).toBe(request.mock.calls[1][0].path);
+      expect(getWriteRequests()).toHaveLength(0);
+    });
+  });
+});
