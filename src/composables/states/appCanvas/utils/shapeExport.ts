@@ -4,7 +4,7 @@ import { Color } from "../../../../models";
 import { rednerRGBA } from "../../../../utils/color";
 import { expandRect, getIntRectFromFloatRect } from "../../../../utils/geometry";
 import { addSuffixToAvoidDuplication } from "../../../../utils/text";
-import { getAllFrameGroupShapes, getAllFrameShapes, getFrameTree } from "../../../frame";
+import { getAllFrameGroupShapes, getAllFrameShapes, getFrameTree, renderFrameNames } from "../../../frame";
 import { createPreviewCanvas, getPreviewImageSize, newImageBuilder, newSVGImageBuilder } from "../../../imageBuilder";
 import {
   escapeFilename,
@@ -12,6 +12,8 @@ import {
   getExportParamsForSelectedShapes,
   saveFileInWeb,
 } from "../../../shapeExport";
+import { ImageStore, newImageStore } from "../../../imageStore";
+import { isImageShape } from "../../../../shapes/image";
 import { ShapeComposite } from "../../../shapeComposite";
 import { newShapeRenderer } from "../../../shapeRenderer";
 import { newShapeSVGRenderer } from "../../../shapeSVGRenderer";
@@ -300,17 +302,23 @@ export async function createSvgText(
   return blob.text();
 }
 
-function assertShapeExistence(shapeComposite: ShapeComposite, shapeIds?: string[]) {
-  const missingId = shapeIds?.find((id) => !shapeComposite.shapeMap[id]);
-  if (missingId) throw new Error(`Shape not found: ${missingId}`);
+function assertShapeExistence(shapeComposite: ShapeComposite, shapeIds: string[] = []) {
+  shapeIds.forEach((id) => {
+    if (!Object.hasOwn(shapeComposite.shapeMap, id)) throw new Error(`Shape not found: ${id}`);
+  });
 }
 
-// AI models usually shrink larger images.
-const PREVIEW_MAX_SIZE = 1568;
-const PREVIEW_MAX_SCALE = 2;
 const PREVIEW_PADDING = 20;
+const PREVIEW_FRAME_NAME_SIZE = 18;
+// Clients of MCP can refuse large results.
+const PREVIEW_MAX_DATA_LENGTH = 700_000;
 // PNG is suitable for diagrams, but gets too large when there are photos.
-const PREVIEW_MAX_PNG_LENGTH = 2_000_000;
+const PREVIEW_FORMATS: [type: string, quality?: number][] = [
+  ["image/png"],
+  ["image/jpeg", 0.8],
+  ["image/jpeg", 0.5],
+  ["image/jpeg", 0.2],
+];
 
 /**
  * Renders everything in the area as the user sees it, even when "shapeIds" is specified.
@@ -325,24 +333,66 @@ export async function createSheetPreview(
   if (shapeComposite.shapes.length === 0) throw new Error("The sheet is empty.");
 
   const range = area ?? getPreviewRange(shapeComposite, shapeIds);
-  const { scale, ...size } = getPreviewImageSize(range, PREVIEW_MAX_SIZE, PREVIEW_MAX_SCALE);
-  const renderer = newShapeRenderer({
-    shapeComposite,
-    getDocumentMap: ctx.getDocumentMap,
-    imageStore: ctx.getImageStore(),
-    scale: 1 / scale,
-    targetRect: range,
-    noTextLod: true,
-  });
-  const backgroundColor = bgcolor ? rednerRGBA(bgcolor) : "#fff";
-  const canvas = createPreviewCanvas({ render: renderer.render, range, scale, size, backgroundColor });
-  const png = canvas.toDataURL("image/png");
-  const url = png.length > PREVIEW_MAX_PNG_LENGTH ? canvas.toDataURL("image/jpeg", 0.8) : png;
+  const { scale, ...size } = getPreviewImageSize(range);
+  function getDataURL(imageStore: ImageStore): string {
+    const renderer = newShapeRenderer({
+      shapeComposite,
+      getDocumentMap: ctx.getDocumentMap,
+      imageStore,
+      scale: 1 / scale,
+      targetRect: range,
+      noTextLod: true,
+    });
+    const canvas = createPreviewCanvas({
+      render: (renderCtx) => {
+        renderer.render(renderCtx);
+        renderFrameNames(renderCtx, shapeComposite, PREVIEW_FRAME_NAME_SIZE, 1 / scale);
+      },
+      range,
+      scale,
+      size,
+      backgroundColor: bgcolor ? rednerRGBA(bgcolor) : "#fff",
+    });
+    let url = "";
+    for (const [type, quality] of PREVIEW_FORMATS) {
+      url = canvas.toDataURL(type, quality);
+      if (url.length <= PREVIEW_MAX_DATA_LENGTH) break;
+    }
+    return url;
+  }
+
+  const notes: string[] = [];
+  const imageStore = ctx.getImageStore();
+  if (shapeComposite.shapes.some((s) => isImageShape(s) && s.assetId && !imageStore.getImage(s.assetId))) {
+    notes.push("Some images aren't loaded. They're shown as gray boxes.");
+  }
+
+  let url: string;
+  try {
+    url = getDataURL(imageStore);
+  } catch (e: any) {
+    if (e?.name !== "SecurityError") throw e;
+    // Browsers don't let canvases be read when they have particular SVG. e.g. "foreignObject"
+    const imageDataList = imageStore.getImageDataList().filter(([, { type }]) => !type.startsWith("image/svg"));
+    url = getDataURL(newImageStore({ imageDataList }));
+    notes.push("SVG images can't be rendered here. They're shown as gray boxes.");
+  }
+
   const [header, data] = url.split(",");
-  return { data, mimeType: header.slice("data:".length, header.indexOf(";")), area: range, scale, size };
+  return {
+    data,
+    mimeType: header.slice("data:".length, header.indexOf(";")),
+    area: range,
+    scale,
+    size,
+    note: notes.length > 0 ? notes.join(" ") : undefined,
+  };
 }
 
 function getPreviewRange(shapeComposite: ShapeComposite, shapeIds?: string[]): IRectangle {
   const shapes = shapeIds ? shapeIds.map((id) => shapeComposite.shapeMap[id]) : shapeComposite.shapes;
-  return getIntRectFromFloatRect(expandRect(shapeComposite.getWrapperRectForShapes(shapes, true), PREVIEW_PADDING));
+  const rect = shapeComposite.getWrapperRectForShapes(shapes, true);
+  // Keep the padding in the image as well, where names of frames are shown.
+  const padding = PREVIEW_PADDING / Math.min(1, getPreviewImageSize(rect).scale);
+  return getIntRectFromFloatRect(expandRect(rect, padding));
 }

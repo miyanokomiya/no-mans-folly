@@ -233,8 +233,8 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
     {
       title: "View the sheet as an image",
       description:
-        "See how the open sheet looks to the user. Use this after drawing to find problems that are hard to notice from coordinates, such as overlaps, connectors crossing shapes, and uneven spacing. The whole sheet is shown by default. When the returned scale is too small to read text, zoom in with area or shapeIds. A pixel (px, py) in the image is at (area.x + px / scale, area.y + py / scale) in the sheet.",
-      inputSchema: z.object({
+        "See how the open sheet looks to the user. Use this after drawing to find problems that are hard to notice from coordinates, such as overlaps, connectors crossing shapes, and uneven spacing. The whole sheet is shown by default. When the returned scale is too small to read text, zoom in with area or shapeIds, up to 2. Text sticking out of its shape can be cut off at the edge of the image, so see textIssue of read_sheet as well. A pixel (px, py) in the image is at (area.x + px / scale, area.y + py / scale) in the sheet.",
+      inputSchema: z.strictObject({
         area: z
           .object({ x: coordinateSchema, y: coordinateSchema, width: sizeSchema, height: sizeSchema })
           .optional()

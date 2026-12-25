@@ -23,6 +23,10 @@ async function setup() {
       await wait();
       return { width: 20, height: 17 };
     },
+    fetchPreview: async (_: string, target: { area?: unknown; shapeIds?: string[] }) => {
+      if (target.shapeIds?.includes("x")) throw new Error("Shape not found: x");
+      return { data: "aa", mimeType: "image/png", area: target.area, scale: 1, shapeIds: target.shapeIds };
+    },
     sendSheetUpdate: (_: string, update: Uint8Array) => Y.applyUpdate(sheet, update),
   } as unknown as AppBridge;
   const server = newMcpServer({ bridge, port: 1, token: "token", exportDir: "", version: "0.0.0" });
@@ -51,8 +55,9 @@ async function setup() {
 
   return async (name: string, args: unknown) => {
     const { result } = await request("tools/call", { name, arguments: args });
-    const { text } = result.content[0];
-    return result.isError ? { error: text } : JSON.parse(text);
+    const { text } = result.content.at(-1);
+    if (result.isError) return { error: text };
+    return { ...JSON.parse(text), ...(result.content.length > 1 ? { image: result.content[0] } : {}) };
   };
 }
 
@@ -95,5 +100,14 @@ describe("newMcpServer", () => {
     expect((await add([{ text: "a", color: "#ff0000" }])).error).toContain('Unrecognized key: "color"');
     const res = await call("add_shapes", { tables: [{ ref: "t", x: 0, y: 0, rows: [["c", parts]] }] });
     expect(res.error).toContain("Put parts in the object");
+  });
+
+  test("should return the image of the sheet", async () => {
+    const call = await setup();
+    const area = { x: 1, y: 2, width: 3, height: 4 };
+    const res = await call("view_sheet", { area, shapeIds: ["x"] });
+    expect(res).toEqual({ sheetId: "s", area, scale: 1, image: { type: "image", data: "aa", mimeType: "image/png" } });
+    expect((await call("view_sheet", { shapeIds: ["x"] })).error).toContain("Shape not found");
+    expect((await call("view_sheet", { sheetId: "t" })).error).toContain("sheetId");
   });
 });

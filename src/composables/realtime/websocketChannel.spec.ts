@@ -5,8 +5,15 @@ import { LOCAL_MCP_UPDATE_ORIGIN } from "./localMcp";
 
 // The endpoint is derived from this when the module is loaded.
 vi.stubEnv("API_HOST", "http://localhost/");
-const { closeWSClient, getWebsocketClient, initLocalMcpClient, initWSClient, newWSChannel, WS_UPDATE_ORIGIN } =
-  await import("./websocketChannel");
+const {
+  closeWSClient,
+  getWebsocketClient,
+  initLocalMcpClient,
+  initWSClient,
+  newWSChannel,
+  watchLocalMcpRequests,
+  WS_UPDATE_ORIGIN,
+} = await import("./websocketChannel");
 
 class FakeWebSocket extends EventTarget {
   static list: FakeWebSocket[] = [];
@@ -136,5 +143,34 @@ describe("newWSChannel", () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(ws1.sent.filter((d) => d.type === "sheet-sync-res")).toEqual([]);
     channel.close();
+  });
+});
+
+describe("watchLocalMcpRequests", () => {
+  test("should respond only to the local MCP server", async () => {
+    const preview = { data: "a", mimeType: "image/png", area: { x: 0, y: 0, width: 1, height: 1 }, scale: 1 };
+    const createPreview = vi.fn(async (sheetId: string) => {
+      if (sheetId !== "s") throw new Error("Switched");
+      return { ...preview, size: { width: 1, height: 1 } };
+    });
+    const unwatch = watchLocalMcpRequests({ createPreview } as any);
+    const request = async (connect: () => Promise<unknown>, sheetId: string) => {
+      const promise = connect();
+      const ws = FakeWebSocket.list.at(-1)!;
+      ws.open();
+      await promise;
+      ws.receive({ type: "local-mcp-preview-req", id: "1", sheetId, area: preview.area });
+      await new Promise((resolve) => setTimeout(resolve));
+      return ws.sent.filter((data) => data.type === "local-mcp-preview-res");
+    };
+
+    expect(await request(() => initWSClient(room), "s")).toEqual([]);
+    expect(createPreview).not.toHaveBeenCalled();
+    expect(await request(() => initLocalMcpClient(mcp), "s")).toMatchObject([{ id: "1", preview }]);
+    expect(createPreview).toHaveBeenCalledWith("s", { area: preview.area, shapeIds: undefined });
+    expect(await request(() => initLocalMcpClient(mcp), "t")).toEqual([
+      { type: "local-mcp-preview-res", id: "1", error: "Switched" },
+    ]);
+    unwatch();
   });
 });

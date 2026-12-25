@@ -52,16 +52,16 @@ export function newImageBuilder({ render, range }: Option) {
 }
 export type ImageBuilder = ReturnType<typeof newImageBuilder>;
 
-/**
- * Returns the scale and the size of the image fitting the range in "maxSize".
- */
-export function getPreviewImageSize(range: Size, maxSize: number, maxScale: number): Size & { scale: number } {
-  const scale = Math.min(maxScale, maxSize / Math.max(range.width, range.height));
-  return {
-    scale,
-    width: Math.max(1, Math.round(range.width * scale)),
-    height: Math.max(1, Math.round(range.height * scale)),
-  };
+// AI models shrink images exceeding these limits. Then, positions in the image no longer match the scale.
+const PREVIEW_MAX_SIZE = 1568;
+const PREVIEW_MAX_AREA = 1568 * 28 * 28;
+const PREVIEW_MAX_SCALE = 2;
+
+export function getPreviewImageSize({ width, height }: Size): Size & { scale: number } {
+  const w = Math.max(1, width);
+  const h = Math.max(1, height);
+  const scale = Math.min(PREVIEW_MAX_SCALE, PREVIEW_MAX_SIZE / Math.max(w, h), Math.sqrt(PREVIEW_MAX_AREA / (w * h)));
+  return { scale, width: Math.max(1, Math.floor(w * scale)), height: Math.max(1, Math.floor(h * scale)) };
 }
 
 interface PreviewOption extends Option {
@@ -78,8 +78,11 @@ export function createPreviewCanvas({ render, range, scale, size, backgroundColo
   canvas.width = size.width;
   canvas.height = size.height;
   const renderCtx = canvas.getContext("2d")!;
-  renderCtx.fillStyle = backgroundColor;
-  renderCtx.fillRect(0, 0, size.width, size.height);
+  // The background can be translucent.
+  ["#fff", backgroundColor].forEach((color) => {
+    renderCtx.fillStyle = color;
+    renderCtx.fillRect(0, 0, size.width, size.height);
+  });
   renderCtx.scale(scale, scale);
   renderCtx.translate(-range.x, -range.y);
   render(renderCtx);

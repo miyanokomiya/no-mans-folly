@@ -86,6 +86,7 @@ export type SheetPreview = {
   area: IRectangle;
   scale: number; // Pixels in the image per unit of the sheet
   size: Size;
+  note?: string; // What differs from the actual sheet
 };
 
 type RTLocalMcpPreviewRequest = {

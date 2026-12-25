@@ -13,13 +13,14 @@ describe("avoidEmptyRange", () => {
 });
 
 describe("getPreviewImageSize", () => {
-  test("should return the scale and the size fitting the max size", () => {
-    expect(getPreviewImageSize({ width: 100, height: 50 }, 1000, 2)).toEqual({ scale: 2, width: 200, height: 100 });
-    expect(getPreviewImageSize({ width: 2000, height: 4000 }, 1000, 2)).toEqual({
-      scale: 0.25,
-      width: 500,
-      height: 1000,
-    });
-    expect(getPreviewImageSize({ width: 10000, height: 1 }, 1000, 2)).toEqual({ scale: 0.1, width: 1000, height: 1 });
+  test("should return the scale and the size within the limits", () => {
+    expect(getPreviewImageSize({ width: 100, height: 50 })).toEqual({ scale: 2, width: 200, height: 100 });
+    expect(getPreviewImageSize({ width: 784, height: 3136 })).toEqual({ scale: 0.5, width: 392, height: 1568 });
+    expect(getPreviewImageSize({ width: 15680, height: 1 })).toEqual({ scale: 0.1, width: 1568, height: 1 });
+    const square = getPreviewImageSize({ width: 3000, height: 3000 });
+    expect(square.width).toBe(1108);
+    expect(square.height).toBe(1108);
+    expect(square.scale).toBeCloseTo(0.3695);
+    expect(getPreviewImageSize({ width: 0, height: 0 })).toEqual({ scale: 2, width: 2, height: 2 });
   });
 });
