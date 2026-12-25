@@ -1,4 +1,5 @@
 import { IRectangle } from "okageo";
+import { Size } from "../models";
 import { CanvasCTX } from "../utils/types";
 
 // Browsers usually have specific canvas size limitation.
@@ -50,6 +51,40 @@ export function newImageBuilder({ render, range }: Option) {
   return { toBlob, toDataURL };
 }
 export type ImageBuilder = ReturnType<typeof newImageBuilder>;
+
+/**
+ * Returns the scale and the size of the image fitting the range in "maxSize".
+ */
+export function getPreviewImageSize(range: Size, maxSize: number, maxScale: number): Size & { scale: number } {
+  const scale = Math.min(maxScale, maxSize / Math.max(range.width, range.height));
+  return {
+    scale,
+    width: Math.max(1, Math.round(range.width * scale)),
+    height: Math.max(1, Math.round(range.height * scale)),
+  };
+}
+
+interface PreviewOption extends Option {
+  scale: number;
+  size: Size;
+  backgroundColor: string;
+}
+
+/**
+ * Unlike exported images, the size and the scale are configurable, and the background is always filled.
+ */
+export function createPreviewCanvas({ render, range, scale, size, backgroundColor }: PreviewOption): HTMLCanvasElement {
+  const canvas = createCanvas();
+  canvas.width = size.width;
+  canvas.height = size.height;
+  const renderCtx = canvas.getContext("2d")!;
+  renderCtx.fillStyle = backgroundColor;
+  renderCtx.fillRect(0, 0, size.width, size.height);
+  renderCtx.scale(scale, scale);
+  renderCtx.translate(-range.x, -range.y);
+  render(renderCtx);
+  return canvas;
+}
 
 function createCanvas(): HTMLCanvasElement {
   return document.createElement("canvas");

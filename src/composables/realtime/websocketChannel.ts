@@ -1,7 +1,8 @@
 import * as Y from "yjs";
 import { Size } from "../../models";
 import { DocOutput } from "../../models/document";
-import { RealtimeHandler, RTMessageData, UserAwareness } from "./core";
+import { RealtimeHandler, RTMessageData, SheetPreview, UserAwareness } from "./core";
+import { IRectangle } from "okageo";
 import { encodeStateAsUpdateWithGC, stringToUint8Array, uint8ArrayToString } from "../../utils/yjs";
 import { newCallback } from "../../utils/stateful/reactives";
 import { base64ToBlob, blobToBase64 } from "../../utils/fileAccess";
@@ -366,6 +367,7 @@ export const newWSChannel: RealtimeHandler = (props) => {
  */
 export function watchLocalMcpRequests(handlers: {
   createSvg: (sheetId: string, shapeIds?: string[]) => Promise<string>;
+  createPreview: (sheetId: string, target: { shapeIds?: string[]; area?: IRectangle }) => Promise<SheetPreview>;
   measureText: (doc: DocOutput, maxWidth: number) => Size;
 }): () => void {
   async function createResponse(data: RTMessageData): Promise<RTMessageData | undefined> {
@@ -376,6 +378,14 @@ export function watchLocalMcpRequests(handlers: {
           return { type: "local-mcp-svg-res", id: data.id, svg };
         } catch (e: any) {
           return { type: "local-mcp-svg-res", id: data.id, error: e?.message || "Failed to create SVG." };
+        }
+      case "local-mcp-preview-req":
+        try {
+          const { sheetId, shapeIds, area } = data;
+          const preview = await handlers.createPreview(sheetId, { shapeIds, area });
+          return { type: "local-mcp-preview-res", id: data.id, preview };
+        } catch (e: any) {
+          return { type: "local-mcp-preview-res", id: data.id, error: e?.message || "Failed to create the image." };
         }
       case "local-mcp-text-size-req":
         try {

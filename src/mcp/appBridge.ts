@@ -1,8 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
+import type { IRectangle } from "okageo";
 import { WebSocketServer, type WebSocket } from "ws";
 import * as Y from "yjs";
-import type { RTMessageData } from "../composables/realtime/core";
+import type { RTMessageData, SheetPreview } from "../composables/realtime/core";
 import { getTokenFromLocalMcpProtocols, LOCAL_MCP_PROTOCOL } from "../composables/realtime/localMcp";
 import type { Sheet, Size } from "../models";
 import type { DocOutput } from "../models/document";
@@ -139,6 +140,13 @@ export function newAppBridge(option: Option) {
         );
         return;
       }
+      case "local-mcp-preview-res": {
+        const { preview, error } = data;
+        getRequests(current, getPreviewRequestKey(data.id)).forEach((req) =>
+          preview ? req.resolve(preview) : req.reject(new Error(error ?? "Failed to create the image.")),
+        );
+        return;
+      }
       case "local-mcp-text-size-res": {
         const { size, error } = data;
         getRequests(current, getTextSizeRequestKey(data.id)).forEach((req) =>
@@ -194,7 +202,10 @@ export function newAppBridge(option: Option) {
           reject(e);
         },
       };
-      const timer = setTimeout(() => req.reject(new Error("The app didn't respond in time.")), requestTimeout);
+      const timer = setTimeout(
+        () => req.reject(new Error("The app didn't respond in time. Reload the page of the app if this continues.")),
+        requestTimeout,
+      );
       current.requests.add(req);
       send(current, message);
     });
@@ -225,6 +236,18 @@ export function newAppBridge(option: Option) {
   async function fetchSvg(sheetId: string, shapeIds?: string[]): Promise<string> {
     const id = `${++requestCount}`;
     return request(getSvgRequestKey(id), { type: "local-mcp-svg-req", id, sheetId, shapeIds });
+  }
+
+  /**
+   * The sheet has to be open in the app.
+   * The whole sheet is the target by default.
+   */
+  async function fetchPreview(
+    sheetId: string,
+    target: { shapeIds?: string[]; area?: IRectangle } = {},
+  ): Promise<SheetPreview> {
+    const id = `${++requestCount}`;
+    return request(getPreviewRequestKey(id), { type: "local-mcp-preview-req", id, sheetId, ...target });
   }
 
   /**
@@ -262,6 +285,7 @@ export function newAppBridge(option: Option) {
     getSheets,
     fetchSheetDoc,
     fetchSvg,
+    fetchPreview,
     measureText,
     sendSheetUpdate,
   };
@@ -274,6 +298,10 @@ function getSheetRequestKey(sheetId: string): string {
 
 function getSvgRequestKey(requestId: string): string {
   return `svg:${requestId}`;
+}
+
+function getPreviewRequestKey(requestId: string): string {
+  return `preview:${requestId}`;
 }
 
 function getTextSizeRequestKey(requestId: string): string {

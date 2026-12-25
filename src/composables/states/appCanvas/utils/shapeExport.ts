@@ -1,15 +1,21 @@
 import { createZip } from "littlezipper";
+import { IRectangle } from "okageo";
+import { Color } from "../../../../models";
+import { rednerRGBA } from "../../../../utils/color";
+import { expandRect, getIntRectFromFloatRect } from "../../../../utils/geometry";
 import { addSuffixToAvoidDuplication } from "../../../../utils/text";
 import { getAllFrameGroupShapes, getAllFrameShapes, getFrameTree } from "../../../frame";
-import { newImageBuilder, newSVGImageBuilder } from "../../../imageBuilder";
+import { createPreviewCanvas, getPreviewImageSize, newImageBuilder, newSVGImageBuilder } from "../../../imageBuilder";
 import {
   escapeFilename,
   getExportParamsForSelectedRange,
   getExportParamsForSelectedShapes,
   saveFileInWeb,
 } from "../../../shapeExport";
+import { ShapeComposite } from "../../../shapeComposite";
 import { newShapeRenderer } from "../../../shapeRenderer";
 import { newShapeSVGRenderer } from "../../../shapeSVGRenderer";
+import { SheetPreview } from "../../../realtime/core";
 import { AppCanvasStateContext } from "../core";
 import { TreeNode } from "../../../../utils/tree";
 import { getSheetThumbnailFileName } from "../../../../utils/fileAccess";
@@ -278,8 +284,7 @@ export async function createSvgText(
   shapeIds?: string[],
 ): Promise<string> {
   const shapeComposite = ctx.getShapeComposite();
-  const missingId = shapeIds?.find((id) => !shapeComposite.shapeMap[id]);
-  if (missingId) throw new Error(`Shape not found: ${missingId}`);
+  assertShapeExistence(shapeComposite, shapeIds);
 
   const targetIds = shapeIds ?? shapeComposite.mergedShapeTree.map((t) => t.id);
   const info = getExportParamsForSelectedShapes(shapeComposite, targetIds);
@@ -293,4 +298,51 @@ export async function createSvgText(
   });
   const blob = await newSVGImageBuilder({ render: renderer.render, range: info.range }).toBlob();
   return blob.text();
+}
+
+function assertShapeExistence(shapeComposite: ShapeComposite, shapeIds?: string[]) {
+  const missingId = shapeIds?.find((id) => !shapeComposite.shapeMap[id]);
+  if (missingId) throw new Error(`Shape not found: ${missingId}`);
+}
+
+// AI models usually shrink larger images.
+const PREVIEW_MAX_SIZE = 1568;
+const PREVIEW_MAX_SCALE = 2;
+const PREVIEW_PADDING = 20;
+// PNG is suitable for diagrams, but gets too large when there are photos.
+const PREVIEW_MAX_PNG_LENGTH = 2_000_000;
+
+/**
+ * Renders everything in the area as the user sees it, even when "shapeIds" is specified.
+ */
+export async function createSheetPreview(
+  ctx: Pick<AppCanvasStateContext, "getShapeComposite" | "getDocumentMap" | "getImageStore">,
+  { shapeIds, area }: { shapeIds?: string[]; area?: IRectangle },
+  bgcolor?: Color,
+): Promise<SheetPreview> {
+  const shapeComposite = ctx.getShapeComposite();
+  assertShapeExistence(shapeComposite, shapeIds);
+  if (shapeComposite.shapes.length === 0) throw new Error("The sheet is empty.");
+
+  const range = area ?? getPreviewRange(shapeComposite, shapeIds);
+  const { scale, ...size } = getPreviewImageSize(range, PREVIEW_MAX_SIZE, PREVIEW_MAX_SCALE);
+  const renderer = newShapeRenderer({
+    shapeComposite,
+    getDocumentMap: ctx.getDocumentMap,
+    imageStore: ctx.getImageStore(),
+    scale: 1 / scale,
+    targetRect: range,
+    noTextLod: true,
+  });
+  const backgroundColor = bgcolor ? rednerRGBA(bgcolor) : "#fff";
+  const canvas = createPreviewCanvas({ render: renderer.render, range, scale, size, backgroundColor });
+  const png = canvas.toDataURL("image/png");
+  const url = png.length > PREVIEW_MAX_PNG_LENGTH ? canvas.toDataURL("image/jpeg", 0.8) : png;
+  const [header, data] = url.split(",");
+  return { data, mimeType: header.slice("data:".length, header.indexOf(";")), area: range, scale, size };
+}
+
+function getPreviewRange(shapeComposite: ShapeComposite, shapeIds?: string[]): IRectangle {
+  const shapes = shapeIds ? shapeIds.map((id) => shapeComposite.shapeMap[id]) : shapeComposite.shapes;
+  return getIntRectFromFloatRect(expandRect(shapeComposite.getWrapperRectForShapes(shapes, true), PREVIEW_PADDING));
 }

@@ -1,4 +1,5 @@
 import * as Y from "yjs";
+import { IRectangle } from "okageo";
 import { AssetAPI } from "../assetAPI";
 import { Color, Size } from "../../models";
 import { DocOutput } from "../../models/document";
@@ -76,6 +77,33 @@ type RTLocalMcpSvgResponse = {
   error?: string;
 };
 
+/**
+ * Rendered image of a part of a sheet.
+ */
+export type SheetPreview = {
+  data: string; // base64
+  mimeType: string;
+  area: IRectangle;
+  scale: number; // Pixels in the image per unit of the sheet
+  size: Size;
+};
+
+type RTLocalMcpPreviewRequest = {
+  type: "local-mcp-preview-req";
+  id: string; // ID of the request
+  sheetId: string;
+  // The whole sheet is the target when both of them are undefined
+  shapeIds?: string[];
+  area?: IRectangle;
+};
+
+type RTLocalMcpPreviewResponse = {
+  type: "local-mcp-preview-res";
+  id: string; // ID of the request
+  preview?: SheetPreview;
+  error?: string;
+};
+
 type RTLocalMcpTextSizeRequest = {
   type: "local-mcp-text-size-req";
   id: string; // ID of the request
@@ -93,6 +121,8 @@ type RTLocalMcpTextSizeResponse = {
 export type RTMessageData =
   | RTLocalMcpSvgRequest
   | RTLocalMcpSvgResponse
+  | RTLocalMcpPreviewRequest
+  | RTLocalMcpPreviewResponse
   | RTLocalMcpTextSizeRequest
   | RTLocalMcpTextSizeResponse
   | RTPing
