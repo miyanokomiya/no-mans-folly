@@ -1,3 +1,5 @@
+import type { AssetSearchIndex } from "../utils/assetSearch";
+
 export const DEFAULT_ASSETS_URL = "https://assets.no-mans-folly.com/";
 export const ICON_SETS = ["aws", "gcp"] as const;
 export type IconSet = (typeof ICON_SETS)[number];
@@ -18,8 +20,10 @@ export type Icon = {
   assetId: string;
   path: string;
   nameWords: string[];
-  /** Each of them can have two or more words. The first one is the most common. */
-  nicknames: string[][];
+  /** Other names split into words */
+  aka: string[][];
+  /** Related terms split into words */
+  tags: string[][];
   directoryWords: string[];
   /** Icons for whole services rather than their details */
   primary: boolean;
@@ -63,15 +67,15 @@ export function newIconLibrary(option: Option = {}) {
   }
 
   async function fetchIcons(set: IconSet): Promise<Icon[]> {
-    const [indexRes, nicknames] = await Promise.all([
+    const [indexRes, searchIndex] = await Promise.all([
       request(`shapes/${set}/index.json`),
-      // Icons are still available by their name without nicknames.
-      request(`shapes/${set}/meta.json`)
-        .then<{ [fileName: string]: string[] }>((res) => (res.ok ? res.json() : {}))
+      // Icons are still available by their name without "aka" and "tags".
+      request(`shapes/${set}/search.json`)
+        .then<AssetSearchIndex>((res) => (res.ok ? res.json() : {}))
         .catch(() => ({})),
     ]);
     if (!indexRes.ok) throw new Error(`Couldn't get the list of icons from ${baseUrl}: ${indexRes.status}`);
-    return parseIconIndex(set, await indexRes.json(), nicknames);
+    return parseIconIndex(set, await indexRes.json(), searchIndex);
   }
 
   async function loadSet(set: IconSet): Promise<Icon[]> {
@@ -175,11 +179,7 @@ export function isIconAssetId(assetId: string): boolean {
   return /^s[\w-]{12}\.svg$/.test(assetId);
 }
 
-export function parseIconIndex(
-  set: IconSet,
-  index: IconIndex,
-  nicknames: { [fileName: string]: string[] } = {},
-): Icon[] {
+export function parseIconIndex(set: IconSet, index: IconIndex, searchIndex: AssetSearchIndex = {}): Icon[] {
   const icons: Icon[] = [];
   const primaryByName = new Map<string, boolean>();
   function step(node: IconIndex, directories: string[]) {
@@ -202,7 +202,8 @@ export function parseIconIndex(
         assetId: value,
         path: ["shapes", set, ...directories, key].join("/"),
         nameWords: toWords(getIconName(key)),
-        nicknames: (nicknames[key] ?? []).map(toWords),
+        aka: (searchIndex[key]?.aka ?? []).map(toWords),
+        tags: (searchIndex[key]?.tags ?? []).map(toWords),
         directoryWords: directories.flatMap(toWords),
         primary,
         duplicated,
@@ -259,19 +260,18 @@ export function searchIcons(icons: Icon[], query: string, limit: number): IconSe
     if (icon.duplicated || (sets.size > 0 && !sets.has(icon.set))) return [];
 
     const scores = keys.map((w) => getWordScore(icon, w));
-    const isPhrase = icon.nicknames.some((n) => n.length > 1 && n.join(" ") === phrase);
-    const isJoined = joinedWords.some(
-      (w) => icon.nameWords.includes(w) || icon.nicknames.some((n) => n.join("") === w),
-    );
+    const terms = [...icon.aka, ...icon.tags];
+    const isPhrase = terms.some((n) => n.length > 1 && n.join(" ") === phrase);
+    const isJoined = joinedWords.some((w) => icon.nameWords.includes(w) || terms.some((n) => n.join("") === w));
     const isMatched = isPhrase || isJoined;
     const count = isMatched ? keys.length : scores.filter((s) => s > 0).length;
     if (count === 0) return [];
 
     const score = scores.reduce((a, b) => a + b, 0) / keys.length + (isMatched ? 5 : 0);
     const exact = icon.nameWords.every((w) => words.includes(w) || Object.hasOwn(SET_WORDS, w)) ? 2 : 0;
-    // Nicknames represent the whole name.
-    const isNickname = isPhrase || keys.some((w) => isFirstNickname(icon, w));
-    const extra = isNickname ? 0 : icon.nameWords.filter((w) => !words.includes(w) && !OPTIONAL_WORDS.has(w)).length;
+    // Other names represent the whole name.
+    const isWhole = isPhrase || keys.some((w) => hasTerm(icon.aka, w));
+    const extra = isWhole ? 0 : icon.nameWords.filter((w) => !words.includes(w) && !OPTIONAL_WORDS.has(w)).length;
     const dark = icon.name.endsWith("_Dark") && !words.includes("dark") ? 1 : 0;
     return [{ icon, count, score: score + exact + (icon.primary ? 1 : 0) - extra * 0.3 - dark }];
   });
@@ -286,16 +286,16 @@ export function searchIcons(icons: Icon[], query: string, limit: number): IconSe
   };
 }
 
-function isFirstNickname(icon: Icon, word: string): boolean {
-  return icon.nicknames[0]?.length === 1 && icon.nicknames[0][0] === word;
+function hasTerm(terms: string[][], word: string): boolean {
+  return terms.some((t) => t.length === 1 && t[0] === word);
 }
 
 function getWordScore(icon: Icon, word: string): number {
   // e.g. "s3"
-  if (isFirstNickname(icon, word)) return 5;
+  if (hasTerm(icon.aka, word)) return 5;
   if (icon.nameWords.includes(word)) return 4;
-  if (icon.nicknames.some((n) => n.length === 1 && n[0] === word)) return 4;
-  const words = [...icon.nameWords, ...icon.nicknames.flat()];
+  if (hasTerm(icon.tags, word)) return 4;
+  const words = [...icon.nameWords, ...icon.aka.flat(), ...icon.tags.flat()];
   // e.g. "function" and "functions"
   if (words.some((w) => isSimilar(w, word) || (isSimilar(word, w) && word.length - w.length <= 2))) return 3;
   if (icon.directoryWords.includes(word)) return 1;
