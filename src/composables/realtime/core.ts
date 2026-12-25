@@ -119,7 +119,28 @@ type RTLocalMcpTextSizeResponse = {
   error?: string;
 };
 
+/**
+ * The app has to edit sheets by itself, since diagram updates from others aren't always saved by it.
+ */
+type RTLocalMcpSheetRequest = {
+  type: "local-mcp-sheet-req";
+  id: string; // ID of the request
+} & (
+  | { action: "add"; name: string }
+  | { action: "rename"; sheetId: string; name: string }
+  | { action: "open"; sheetId: string }
+);
+
+type RTLocalMcpSheetResponse = {
+  type: "local-mcp-sheet-res";
+  id: string; // ID of the request
+  sheetId?: string; // ID of the target
+  error?: string;
+};
+
 export type RTMessageData =
+  | RTLocalMcpSheetRequest
+  | RTLocalMcpSheetResponse
   | RTLocalMcpSvgRequest
   | RTLocalMcpSvgResponse
   | RTLocalMcpPreviewRequest

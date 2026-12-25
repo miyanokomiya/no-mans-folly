@@ -12,6 +12,7 @@ const {
   initWSClient,
   newWSChannel,
   watchLocalMcpRequests,
+  watchLocalMcpSheetRequests,
   WS_UPDATE_ORIGIN,
 } = await import("./websocketChannel");
 
@@ -171,6 +172,42 @@ describe("watchLocalMcpRequests", () => {
     expect(await request(() => initLocalMcpClient(mcp), "t")).toEqual([
       { type: "local-mcp-preview-res", id: "1", error: "Switched" },
     ]);
+    unwatch();
+  });
+});
+
+describe("watchLocalMcpSheetRequests", () => {
+  test("should call the handler of each action only for the local MCP server", async () => {
+    const handlers = {
+      addSheet: vi.fn(async () => "new"),
+      renameSheet: vi.fn(async () => {}),
+      openSheet: vi.fn(async () => {
+        throw new Error("Switched");
+      }),
+    };
+    const unwatch = watchLocalMcpSheetRequests(handlers);
+    const request = async (connect: () => Promise<unknown>) => {
+      const promise = connect();
+      const ws = FakeWebSocket.list.at(-1)!;
+      ws.open();
+      await promise;
+      ws.receive({ type: "local-mcp-sheet-req", id: "1", action: "add", name: "A" });
+      ws.receive({ type: "local-mcp-sheet-req", id: "2", action: "rename", sheetId: "s", name: "B" });
+      ws.receive({ type: "local-mcp-sheet-req", id: "3", action: "open", sheetId: "s" });
+      await new Promise((resolve) => setTimeout(resolve));
+      return ws.sent.filter((data) => data.type === "local-mcp-sheet-res");
+    };
+
+    expect(await request(() => initWSClient(room))).toEqual([]);
+    expect(handlers.addSheet).not.toHaveBeenCalled();
+    expect(await request(() => initLocalMcpClient(mcp))).toEqual(
+      expect.arrayContaining([
+        { type: "local-mcp-sheet-res", id: "1", sheetId: "new" },
+        { type: "local-mcp-sheet-res", id: "2", sheetId: "s" },
+        { type: "local-mcp-sheet-res", id: "3", error: "Switched" },
+      ]),
+    );
+    expect(handlers.renameSheet).toHaveBeenCalledWith("s", "B");
     unwatch();
   });
 });

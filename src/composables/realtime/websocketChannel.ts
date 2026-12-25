@@ -398,6 +398,41 @@ export function watchLocalMcpRequests(handlers: {
     }
   }
 
+  return bindLocalMcpRequests(createResponse);
+}
+
+/**
+ * Sheets should be ready to be edited when these handlers finish.
+ */
+export function watchLocalMcpSheetRequests(handlers: {
+  addSheet: (name: string) => Promise<string>;
+  renameSheet: (sheetId: string, name: string) => Promise<void>;
+  openSheet: (sheetId: string) => Promise<void>;
+}): () => void {
+  async function handleRequest(data: RTMessageData & { type: "local-mcp-sheet-req" }): Promise<string> {
+    switch (data.action) {
+      case "add":
+        return handlers.addSheet(data.name);
+      case "rename":
+        await handlers.renameSheet(data.sheetId, data.name);
+        return data.sheetId;
+      case "open":
+        await handlers.openSheet(data.sheetId);
+        return data.sheetId;
+    }
+  }
+
+  return bindLocalMcpRequests(async (data) => {
+    if (data.type !== "local-mcp-sheet-req") return;
+    try {
+      return { type: "local-mcp-sheet-res", id: data.id, sheetId: await handleRequest(data) };
+    } catch (e: any) {
+      return { type: "local-mcp-sheet-res", id: data.id, error: e?.message || "Failed to handle the sheet." };
+    }
+  });
+}
+
+function bindLocalMcpRequests(createResponse: (data: RTMessageData) => Promise<RTMessageData | undefined>): () => void {
   return messageCallback.bind(async (e) => {
     const requester = client;
     if (requester?.kind !== "local-mcp") return;

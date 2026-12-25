@@ -31,6 +31,7 @@ import "./i18n";
 import { createAppUndoManager } from "./hooks/undoManager";
 import { newThrottle } from "./utils/stateful/throttle";
 import { useWebsocketClient } from "./hooks/realtimeHooks";
+import { useLocalMcpSheetRequests } from "./hooks/localMcpSheets";
 
 const USER_SETTING_KEY = "userSetting";
 
@@ -62,6 +63,8 @@ function App() {
     syncStatus,
     flushSaveThrottles,
   } = usePersistence({ generateUuid, fileAccess });
+
+  useLocalMcpSheetRequests({ sheetStore, shapeStore, ready });
 
   useEffectOnce(() => {
     initDiagram();

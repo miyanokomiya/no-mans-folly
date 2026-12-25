@@ -72,6 +72,19 @@ async function connectApp(port: number, respondSheet = true) {
       const preview = { data: "aa", mimeType: "image/png", area: area!, scale: 1, size: { width: 1, height: 1 } };
       send({ type: "local-mcp-preview-res", id, ...(area ? { preview } : { error: "The sheet is empty" }) });
     }
+    if (data.type === "local-mcp-sheet-req" && respondSheet) {
+      const { id, action } = data;
+      if (action === "open") send({ type: "sheet-sync-req", id: data.sheetId, update: encode(sheet) });
+      send({
+        type: "local-mcp-sheet-res",
+        id,
+        ...(action === "add"
+          ? { sheetId: `new ${data.name}` }
+          : action === "open"
+            ? { sheetId: data.sheetId }
+            : { error: "Sheet not found" }),
+      });
+    }
     if (data.type === "local-mcp-text-size-req" && respondSheet) {
       const result = data.doc.length > 0 ? { size: { width: data.maxWidth, height: 20 } } : { error: "Not ready" };
       send({ type: "local-mcp-text-size-res", id: data.id, ...result });
@@ -127,6 +140,16 @@ describe("newAppBridge", () => {
     const area = { x: 1, y: 2, width: 3, height: 4 };
     await expect(bridge.fetchPreview("s0", { area })).resolves.toMatchObject({ data: "aa", area });
     await expect(bridge.fetchPreview("s0")).rejects.toThrow("The sheet is empty");
+  });
+
+  test("should request changes of sheets to the app", async () => {
+    const { bridge, port } = await startBridge();
+    await connectApp(port);
+    await expect.poll(() => bridge.isConnected() && bridge.getSheets().openSheetId).toBe("s0");
+    await expect(bridge.addSheet("a")).resolves.toBe("new a");
+    await expect(bridge.openSheet("s1")).resolves.toBe("s1");
+    expect(bridge.getSheets().openSheetId).toBe("s1");
+    await expect(bridge.renameSheet("x", "a")).rejects.toThrow("Sheet not found");
   });
 
   test("should request text size to the app", async () => {
