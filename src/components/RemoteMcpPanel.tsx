@@ -29,9 +29,10 @@ export const RemoteMcpPanel: React.FC = () => {
 
   const handleDisconnect = useCallback(async () => {
     setDisconnecting(true);
+    // Stop calls in progress without waiting for the relay.
+    remoteMcpClient.turnOff();
     try {
       await disconnectAiClients();
-      remoteMcpClient.turnOff();
       getCtx().showToastMessage({ type: "info", text: t("remote_mcp.disconnected") });
     } catch {
       getCtx().showToastMessage({ type: "error", text: t("remote_mcp.disconnect_failed") });

@@ -16,8 +16,10 @@ async function setup() {
   const sheetDoc = new Y.Doc();
   sheetDoc.meta = { sheetId: "s" };
 
-  const state = { canEdit: true, sheetDoc };
+  const state = { canEdit: true, blocked: false, sheetDoc, ready: true, loadFailed: false };
   const assetAPI = newMemoryAssetAPI();
+  const abort = new AbortController();
+  const loadSheet = vi.fn(async () => new Y.Doc());
   const requestApp = vi.fn(async (data: RTMessageData): Promise<RTMessageData> => {
     if (data.type === "local-mcp-text-size-req") {
       return { type: "local-mcp-text-size-res", id: data.id, size: { width: 20, height: 17 } };
@@ -31,11 +33,15 @@ async function setup() {
     getTarget: () => ({
       diagramDoc,
       sheetDoc: state.sheetDoc,
-      loadSheet: async () => new Y.Doc(),
+      ready: state.ready,
+      loadFailed: state.loadFailed,
+      loadSheet,
       assetAPI,
     }),
     requestApp,
     canEdit: () => state.canEdit,
+    isBlocked: () => state.blocked,
+    signal: abort.signal,
     icons: newIconLibrary({
       fetch: async (url) => {
         if (`${url}`.endsWith("aws/index.json"))
@@ -52,7 +58,7 @@ async function setup() {
     return isError ? { error: text } : JSON.parse(text);
   }
   const getShapes = () => newShapeStore({ ydoc: sheetDoc }).getEntities();
-  return { server, state, call, sheetDoc, assetAPI, getShapes };
+  return { server, state, abort, loadSheet, call, sheetDoc, assetAPI, getShapes };
 }
 
 const rectangle = { ref: "a", type: "rectangle", x: 0, y: 0, width: 100, height: 100 };
@@ -60,7 +66,7 @@ const rectangle = { ref: "a", type: "rectangle", x: 0, y: 0, width: 100, height:
 describe("newRemoteMcpServer", () => {
   test("should provide the tools in the file that the relay has", async () => {
     const { server } = await setup();
-    const tools = await server.listTools();
+    const { tools } = server;
     // Copy this file to "no-mans-folly-workers" when it's changed. See "Remote MCP" in "README.md".
     await expect(`${JSON.stringify({ instructions: server.instructions, tools }, undefined, 2)}\n`).toMatchFileSnapshot(
       "./remoteTools.json",
@@ -69,7 +75,7 @@ describe("newRemoteMcpServer", () => {
 
   test("should have neither tools for the user's device nor its token", async () => {
     const { server, call } = await setup();
-    const names = (await server.listTools()).map((t: any) => t.name);
+    const names = server.tools.map((t) => t.name);
     expect(names).toContain("read_sheet");
     expect(names).not.toContain("get_connection_status");
     expect(names).not.toContain("export_svg");
@@ -114,7 +120,7 @@ describe("newRemoteMcpServer", () => {
   test("should only read unless the user allows editing", async () => {
     const { server, call, state, getShapes } = await setup();
     state.canEdit = false;
-    const editing = (await server.listTools()).filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => t.name);
+    const editing = server.tools.filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => t.name);
     const args: Record<string, unknown> = {
       add_sheet: { name: "a" },
       rename_sheet: { name: "a" },
@@ -134,6 +140,61 @@ describe("newRemoteMcpServer", () => {
       { id: "t", name: "Sheet 2" },
     ]);
     expect((await call("read_sheet", { sheetId: "t" })).total).toBe(0);
+  });
+
+  test("should change nothing when the situation changes in the middle of the call", async () => {
+    const edits: [(v: Awaited<ReturnType<typeof setup>>) => void, string][] = [
+      [({ state }) => (state.canEdit = false), "hasn't allowed editing"],
+      [({ state }) => (state.blocked = true), "workspace"],
+      [({ state }) => (state.ready = false), "still loading"],
+      [({ abort }) => abort.abort(), "disconnected"],
+    ];
+    for (const [change, message] of edits) {
+      const v = await setup();
+      const text = v.call("add_shapes", { sheetId: "s", shapes: [{ ...rectangle, text: "a", fitText: true }] });
+      const icon = v.call("add_shapes", { sheetId: "s", icons: [{ ref: "a", icon: "aws/AWS-Lambda", x: 0, y: 0 }] });
+      change(v);
+      expect((await text).error).toContain(message);
+      expect((await icon).error).toContain(message);
+      expect(v.getShapes()).toEqual([]);
+      expect(v.assetAPI.getAssetList()).toEqual([]);
+    }
+  });
+
+  test("should not save icons when the situation changes while downloading them", async () => {
+    const v = await setup();
+    const icon = v.call("add_shapes", { sheetId: "s", icons: [{ ref: "a", icon: "aws/AWS-Lambda", x: 0, y: 0 }] });
+    await Promise.resolve();
+    await Promise.resolve();
+    v.state.canEdit = false;
+    expect((await icon).error).toContain("hasn't allowed editing");
+    expect(v.assetAPI.getAssetList()).toEqual([]);
+  });
+
+  test("should refuse sheets that the storage failed to load", async () => {
+    const { call, state, loadSheet, getShapes } = await setup();
+    state.loadFailed = true;
+    expect((await call("read_sheet")).error).toContain("couldn't load");
+    expect((await call("add_shapes", { sheetId: "s", shapes: [rectangle] })).error).toContain("couldn't load");
+    expect(getShapes()).toEqual([]);
+    loadSheet.mockRejectedValueOnce(new Error("Failed to load"));
+    expect((await call("read_sheet", { sheetId: "t" })).error).toContain("couldn't load");
+    expect((await call("open_sheet", { sheetId: "t" })).error).toBeUndefined();
+  });
+
+  test("should not leave broken updates when the sheet is replaced in the middle of the call", async () => {
+    const { call, state } = await setup();
+    const { shapeIds } = await call("add_shapes", { sheetId: "s", shapes: [rectangle] });
+    const promise = call("update_shapes", { sheetId: "s", shapes: [{ id: shapeIds.a, text: "a", fitText: true }] });
+    state.sheetDoc = new Y.Doc({ meta: { sheetId: "s" } });
+    expect((await promise).error).toBeTruthy();
+    expect(state.sheetDoc.store.pendingStructs).toBe(null);
+    expect(state.sheetDoc.store.pendingDs).toBe(null);
+  });
+
+  test("should tell to reload the app when the relay is newer", async () => {
+    const { call } = await setup();
+    await expect(call("new_tool")).rejects.toThrow("reload the app");
   });
 
   test("should save files of icons before adding them", async () => {

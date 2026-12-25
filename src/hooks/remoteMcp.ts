@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   isRemoteMcpAvailable,
   isRemoteMcpEditable,
@@ -9,23 +9,29 @@ import { getRemoteMcpTarget } from "../composables/realtime/remoteMcpTarget";
 import { handleMcpRequest } from "../composables/realtime/websocketChannel";
 import type { RemoteMcpServer } from "../mcp/remoteServer";
 
-let server: Promise<RemoteMcpServer> | undefined;
-
 /**
  * Most users don't need this server, so load it on demand.
+ * Each connection has its own server, so that calls from the lost one can't change anything.
  */
-function getServer(): Promise<RemoteMcpServer> {
-  if (!server) {
-    server = import("../mcp/remoteServer").then(({ newRemoteMcpServer }) =>
+function newServerGetter(isBlocked: () => boolean) {
+  const servers = new WeakMap<AbortSignal, Promise<RemoteMcpServer>>();
+  return (signal: AbortSignal): Promise<RemoteMcpServer> => {
+    const current = servers.get(signal);
+    if (current) return current;
+
+    const server = import("../mcp/remoteServer").then(({ newRemoteMcpServer }) =>
       newRemoteMcpServer({
         getTarget: getRemoteMcpTarget,
         requestApp: handleMcpRequest,
-        canEdit: () => remoteMcpClient.getStatus() === "on" && isRemoteMcpEditable(),
+        canEdit: isRemoteMcpEditable,
+        isBlocked,
+        signal,
       }),
     );
-    server.catch(() => (server = undefined));
-  }
-  return server;
+    servers.set(signal, server);
+    server.catch(() => servers.delete(signal));
+    return server;
+  };
 }
 
 export function useRemoteMcpStatus(): RemoteMcpStatus {
@@ -34,14 +40,25 @@ export function useRemoteMcpStatus(): RemoteMcpStatus {
   return state;
 }
 
+type Option = {
+  /** Set true when the diagram shouldn't be changed. e.g. while opening or saving a workspace */
+  blocked: boolean;
+};
+
 /**
  * Responds to AI clients while the AI access is on in this tab.
  */
-export function useRemoteMcpHandler() {
+export function useRemoteMcpHandler({ blocked }: Option) {
+  const blockedRef = useRef(blocked);
+  useEffect(() => {
+    blockedRef.current = blocked;
+  }, [blocked]);
+
   useEffect(() => {
     if (!isRemoteMcpAvailable()) return;
 
-    return remoteMcpClient.setHandler(async (name, args) => (await getServer()).callTool(name, args));
+    const getServer = newServerGetter(() => blockedRef.current);
+    return remoteMcpClient.setHandler(async (name, args, signal) => (await getServer(signal)).callTool(name, args));
   }, []);
 
   useEffect(() => {

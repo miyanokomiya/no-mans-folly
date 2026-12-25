@@ -82,7 +82,7 @@ const en = {
       turn_on: "Turn on in this tab",
       turn_off: "Turn off",
       description:
-        "While this is on, AI clients you allowed can read all sheets of this diagram and see images of them. What they read is sent to their AI models. Data is sent via our server only when they ask, and our server doesn't store it.",
+        "While this is on, AI clients you allowed can read all sheets of whatever diagram is open in this tab, and see images of them. What they read is sent to their AI models. Data is sent via our server only when they ask, and our server doesn't store it.",
       setup:
         'Turn this on first, then add this address to Claude as a custom connector named "No-man\'s folly". Claude may not find this app by another name.',
       editable: "Allow editing",
@@ -395,7 +395,7 @@ const ja: TranslationResource = {
       turn_on: "このタブでオンにする",
       turn_off: "オフにする",
       description:
-        "オンの間、許可したAIクライアントがこの図のすべてのシートを読み取り、画像として見ることができます。読み取られた内容はAIモデルに送信されます。データはAIクライアントが要求したときだけサーバーを経由して送信され、サーバーには保存されません。",
+        "オンの間、許可したAIクライアントがこのタブで開いているすべての図のシートを読み取り、画像として見ることができます。読み取られた内容はAIモデルに送信されます。データはAIクライアントが要求したときだけサーバーを経由して送信され、サーバーには保存されません。",
       setup:
         "先にこの機能をオンにしてから、次のアドレスをカスタムコネクタとしてClaudeに追加してください。コネクタの名前は「No-man's folly」にしてください。別の名前ではClaudeがこのアプリを見つけられないことがあります。",
       editable: "編集を許可",

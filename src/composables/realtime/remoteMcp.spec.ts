@@ -74,7 +74,7 @@ describe("newRemoteMcpClient", () => {
     expect(handler).not.toHaveBeenCalled();
 
     sockets[0].receive({ type: "request", id: "1", method: "call-tool", name: "read", args: { a: 1 } });
-    expect(handler).toHaveBeenCalledWith("read", { a: 1 });
+    expect(handler).toHaveBeenCalledWith("read", { a: 1 }, expect.any(AbortSignal));
     expect(JSON.parse(sockets[0].sent[0])).toEqual({ type: "accepted", id: "1" });
     await vi.waitFor(() => expect(sockets[0].sent).toHaveLength(2));
     expect(JSON.parse(sockets[0].sent[1])).toEqual({ type: "response", id: "1", result: { name: "a" } });
@@ -99,11 +99,15 @@ describe("newRemoteMcpClient", () => {
   test("should not send the result via another connection", async () => {
     const { client, sockets } = setup();
     let resolve: (val: string) => void = () => {};
-    client.setHandler(() => new Promise((r) => (resolve = r)));
+    const handler = vi.fn((..._: unknown[]) => new Promise((r) => (resolve = r)));
+    client.setHandler(handler);
     client.turnOn();
     sockets[0].open();
     sockets[0].receive({ type: "request", id: "1", method: "call-tool", name: "read" });
+    const signal = handler.mock.calls[0][2] as AbortSignal;
+    expect(signal.aborted).toBe(false);
     sockets[0].drop(1006);
+    expect(signal.aborted).toBe(true);
     vi.advanceTimersByTime(1000);
     sockets[1].open();
     resolve("a");
@@ -191,6 +195,16 @@ describe("newRemoteMcpClient", () => {
     sockets[0].open();
     sockets[0].drop(4001);
     expect(client.getStatus()).toBe("replaced");
+    vi.advanceTimersByTime(1000 * 60 * 10);
+    expect(sockets).toHaveLength(1);
+  });
+
+  test("should turn off when AI clients are disconnected in another tab", () => {
+    const { client, sockets } = setup();
+    client.turnOn();
+    sockets[0].open();
+    sockets[0].drop(4003);
+    expect(client.getStatus()).toBe("off");
     vi.advanceTimersByTime(1000 * 60 * 10);
     expect(sockets).toHaveLength(1);
   });

@@ -12,7 +12,12 @@ type Option = {
   getTarget: () => RemoteMcpTarget | undefined;
   /** Requests what only the app can do, in the same format as the local MCP server. */
   requestApp: (data: RTMessageData) => Promise<RTMessageData>;
+  /** Whether the user allows editing. */
   canEdit: () => boolean;
+  /** Whether the user is doing something that conflicts with editing. e.g. opening a workspace */
+  isBlocked: () => boolean;
+  /** Nothing can be changed after this is aborted. */
+  signal: AbortSignal;
   icons?: IconLibrary;
 };
 
@@ -28,7 +33,7 @@ export async function newRemoteMcpServer(option: Option) {
     bridge: newInAppBridge(option, icons),
     icons,
     version: process.env.APP_VERSION ?? "0.0.0",
-    remote: { canEdit: option.canEdit },
+    remote: { assertEditable: () => assertEditable(option) },
   });
 
   const pending = new Map<number, { resolve: (val: any) => void; reject: (e: Error) => void }>();
@@ -64,16 +69,42 @@ export async function newRemoteMcpServer(option: Option) {
   });
   transport.onmessage?.({ jsonrpc: "2.0", method: "notifications/initialized" });
 
+  const { tools } = await request<{ tools: { name: string }[] }>("tools/list", {});
+
   return {
     instructions: info.instructions,
-    listTools: async () => (await request<{ tools: unknown[] }>("tools/list", {})).tools,
-    callTool: (name: string, args: unknown) =>
-      request<RemoteToolResult>("tools/call", { name, arguments: args as Record<string, unknown> }),
+    tools,
+    callTool: async (name: string, args: unknown) => {
+      // The relay can be newer than this tab.
+      if (!tools.some((t) => t.name === name)) {
+        throw new Error(`This tab doesn't have the tool "${name}". Ask the user to reload the app to update it.`);
+      }
+      return request<RemoteToolResult>("tools/call", { name, arguments: args as Record<string, unknown> });
+    },
   };
 }
+
+function assertEditable({ getTarget, canEdit, isBlocked, signal }: Option) {
+  if (signal.aborted) throw new Error("The app was disconnected. Nothing was changed.");
+  if (!canEdit()) {
+    throw new Error(
+      'The user hasn\'t allowed editing, so nothing was changed. Ask them to turn on "Allow editing" under "AI access" in the "MCP" tab of the app, if they want you to change the diagram.',
+    );
+  }
+  if (isBlocked()) {
+    throw new Error(
+      "The user is opening or saving a workspace, so nothing was changed. Ask them to finish it before trying again.",
+    );
+  }
+  if (!getTarget()?.ready) {
+    throw new Error("The app is still loading the diagram, so nothing was changed. Try again in a few seconds.");
+  }
+}
+
 export type RemoteMcpServer = Awaited<ReturnType<typeof newRemoteMcpServer>>;
 
-function newInAppBridge({ getTarget, requestApp, canEdit }: Option, icons: IconLibrary): ToolBridge {
+function newInAppBridge(option: Option, icons: IconLibrary): ToolBridge {
+  const { getTarget, requestApp } = option;
   let count = 0;
 
   function getReadyTarget() {
@@ -117,8 +148,16 @@ function newInAppBridge({ getTarget, requestApp, canEdit }: Option, icons: IconL
     isConnected: () => true,
     getSheets,
     fetchSheetDoc: async (sheetId) => {
-      const { sheetDoc, openSheetId, loadSheet } = getReadyTarget();
-      return sheetId === openSheetId ? cloneDoc(sheetDoc) : loadSheet(sheetId);
+      const { sheetDoc, openSheetId, loadFailed, loadSheet } = getReadyTarget();
+      if (sheetId !== openSheetId) {
+        return loadSheet(sheetId).catch((e) => {
+          throw new Error("The app couldn't load this sheet from the storage.", { cause: e });
+        });
+      }
+      // It looks empty, and changes on it would overwrite its content in the storage.
+      if (loadFailed)
+        throw new Error("The app couldn't load this sheet from the storage. Ask the user to open it again.");
+      return cloneDoc(sheetDoc);
     },
     fetchSvg: async (sheetId, shapeIds) => {
       const id = `${++count}`;
@@ -134,10 +173,11 @@ function newInAppBridge({ getTarget, requestApp, canEdit }: Option, icons: IconL
       return (await request({ type: "local-mcp-text-size-req", id, doc, maxWidth }, "local-mcp-text-size-res")).size!;
     },
     sendSheetUpdate: (sheetId, update) => {
-      const { sheetDoc, openSheetId } = getReadyTarget();
-      if (sheetId !== openSheetId) throw new Error("The user switched sheets. Nothing was changed.");
-      // The user can turn it off while the update is being created.
-      if (!canEdit()) throw new Error("The user stopped editing by AI. Nothing was changed.");
+      // The situation can change while the update is being created.
+      assertEditable(option);
+      const { sheetDoc, openSheetId, loadFailed } = getReadyTarget();
+      if (sheetId !== openSheetId || loadFailed) throw new Error("The user switched sheets. Nothing was changed.");
+      assertApplicable(sheetDoc, update);
       // This origin lets the user undo it by "Undo AI edit".
       Y.applyUpdate(sheetDoc, update, LOCAL_MCP_UPDATE_ORIGIN);
     },
@@ -145,13 +185,30 @@ function newInAppBridge({ getTarget, requestApp, canEdit }: Option, icons: IconL
     renameSheet: (sheetId, name) => requestSheetAction({ action: "rename", sheetId, name }),
     openSheet: (sheetId) => requestSheetAction({ action: "open", sheetId }),
     saveAssets: async (assetIds) => {
-      const { assetAPI } = getReadyTarget();
+      const { assetAPI, openSheetId } = getReadyTarget();
       for (const assetId of new Set(assetIds)) {
         const file = await icons.getFileByAssetId(assetId);
-        if (file) await assetAPI.saveAsset(assetId, base64ToBlob(file.data, file.type));
+        if (!file) continue;
+        assertEditable(option);
+        const current = getReadyTarget();
+        if (current.assetAPI !== assetAPI || current.openSheetId !== openSheetId) {
+          throw new Error("The user opened another sheet. Nothing was changed.");
+        }
+        await assetAPI.saveAsset(assetId, base64ToBlob(file.data, file.type));
       }
     },
   };
+}
+
+/**
+ * The doc is replaced when the user cleans the sheet up, and updates for the previous one can't be applied to it.
+ */
+function assertApplicable(sheetDoc: Y.Doc, update: Uint8Array) {
+  const doc = cloneDoc(sheetDoc);
+  Y.applyUpdate(doc, update);
+  const applicable = !doc.store.pendingStructs && !doc.store.pendingDs;
+  doc.destroy();
+  if (!applicable) throw new Error("The sheet was replaced, so nothing was changed. Read it before trying again.");
 }
 
 function cloneDoc(src: Y.Doc): Y.Doc {

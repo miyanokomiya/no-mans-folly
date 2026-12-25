@@ -11,6 +11,7 @@ const REMOTE_MCP_HOST = (process.env.REMOTE_MCP_HOST ?? "").replace(/\/$/, "");
 const TAB_PROTOCOL = "no-mans-folly-remote-mcp";
 const SECRET_PROTOCOL_PREFIX = "secret.";
 const CLOSE_REPLACED = 4001;
+const CLOSE_REVOKED = 4003;
 
 const SECRET_KEY = "remote_mcp_secret";
 const TAB_KEY = "remote_mcp_tab";
@@ -23,7 +24,11 @@ const STABLE_DURATION = 1000 * 10;
 const MAX_RESPONSE_LENGTH = 5_000_000;
 
 export type RemoteMcpStatus = "off" | "connecting" | "on" | "replaced";
-export type RemoteMcpHandler = (name: string, args: unknown) => Promise<unknown>;
+/**
+ * The signal is aborted when the connection that the call came from is lost.
+ * AI clients are told that the call failed then, so it shouldn't change anything after that.
+ */
+export type RemoteMcpHandler = (name: string, args: unknown, signal: AbortSignal) => Promise<unknown>;
 type RemoteMcpRequest = { type: "request"; id: string; method: "call-tool"; name: string; args?: unknown };
 
 export type ApprovalDetails = { clientName: string; clientDomain?: string; redirectHost: string };
@@ -88,6 +93,7 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
   let status: RemoteMcpStatus = "off";
   let handler: RemoteMcpHandler | undefined;
   let socket: WebSocket | undefined;
+  let abort: AbortController | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let pingTimer: ReturnType<typeof setInterval> | undefined;
   let pongTimer: ReturnType<typeof setTimeout> | undefined;
@@ -107,6 +113,7 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
     const url = `${REMOTE_MCP_HOST.replace(/^http/, "ws")}/tab?tab=${tabId}&claim=${claim ? 1 : 0}`;
     const ws = getSocket(url, [TAB_PROTOCOL, `${SECRET_PROTOCOL_PREFIX}${getOrCreateRemoteMcpSecret()}`]);
     socket = ws;
+    const { signal } = (abort = new AbortController());
 
     let openedAt: number | undefined;
     ws.addEventListener("open", () => {
@@ -120,7 +127,7 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
       // Any message proves that the connection is alive.
       clearPongTimer();
       if (e.data === "pong") return;
-      respond(ws, e.data);
+      respond(ws, e.data, signal);
     });
     ws.addEventListener("close", (e) => {
       if (socket !== ws) return;
@@ -128,6 +135,12 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
       if (e.code === CLOSE_REPLACED) {
         sessionStorage.removeItem(TAB_KEY);
         setStatus("replaced");
+        return;
+      }
+      if (e.code === CLOSE_REVOKED) {
+        // AI clients were disconnected in another tab.
+        sessionStorage.removeItem(TAB_KEY);
+        setStatus("off");
         return;
       }
 
@@ -163,20 +176,20 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
     pongTimer = undefined;
   }
 
-  async function respond(ws: WebSocket, message: string) {
+  async function respond(ws: WebSocket, message: string, signal: AbortSignal) {
     const req = JSON.parse(message) as RemoteMcpRequest;
     const { id } = req;
     // Some tools take time. This tells the relay that this tab is alive.
     ws.send(JSON.stringify({ type: "accepted", id }));
-    const res = await getResponse(req);
+    const res = await getResponse(req, signal);
     if (socket === ws) ws.send(res);
   }
 
-  async function getResponse({ id, method, name, args }: RemoteMcpRequest): Promise<string> {
+  async function getResponse({ id, method, name, args }: RemoteMcpRequest, signal: AbortSignal): Promise<string> {
     try {
       if (method !== "call-tool") throw new Error("This request isn't supported. Reload the app to update it.");
       if (!handler) throw new Error("The app isn't ready.");
-      const res = JSON.stringify({ type: "response", id, result: await handler(name, args) });
+      const res = JSON.stringify({ type: "response", id, result: await handler(name, args, signal) });
       if (res.length > MAX_RESPONSE_LENGTH) throw new Error("The result is too large. Request a smaller part of it.");
       return res;
     } catch (e: any) {
@@ -190,6 +203,7 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
     clearPongTimer();
     retry = undefined;
     checkAlive = undefined;
+    abort?.abort();
     const old = socket;
     socket = undefined;
     old?.close();

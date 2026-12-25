@@ -59,6 +59,8 @@ export default defineConfig(({ command, mode }) => ({
     VitePWA({
       workbox: {
         globPatterns: ["**/*"],
+        // Users don't need this while the feature is hidden.
+        globIgnores: getRemoteMcpHost(mode) ? [] : ["**/remoteServer-*.js"],
       },
       includeAssets: ["**/*"],
       manifest: {

@@ -42,7 +42,7 @@ type Option = {
    * Specified when this server runs in the app, and AI clients reach it via the relay.
    * The user can move the AI access to another tab at any time, so each edit has to name its target.
    */
-  remote?: { canEdit: () => boolean };
+  remote?: { assertEditable: () => void };
 };
 
 const MAX_INLINE_SVG_LENGTH = 200000;
@@ -202,11 +202,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
   const queue = newTaskQueue();
   const queueEdit = <T>(task: () => Promise<T>, cancelReason?: string) =>
     queue(async () => {
-      if (remote && !remote.canEdit()) {
-        throw new Error(
-          'The user hasn\'t allowed editing, so nothing was changed. Ask them to turn on "Allow editing" under "AI access" in the "MCP" tab of the app, if they want you to change the diagram.',
-        );
-      }
+      remote?.assertEditable();
       return task();
     }, cancelReason);
   const editOpenSheet = <T extends { update: Uint8Array }>(

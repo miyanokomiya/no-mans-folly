@@ -643,8 +643,15 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   ]);
 
   useEffect(() => {
-    return setRemoteMcpTarget({ diagramDoc, sheetDoc, loadSheet: loadIndependentSheet, assetAPI });
-  }, [diagramDoc, sheetDoc, loadIndependentSheet, assetAPI]);
+    return setRemoteMcpTarget({
+      diagramDoc,
+      sheetDoc,
+      ready,
+      loadFailed: sheetLoadFailed,
+      loadSheet: loadIndependentSheet,
+      assetAPI,
+    });
+  }, [diagramDoc, sheetDoc, ready, sheetLoadFailed, loadIndependentSheet, assetAPI]);
 
   useEffect(() => {
     postConnectionInfo(!!workspaceType);

@@ -7,7 +7,11 @@ import type { AssetAPI } from "../assetAPI";
 export type RemoteMcpTarget = {
   diagramDoc: Y.Doc;
   sheetDoc: Y.Doc;
-  /** The caller is responsible for destroying the returned doc. */
+  /** Set false while a sheet or a diagram is being loaded. */
+  ready: boolean;
+  /** Set true when the storage failed to load the open sheet. */
+  loadFailed: boolean;
+  /** This throws when the storage fails. The caller is responsible for destroying the returned doc. */
   loadSheet: (sheetId: string) => Promise<Y.Doc>;
   assetAPI: AssetAPI;
 };
