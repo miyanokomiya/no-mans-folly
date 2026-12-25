@@ -102,4 +102,4 @@ Add feature flags in `src/composables/featureFlags.ts` if necessary.
 
 ### Deployment
 `main` branch is automatically deployed to the production.  
-`API_HOST` is required to build the app. Only preview deployments of Cloudflare Pages can be built without it, but features depending on the API don't work there.
+Set `API_HOST` when building the app. Without it, the build shows a warning, and Google Drive and realtime rooms don't work.

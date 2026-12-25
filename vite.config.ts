@@ -13,16 +13,10 @@ const outDir = resolve(dirname, "dist");
 function getApiHost(command: string, mode: string): string {
   if (process.env.API_HOST) return process.env.API_HOST;
   if (mode === "development") return "http://localhost:8787/";
-  // Preview deployments of Cloudflare Pages may not have it. "main" is the production branch.
-  // "example.invalid" never resolves, so that features depending on the API clearly fail there.
-  const pagesBranch = process.env.CF_PAGES_BRANCH;
-  if (pagesBranch && pagesBranch !== "main") {
-    console.warn("API_HOST isn't set. Features depending on the API don't work in this preview.");
-    return "https://example.invalid/";
-  }
-  // Without this, requests would go to the app itself and some of them could look successful.
-  if (command === "build") throw new Error("API_HOST is required to build the app. e.g. http://localhost:8787/");
-  return "";
+  if (command === "build")
+    console.warn("API_HOST isn't set. Google Drive and realtime rooms won't work in this build.");
+  // This never resolves. If this were empty, requests would go to the app itself and some of them could look successful.
+  return "https://example.invalid/";
 }
 
 // Shown in the privacy policy as the date of the change for the remote MCP. Set the actual date when it's released.
