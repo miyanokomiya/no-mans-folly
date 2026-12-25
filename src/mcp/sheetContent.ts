@@ -640,25 +640,29 @@ export async function updateShapesInSheet(
       applyPatch(getPatchToJoinLayout(current, input.id, input.members, nextFindex));
     }
 
-    // Sides of shapes that connectors are attached to depend on positions settled by layouts.
-    const settled =
-      connectorInputs.length > 0
-        ? getNextShapeComposite(original, getPatchInfoByLayouts(original, { update: patch }))
-        : current;
+    // Connectors have to be updated after layouts settle shapes, because their sides and routes depend on the positions.
+    const settledPatch = getPatchInfoByLayouts(original, { update: patch }).update ?? {};
+    const settled = getNextShapeComposite(original, { update: settledPatch });
     const outerCells = createCellsToConnect(settled, connectorInputs, nextFindex);
     const connectableComposite = getNextShapeComposite(settled, { add: outerCells });
     const connectorPatch = Object.fromEntries(
       connectorInputs.map((input) => {
-        const line = current.shapeMap[input.id];
+        const line = settled.shapeMap[input.id];
         if (!isLineShape(line)) throw new Error(`This shape isn't a connector: ${input.id}`);
         return [input.id, getConnectorPatch(connectableComposite, line, input)];
       }),
     );
-    applyPatch(connectorPatch);
 
     const connectedCells = filterConnectedShapes(outerCells, Object.values(connectorPatch));
-    const layoutInfo = getPatchInfoByLayouts(original, { add: connectedCells, update: patch });
-    const layoutPatch = layoutInfo.update ?? {};
+    const connectorInfo =
+      connectorInputs.length > 0
+        ? getPatchInfoByLayouts(settled, { add: connectedCells, update: connectorPatch })
+        : undefined;
+    const layoutInfo = {
+      add: connectorInfo?.add,
+      update: patchPipe([() => settledPatch, () => connectorInfo?.update ?? {}], original.shapeMap).patch,
+    };
+    const layoutPatch = layoutInfo.update;
 
     // Labels have to be placed after the paths of connectors are settled.
     const next = getNextShapeComposite(original, { add: layoutInfo.add, update: layoutPatch });
