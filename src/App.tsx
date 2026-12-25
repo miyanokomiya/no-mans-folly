@@ -38,7 +38,7 @@ const USER_SETTING_KEY = "userSetting";
 function App() {
   const [fileAccess, setFileAccess] = useState<FileAccess>(() => newFileAccess());
   const { indexedDBMode } = newFeatureFlags();
-  const isWebsocketActive = !!useWebsocketClient();
+  const websocketKind = useWebsocketClient()?.kind;
 
   const {
     workspaceType,
@@ -194,8 +194,8 @@ function App() {
   );
 
   const handleRealtimeClick = useCallback(() => {
-    setRightPanel("Realtime");
-  }, [setRightPanel]);
+    setRightPanel(websocketKind === "local-mcp" ? "MCP" : "Realtime");
+  }, [setRightPanel, websocketKind]);
 
   const closeDialog = useCallback(() => {
     setOpenDialog(undefined);
@@ -371,7 +371,7 @@ function App() {
           syncStatus={syncStatus}
           workspaceType={workspaceType as any}
           hasTemporaryDiagram={hasTemporaryDiagram}
-          isWebsocketActive={isWebsocketActive}
+          isWebsocketActive={!!websocketKind}
           onRealtimeClick={handleRealtimeClick}
         />
       </div>

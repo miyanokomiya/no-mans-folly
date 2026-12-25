@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FloatDialog } from "./FloatDialog";
 import { ClickOrDragHandler } from "./ClickOrDragHandler";
 import { IVec2 } from "okageo";
@@ -103,15 +103,21 @@ export const TabPanelV: React.FC<Props> = ({ name, selected, items, onSelect }) 
     [setFloating],
   );
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const tabListRef = useRef<HTMLDivElement>(null);
+  const tabScale = useTabScale(rootRef, tabListRef);
+
   const panelItems = items.filter((item) => !floating[item[0].name]);
   const floatItems = Object.entries(floating)
     .filter(([key, val]) => val && itemSet.has(key))
     .map(([key]) => itemSet.get(key)!);
 
   return (
-    <div className="w-full h-full">
+    <div ref={rootRef} className="w-full h-full">
       <div className="absolute top-0 left-0 w-0 h-0 select-none touch-none">
-        <div className="origin-top-left rotate-90 flex gap-1">{tabs}</div>
+        <div ref={tabListRef} className="w-max origin-top-left rotate-90 flex gap-1" style={{ scale: tabScale }}>
+          {tabs}
+        </div>
       </div>
       {panelItems.map((item) => {
         if (selected === item[0].name)
@@ -153,6 +159,36 @@ export const TabPanelV: React.FC<Props> = ({ name, selected, items, onSelect }) 
     </div>
   );
 };
+
+/**
+ * Shrinks tabs when they are longer than the height of the panel, so that all of them are always accessible.
+ */
+function useTabScale(
+  rootRef: React.RefObject<HTMLElement | null>,
+  tabListRef: React.RefObject<HTMLElement | null>,
+): number {
+  const [scale, setScale] = useState(1);
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const tabList = tabListRef.current;
+    if (!root || !tabList) return;
+
+    const update = () => {
+      // Tabs are rotated, but "offsetWidth" isn't affected by transformation.
+      const length = tabList.offsetWidth;
+      setScale(length > 0 ? Math.min(1, root.clientHeight / length) : 1);
+    };
+    update();
+
+    const observer = new ResizeObserver(update);
+    observer.observe(root);
+    observer.observe(tabList);
+    return () => observer.disconnect();
+  }, [rootRef, tabListRef]);
+
+  return scale;
+}
 
 interface TabButtonProps {
   name: string;
