@@ -59,8 +59,8 @@ export type TableCellInput = string | TableCellStyleInput | null;
 
 export type NewTableInput = StrokeInput & {
   ref: string;
-  x: number;
-  y: number;
+  x?: number;
+  y?: number;
   /** Title in the row merged across all columns */
   header?: string;
   /** Heading of each column */
@@ -131,7 +131,7 @@ export async function createTable(
   let table = generateTable(matrix.length, columnCount, undefined, {
     id: generateUuid(),
     findex,
-    p: { x: input.x, y: input.y },
+    p: { x: input.x ?? 0, y: input.y ?? 0 },
     fill: createFillStyle(input.fill ? parsePaint(input.fill) : undefined),
     stroke: createStrokeStyle(getStrokePatch(input)),
     ...(input.header !== undefined && columnCount > 1

@@ -15,9 +15,11 @@ export function getFrameAlignLayoutPatch(
 ): { [id: string]: Partial<Shape> } {
   const dummyShapeComposite = getDummyShapeCompositeForFrameAlign(shapeComposite);
   const dummyNextShapeComposite = getNextShapeComposite(dummyShapeComposite, patchInfo);
-  const sorted = getModifiedLayoutIdsInOrder(dummyShapeComposite, dummyNextShapeComposite, patchInfo, (s) =>
-    isAlignBoxShape(s),
-  );
+  const sorted = getModifiedLayoutIdsInOrder(dummyShapeComposite, dummyNextShapeComposite, patchInfo, (s) => {
+    // Original align boxes should be laid out after their contents are settled.
+    const original = shapeComposite.shapeMap[s.id];
+    return isAlignBoxShape(s) && !!original && isFrameAlignGroupShape(original);
+  });
 
   let latestShapeComposite = dummyNextShapeComposite;
   const layoutResult = patchPipe<Shape>(

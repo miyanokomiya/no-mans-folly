@@ -1,9 +1,10 @@
 import { type IVec2, isSame, multiAffines } from "okageo";
 import * as Y from "yjs";
-import type { FillStyle, Shape, Size, StrokeStyle } from "../models";
+import type { EntityPatchInfo, FillStyle, Shape, Size, StrokeStyle } from "../models";
 import type { DocDelta, DocOutput } from "../models/document";
 import { canGroupShapes, getNextShapeComposite, type ShapeComposite } from "../composables/shapeComposite";
-import { getEntityPatchByDelete, getPatchInfoByLayouts } from "../composables/shapeLayoutHandler";
+import { getTreeBranchIds, isValidTreeNode } from "../composables/shapeHandlers/treeHandler";
+import { getEntityPatchByDelete, getPatchAfterLayouts, getPatchInfoByLayouts } from "../composables/shapeLayoutHandler";
 import { resizeShapeTrees } from "../composables/shapeResizing";
 import {
   canHaveText,
@@ -13,6 +14,7 @@ import {
   shouldResizeOnTextEdit,
   updateCommonStyle,
 } from "../shapes";
+import { isAlignBoxShape } from "../shapes/align/alignBox";
 import type { EllipseShape } from "../shapes/ellipse";
 import { getLinePath, isLineShape, type LineShape } from "../shapes/line";
 import type { CapsuleShape } from "../shapes/polygons/capsule";
@@ -20,14 +22,16 @@ import type { RoundedRectangleShape } from "../shapes/polygons/roundedRectangle"
 import type { RectangleShape } from "../shapes/rectangle";
 import { isTableShape, type TableShape } from "../shapes/table/table";
 import { isTextShape, type TextShape } from "../shapes/text";
+import { isTreeShapeBase } from "../shapes/tree/core";
+import { isTreeNodeShape } from "../shapes/tree/treeNode";
 import { isLineLabelShape } from "../shapes/utils/lineLabel";
 import { newDocumentStore } from "../stores/documents";
 import { newShapeStore } from "../stores/shapes";
 import { colorToHex } from "../utils/color";
 import { createFillStyle } from "../utils/fillStyle";
-import { generateKeyBetween } from "../utils/findex";
+import { generateKeyBetween, generateKeyBetweenAllowSame } from "../utils/findex";
 import { generateUuid } from "../utils/random";
-import { mapFilter, mapReduce } from "../utils/commons";
+import { mapFilter, mapReduce, patchPipe } from "../utils/commons";
 import { createStrokeStyle, getStrokeWidth } from "../utils/strokeStyle";
 import { flatTree } from "../utils/tree";
 import {
@@ -39,6 +43,16 @@ import {
   type LabelPlacement,
   placeLabel,
 } from "./connector";
+import {
+  createLayout,
+  getLayoutPatch,
+  getPatchToJoinLayout,
+  isLayoutMember,
+  type LayoutSummary,
+  type LayoutUpdateInput,
+  type NewLayoutInput,
+  summarizeLayout,
+} from "./layout";
 import { getLineStyleName, getStrokePatch, type LineStyleName, parsePaint, type StrokeInput } from "./style";
 import {
   assertTextShapeContent,
@@ -75,6 +89,7 @@ import {
   type TableSummary,
   type TableUpdateInput,
 } from "./table";
+import { getTreeDirectionName, newTreeBuilder, type NewTreeNodeInput, type TreeDirectionName } from "./tree";
 
 export const ADDABLE_SHAPE_TYPES = [
   "rectangle",
@@ -93,8 +108,9 @@ export type NewShapeInput = TextStyleInput &
   StrokeInput & {
     ref: string;
     type: (typeof ADDABLE_SHAPE_TYPES)[number];
-    x: number;
-    y: number;
+    /** The position can be omitted when a layout places the shape. */
+    x?: number;
+    y?: number;
     width: number;
     height: number;
     text?: TextInput;
@@ -104,8 +120,8 @@ export type NewShapeInput = TextStyleInput &
 
 export type NewTextInput = TextStyleInput & {
   ref: string;
-  x: number;
-  y: number;
+  x?: number;
+  y?: number;
   maxWidth?: number;
   text: TextInput;
 };
@@ -126,6 +142,12 @@ export type NewConnectorInput = ConnectorInput & {
 export type NewGroupInput = {
   ref: string;
   members: string[];
+};
+
+export type LayoutAdditionInput = {
+  id: string;
+  members: string[];
+  before?: string;
 };
 
 export type ShapeUpdateInput = TextStyleInput &
@@ -177,6 +199,9 @@ export type ShapeSummary = {
   path?: IVec2[];
   fromRow?: number;
   toRow?: number;
+  layout?: LayoutSummary;
+  treeParentId?: string;
+  treeDirection?: TreeDirectionName;
   textIssue?: TextIssue;
 } & TextPartStyleInput &
   Partial<TableSummary>;
@@ -223,6 +248,8 @@ export function summarizeSheet(
               path: getRoundedPath(line),
             }
           : {}),
+        ...(isAlignBoxShape(s) ? { layout: summarizeLayout(s) } : {}),
+        ...(isTreeNodeShape(s) ? { treeParentId: s.treeParentId, treeDirection: getTreeDirectionName(s) } : {}),
         ...(isTableShape(s) ? summarizeTable(shapeComposite, s, docMap) : {}),
       };
     });
@@ -300,14 +327,20 @@ export async function addShapesToSheet(
     shapes: shapeInputs = [],
     tables: tableInputs = [],
     texts: textInputs = [],
+    treeNodes: treeNodeInputs = [],
     connectors: connectorInputs = [],
     groups: groupInputs = [],
+    layouts: layoutInputs = [],
+    addToLayouts: layoutAdditionInputs = [],
   }: {
     shapes?: NewShapeInput[];
     tables?: NewTableInput[];
     texts?: NewTextInput[];
+    treeNodes?: NewTreeNodeInput[];
     connectors?: NewConnectorInput[];
     groups?: NewGroupInput[];
+    layouts?: NewLayoutInput[];
+    addToLayouts?: LayoutAdditionInput[];
   },
 ): Promise<{
   update: Uint8Array;
@@ -316,6 +349,10 @@ export async function addShapesToSheet(
   textBounds: { [ref: string]: Bounds };
   /** Bounds of shapes grown by "fitText" */
   fittedBounds?: { [ref: string]: Bounds };
+  /** Bounds of new shapes placed by layouts and trees */
+  layoutBounds?: { [ref: string]: Bounds };
+  /** Bounds of existing shapes moved by layouts and trees */
+  movedBounds?: { [id: string]: Bounds };
   textIssues?: ({ ref: string } & TextIssue)[];
   connectors: ConnectorSummary[];
 }> {
@@ -356,8 +393,8 @@ export async function addShapesToSheet(
           if (!input.fitText) return shape;
 
           const resize = ({ width, height }: Size) => {
-            const x = input.x - (width - input.width) / 2;
-            const y = input.y - (height - input.height) / 2;
+            const x = (input.x ?? 0) - (width - input.width) / 2;
+            const y = (input.y ?? 0) - (height - input.height) / 2;
             return { ...createShapeFromInput({ ...input, x, y, width, height }, shapeFindex), id: shape.id };
           };
           const size = await getSizeToFitText(shape, docs[shape.id], measureText, resize);
@@ -380,7 +417,7 @@ export async function addShapesToSheet(
     for (const input of textInputs) {
       const [shape, doc] = await createText(input, measureText, input.ref, {
         findex: nextFindex(),
-        p: { x: input.x, y: input.y },
+        p: { x: input.x ?? 0, y: input.y ?? 0 },
         maxWidth: input.maxWidth,
       });
       register(input.ref, shape);
@@ -388,7 +425,20 @@ export async function addShapesToSheet(
       texts.push(shape);
     }
 
-    const baseComposite = getNextShapeComposite(shapeComposite, { add: [...shapes, ...tables, ...texts] });
+    const treeBuilder = newTreeBuilder(shapeComposite.shapes, measureText);
+    const treeNodes: Shape[] = [];
+    for (const input of treeNodeInputs) {
+      const parent = input.parent === undefined ? undefined : targetMap.get(input.parent);
+      if (input.parent !== undefined && !parent) throw new Error(`Parent of the tree node not found: ${input.parent}`);
+      if (parent && shapeComposite.shapeMap[parent.id]) assertEditable(shapeComposite, parent.id);
+      const [node, doc] = await treeBuilder.create(input, parent, nextFindex());
+      register(input.ref, node);
+      docs[node.id] = doc;
+      treeNodes.push(node);
+    }
+
+    const baseShapes = [...shapes, ...tables, ...texts, ...treeNodes];
+    const baseComposite = getNextShapeComposite(shapeComposite, { add: baseShapes });
     const outerCells = createCellsToConnect(baseComposite, connectorInputs, nextFindex, (key) => targetMap.get(key));
     const connectableComposite = getNextShapeComposite(baseComposite, { add: outerCells });
     const connectors = connectorInputs.map((input) => {
@@ -405,16 +455,41 @@ export async function addShapesToSheet(
       register,
     );
     const connectedCells = filterConnectedShapes(outerCells, connectors);
-    const newShapes = [...shapes, ...tables, ...connectedCells, ...texts, ...connectors, ...groups].map((s) =>
+    const groupedShapes = [...baseShapes, ...connectedCells, ...connectors, ...groups].map((s) =>
       parentIds[s.id] ? { ...s, parentId: parentIds[s.id] } : s,
     );
-    const patchInfo = getPatchInfoByLayouts(shapeComposite, {
-      add: newShapes,
+    const groupedInfo = {
+      add: groupedShapes,
       update: mapReduce(
         mapFilter(parentIds, (_, id) => !!shapeComposite.shapeMap[id]),
         (parentId) => ({ parentId }),
       ),
+    };
+    const { layouts, patch: memberPatch } = createLayouts(
+      getNextShapeComposite(shapeComposite, groupedInfo),
+      layoutInputs,
+      layoutAdditionInputs,
+      nextFindex,
+      (key) => targetMap.get(key),
+      register,
+    );
+    [...shapeInputs, ...tableInputs, ...textInputs, ...treeNodeInputs, ...layoutInputs].forEach((input) => {
+      const isPlaced = !!memberPatch[shapeIds[input.ref]] || ("parent" in input && input.parent !== undefined);
+      if (!isPlaced && (input.x === undefined || input.y === undefined)) {
+        throw new Error(`x and y are required for shapes that aren't members of a layout: ${input.ref}`);
+      }
     });
+    const settledInfo = getPatchInfoByLayouts(shapeComposite, {
+      add: [...groupedShapes, ...layouts].map((s) => ({ ...s, ...memberPatch[s.id] })),
+      update: patchPipe(
+        [() => groupedInfo.update, () => mapFilter(memberPatch, (_, id) => !!shapeComposite.shapeMap[id])],
+        shapeComposite.shapeMap,
+      ).patch,
+    });
+    const patchInfo =
+      treeNodes.length > 0 || Object.keys(memberPatch).length > 0
+        ? reattachConnectors(shapeComposite, settledInfo, connectors, connectorInputs, (key) => targetMap.get(key))
+        : settledInfo;
 
     // Labels have to be placed after the paths of connectors are settled.
     const addedMap = new Map(patchInfo.add?.map((s) => [s.id, s]));
@@ -454,6 +529,12 @@ export async function addShapesToSheet(
       tableBounds: getBoundsByRef(tableInputs),
       textBounds: getBoundsByRef(textInputs),
       fittedBounds: fittedInputs.length > 0 ? getBoundsByRef(fittedInputs) : undefined,
+      layoutBounds: toOptionalMap(
+        Object.entries(shapeIds)
+          .filter(([, id]) => isPlacedByLayout(latest, latest.shapeMap[id]))
+          .map(([ref, id]) => [ref, getRoundedBounds(latest, latest.shapeMap[id])]),
+      ),
+      movedBounds: getMovedBounds(shapeComposite, latest),
       textIssues: textIssues.length > 0 ? textIssues : undefined,
       connectors: connectors.map((c) => getConnectorSummary(latest, c.id)),
     };
@@ -473,10 +554,13 @@ export async function updateShapesInSheet(
   {
     shapes: shapeInputs = [],
     connectors: connectorInputs = [],
-  }: { shapes?: ShapeUpdateInput[]; connectors?: ConnectorUpdateInput[] },
+    layouts: layoutInputs = [],
+  }: { shapes?: ShapeUpdateInput[]; connectors?: ConnectorUpdateInput[]; layouts?: LayoutUpdateInput[] },
 ): Promise<{
   update: Uint8Array;
   shapes: Pick<ShapeSummary, "id" | "bounds">[];
+  /** Bounds of other shapes moved by layouts and trees */
+  movedBounds?: { [id: string]: Bounds };
   textIssues?: ({ id: string } & TextIssue)[];
   connectors: ConnectorSummary[];
 }> {
@@ -487,7 +571,11 @@ export async function updateShapesInSheet(
     const docMap = documentStore.getDocMap();
     const ids = [...shapeInputs, ...connectorInputs].map((s) => s.id);
     if (new Set(ids).size !== ids.length) throw new Error("Each shape can be updated only once in a call.");
-    ids.forEach((id) => assertEditable(original, id));
+    const layoutIds = layoutInputs.map((l) => l.id);
+    if (new Set(layoutIds).size !== layoutIds.length) {
+      throw new Error("Each layout can be updated only once in a call.");
+    }
+    [...ids, ...layoutIds].forEach((id) => assertEditable(original, id));
 
     const patch: { [id: string]: Partial<Shape> } = {};
     const docPatch: { [id: string]: DocDelta } = {};
@@ -536,8 +624,29 @@ export async function updateShapesInSheet(
       return findex;
     }
 
-    const outerCells = createCellsToConnect(current, connectorInputs, nextFindex);
-    const connectableComposite = getNextShapeComposite(current, { add: outerCells });
+    const joinedIds = new Set<string>();
+    for (const input of layoutInputs) {
+      const layout = current.shapeMap[input.id];
+      if (!isAlignBoxShape(layout)) throw new Error(`This shape isn't a layout: ${input.id}`);
+      applyPatch({ [input.id]: getLayoutPatch(layout, input) });
+      if (!input.members) continue;
+
+      const members = new Set(input.members);
+      const currentMemberIds = current.mergedShapeTreeMap[input.id].children.map((c) => c.id);
+      const leavingIds = currentMemberIds.filter((id) => !members.has(id));
+      leavingIds.forEach((id) => assertBranchEditable(original, id));
+      applyPatch(Object.fromEntries(leavingIds.map((id) => [id, { parentId: undefined, findex: nextFindex() }])));
+      assertNewMembers(original, input.members, joinedIds);
+      applyPatch(getPatchToJoinLayout(current, input.id, input.members, nextFindex));
+    }
+
+    // Sides of shapes that connectors are attached to depend on positions settled by layouts.
+    const settled =
+      connectorInputs.length > 0
+        ? getNextShapeComposite(original, getPatchInfoByLayouts(original, { update: patch }))
+        : current;
+    const outerCells = createCellsToConnect(settled, connectorInputs, nextFindex);
+    const connectableComposite = getNextShapeComposite(settled, { add: outerCells });
     const connectorPatch = Object.fromEntries(
       connectorInputs.map((input) => {
         const line = current.shapeMap[input.id];
@@ -608,6 +717,7 @@ export async function updateShapesInSheet(
       update: Y.encodeStateAsUpdate(ydoc, stateVector),
       textIssues: issues.size > 0 ? Array.from(issues, ([id, issue]) => ({ id, ...issue })) : undefined,
       shapes: shapeInputs.map(({ id }) => ({ id, bounds: getRoundedBounds(latest, latest.shapeMap[id]) })),
+      movedBounds: getMovedBounds(original, latest, new Set(shapeInputs.map((s) => s.id))),
       connectors: updatedLineIds.map((id) => getConnectorSummary(latest, id)),
     };
   } finally {
@@ -741,8 +851,19 @@ export function deleteShapesFromSheet(ydoc: Y.Doc, ids: string[]): { update: Uin
   try {
     const shapeComposite = shapeStore.shapeComposite;
     ids.forEach((id) => assertEditable(shapeComposite, id));
+    // Descendants of tree nodes aren't their children as shapes.
+    const targetIds = Array.from(
+      new Set(
+        ids.flatMap((id) => {
+          const shape = shapeComposite.shapeMap[id];
+          return isTreeNodeShape(shape) && isValidTreeNode(shapeComposite, shape)
+            ? getTreeBranchIds(shapeComposite, [id])
+            : [id];
+        }),
+      ),
+    );
 
-    const patchInfo = getPatchInfoByLayouts(shapeComposite, getEntityPatchByDelete(shapeComposite, ids));
+    const patchInfo = getPatchInfoByLayouts(shapeComposite, getEntityPatchByDelete(shapeComposite, targetIds));
     const deletedIds = Array.from(new Set(patchInfo.delete));
     deletedIds.forEach((id) => assertEditable(shapeComposite, id));
 
@@ -916,7 +1037,7 @@ function createShapeFromInput(input: NewShapeInput, findex: string): Shape {
   const base = {
     id: generateUuid(),
     findex,
-    p: { x: input.x, y: input.y },
+    p: { x: input.x ?? 0, y: input.y ?? 0 },
     fill: input.fill ? createFillStyle(parsePaint(input.fill)) : undefined,
     stroke: createStrokeStyle(getStrokePatch(input)),
   };
@@ -1008,6 +1129,146 @@ function createGroups(
   });
 
   return { groups, parentIds };
+}
+
+/**
+ * Layouts can contain preceding ones.
+ */
+function createLayouts(
+  shapeComposite: ShapeComposite,
+  inputs: NewLayoutInput[],
+  additionInputs: LayoutAdditionInput[],
+  nextFindex: () => string,
+  resolveTarget: (key: string) => Shape | undefined,
+  register: (ref: string, layout: Shape) => void,
+): { layouts: Shape[]; patch: { [id: string]: Partial<Shape> } } {
+  const layouts: Shape[] = [];
+  const patch: { [id: string]: Partial<Shape> } = {};
+  const joinedIds = new Set<string>();
+  let current = shapeComposite;
+
+  function resolveMembers(members: string[]): Shape[] {
+    const targets = members.map((key) => {
+      const target = resolveTarget(key);
+      if (!target) throw new Error(`Layout member not found: ${key}`);
+      return current.shapeMap[target.id];
+    });
+    assertNewMembers(
+      current,
+      targets.map((s) => s.id),
+      joinedIds,
+    );
+    return targets;
+  }
+
+  function join(layoutId: string, ids: string[], nextMemberFindex: () => string) {
+    const joinPatch = getPatchToJoinLayout(current, layoutId, ids, nextMemberFindex);
+    Object.assign(patch, joinPatch);
+    current = getNextShapeComposite(current, { update: joinPatch });
+  }
+
+  inputs.forEach((input) => {
+    const targets = resolveMembers(input.members);
+    // Adopt the backmost one for the same reason as groups.
+    const layout = createLayout(input, targets.reduce((a, b) => (a.findex < b.findex ? a : b)).findex);
+    register(input.ref, layout);
+    layouts.push(layout);
+    current = getNextShapeComposite(current, { add: [layout] });
+    join(
+      layout.id,
+      targets.map((s) => s.id),
+      nextFindex,
+    );
+  });
+
+  additionInputs.forEach(({ id, members, before }) => {
+    assertEditable(current, id);
+    const layout = current.shapeMap[id];
+    if (!isAlignBoxShape(layout)) throw new Error(`This shape isn't a layout: ${id}`);
+    const targetIds = resolveMembers(members).map((s) => s.id);
+    const siblings = current.mergedShapeTreeMap[id].children
+      .map((c) => current.shapeMap[c.id])
+      .filter((s) => !targetIds.includes(s.id));
+    const beforeId = before && resolveTarget(before)?.id;
+    const index = before ? siblings.findIndex((s) => s.id === beforeId) : siblings.length;
+    if (index < 0) throw new Error(`"before" must be another member of the layout: ${before}`);
+    let findex: string | null = siblings[index - 1]?.findex ?? null;
+    join(id, targetIds, () => (findex = generateKeyBetweenAllowSame(findex, siblings[index]?.findex ?? null)));
+  });
+
+  return { layouts, patch };
+}
+
+function assertNewMembers(shapeComposite: ShapeComposite, ids: string[], joinedIds: Set<string>) {
+  ids.forEach((id) => {
+    // Members are moved by the layout.
+    assertEditable(shapeComposite, id);
+    assertBranchEditable(shapeComposite, id);
+    if (joinedIds.has(id)) throw new Error(`Each shape can belong to only one layout, and only once: ${id}`);
+    joinedIds.add(id);
+  });
+}
+
+/**
+ * Attaches connectors again, because their sides were chosen before layouts settled the positions of shapes.
+ */
+function reattachConnectors(
+  shapeComposite: ShapeComposite,
+  patchInfo: EntityPatchInfo<Shape>,
+  connectors: LineShape[],
+  inputs: NewConnectorInput[],
+  resolveTarget: (key: string) => Shape | undefined,
+): EntityPatchInfo<Shape> {
+  const settled = getNextShapeComposite(shapeComposite, patchInfo);
+  const patch: { [id: string]: Partial<Shape> } = {};
+  connectors.forEach(({ id }, i) => {
+    const line = settled.shapeMap[id] as LineShape;
+    const input = inputs[i];
+    // Points in groups may have been moved by layouts.
+    if (line.parentId && (typeof input.from !== "string" || typeof input.to !== "string" || input.points)) return;
+    patch[id] = getConnectorPatch(settled, line, input, (key) => settled.shapeMap[resolveTarget(key)?.id ?? ""]);
+  });
+  if (connectors.length === 0) return patchInfo;
+
+  const nextPatch = getPatchAfterLayouts(settled, { update: patch });
+  const addedIds = new Set(patchInfo.add?.map((s) => s.id));
+  return {
+    ...patchInfo,
+    add: patchInfo.add?.map((s) => ({ ...s, ...nextPatch[s.id] })),
+    update: patchPipe(
+      [() => patchInfo.update ?? {}, () => mapFilter(nextPatch, (_, id) => !addedIds.has(id))],
+      shapeComposite.shapeMap,
+    ).patch,
+  };
+}
+
+function isPlacedByLayout(shapeComposite: ShapeComposite, shape: Shape): boolean {
+  return isAlignBoxShape(shape) || isTreeShapeBase(shape) || isLayoutMember(shapeComposite, shape);
+}
+
+/**
+ * Returns bounds of existing shapes moved by layouts, so that the client can notice changes outside the input.
+ */
+function getMovedBounds(
+  original: ShapeComposite,
+  latest: ShapeComposite,
+  ignoredIds = new Set<string>(),
+): { [id: string]: Bounds } | undefined {
+  return toOptionalMap(
+    latest.shapes
+      .filter((s) => original.shapeMap[s.id] && !ignoredIds.has(s.id) && isPlacedByLayout(latest, s))
+      .map<[string, Bounds, Bounds]>((s) => [
+        s.id,
+        getRoundedBounds(latest, s),
+        getRoundedBounds(original, original.shapeMap[s.id]),
+      ])
+      .filter(([, a, b]) => a.x !== b.x || a.y !== b.y || a.width !== b.width || a.height !== b.height)
+      .map(([id, bounds]) => [id, bounds]),
+  );
+}
+
+function toOptionalMap<T>(entries: [string, T][]): { [key: string]: T } | undefined {
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
 function round(v: number): number {

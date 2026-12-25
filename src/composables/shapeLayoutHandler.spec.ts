@@ -12,6 +12,11 @@ import { generateKeyBetween } from "../utils/findex";
 import { LineShape } from "../shapes/line";
 import { TextShape } from "../shapes/text";
 import { RectangleShape } from "../shapes/rectangle";
+import { Shape } from "../models";
+import { patchPipe, toMap } from "../utils/commons";
+import { AlignBoxShape } from "../shapes/align/alignBox";
+import { TreeRootShape } from "../shapes/tree/treeRoot";
+import { TreeNodeShape } from "../shapes/tree/treeNode";
 
 describe("getEntityPatchByDelete", () => {
   test("should return entity patch to delete child shapes", () => {
@@ -381,6 +386,45 @@ describe("getPatchInfoByLayouts", () => {
     expect(result.update?.[line2.id]?.rotation).toBeUndefined();
     expect(result.update?.[line2.id]?.p).toEqualPoint({ x: 50, y: 50 });
     expect((result.update?.[line2.id] as LineShape)?.q).toEqualPoint({ x: -50, y: 50 });
+  });
+
+  test("bug fix: the root and nodes of a tree in an align box should move together when they are added or grow", () => {
+    const findexList = [0, 1, 2, 3, 4].reduce<string[]>((l) => [...l, generateKeyBetween(l.at(-1), null)], []);
+    const align = createShape<AlignBoxShape>(getCommonStruct, "align_box", {
+      id: "align",
+      findex: findexList[0],
+      direction: 0,
+      baseWidth: undefined,
+      baseHeight: undefined,
+    });
+    const rectangle = createShape<RectangleShape>(getCommonStruct, "rectangle", {
+      id: "rectangle",
+      findex: findexList[1],
+      parentId: align.id,
+      height: 100,
+    });
+    const root = createShape<TreeRootShape>(getCommonStruct, "tree_root", {
+      id: "root",
+      findex: findexList[2],
+      parentId: align.id,
+    });
+    const [node0, node1] = ["node0", "node1"].map((id, i) =>
+      createShape<TreeNodeShape>(getCommonStruct, "tree_node", {
+        id,
+        findex: findexList[3 + i],
+        parentId: root.id,
+        treeParentId: root.id,
+      }),
+    );
+    const getY = (shapes: { [id: string]: Partial<Shape> }) => [root, node0, node1].map((s) => shapes[s.id].p?.y);
+
+    const src = newShapeComposite({ shapes: [], getStruct: getCommonStruct });
+    const added = getPatchInfoByLayouts(src, { add: [align, rectangle, root, node0, node1] }).add!;
+    expect(getY(toMap(added))).toEqual([140, 100, 180]);
+
+    const shapeComposite = newShapeComposite({ shapes: added, getStruct: getCommonStruct });
+    const res = getPatchInfoByLayouts(shapeComposite, { update: { [node0.id]: { height: 150 } as Partial<Shape> } });
+    expect(getY(patchPipe([() => res.update!], shapeComposite.shapeMap).result)).toEqual([190, 100, 280]);
   });
 });
 
