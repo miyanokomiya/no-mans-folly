@@ -98,7 +98,7 @@ const en = {
       allow: "Allow",
       deny: "Deny",
       no_secret:
-        "AI access has never been turned on in this browser. Open No-man's folly in the browser you draw in, turn on AI access in the Realtime tab, then connect from the AI client again in the same browser.",
+        "AI access has never been turned on in this browser. Open No-man's folly in the browser you draw in, turn on AI access in the MCP tab, then connect from the AI client again in the same browser.",
     },
 
     local_mcp: {
@@ -404,7 +404,7 @@ const ja: TranslationResource = {
       allow: "許可",
       deny: "拒否",
       no_secret:
-        "このブラウザではAIアクセスがオンにされたことがありません。作図に使うブラウザでNo-man's follyを開き、「Realtime」タブでAIアクセスをオンにしてから、同じブラウザでAIクライアントから接続し直してください。",
+        "このブラウザではAIアクセスがオンにされたことがありません。作図に使うブラウザでNo-man's follyを開き、「MCP」タブでAIアクセスをオンにしてから、同じブラウザでAIクライアントから接続し直してください。",
     },
 
     local_mcp: {
