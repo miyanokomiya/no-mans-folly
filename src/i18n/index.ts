@@ -96,7 +96,8 @@ const en = {
       permission:
         "It will be able to read the names of the sheets, and the number of shapes in the open sheet, in the tab where you turn on AI access.",
       destination: "Access will be given to:",
-      caution: "Allow this only if you have just started connecting from your own AI client.",
+      caution:
+        "Press Allow only if you have just started connecting from your own AI client. If someone sent you this page, press Deny. Otherwise, they could see your diagram.",
       allow: "Allow",
       deny: "Deny",
       no_secret:
@@ -406,7 +407,8 @@ const ja: TranslationResource = {
       permission:
         "AIアクセスをオンにしたタブで、シートの名前と、開いているシートの図形の数を読み取れるようになります。",
       destination: "アクセスを許可する相手:",
-      caution: "自分のAIクライアントから接続を始めた直後の場合のみ許可してください。",
+      caution:
+        "自分のAIクライアントから接続を始めた直後の場合のみ「許可」を押してください。誰かから送られてきたページの場合は「拒否」を押してください。許可すると、その人に図を見られるおそれがあります。",
       allow: "許可",
       deny: "拒否",
       no_secret:
