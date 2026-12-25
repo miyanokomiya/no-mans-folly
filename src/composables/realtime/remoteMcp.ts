@@ -1,0 +1,204 @@
+import { newCallback } from "../../utils/stateful/reactives";
+import { generateUuid } from "../../utils/random";
+
+/**
+ * Connects this tab to the relay of the remote MCP server.
+ * Unlike the realtime room and the local MCP server, this sends data only when an AI client asks for it.
+ *
+ * Messages should be the same as "remote-mcp/src/protocol.ts" of "no-mans-folly-workers".
+ */
+const REMOTE_MCP_HOST = process.env.REMOTE_MCP_HOST ?? "";
+const TAB_PROTOCOL = "no-mans-folly-remote-mcp";
+const SECRET_PROTOCOL_PREFIX = "secret.";
+const CLOSE_REPLACED = 4001;
+
+const SECRET_KEY = "remote_mcp_secret";
+const TAB_KEY = "remote_mcp_tab";
+const PING_INTERVAL = 1000 * 50;
+const MAX_RETRY_DELAY = 1000 * 60;
+
+export type RemoteMcpStatus = "off" | "connecting" | "on" | "replaced";
+export type RemoteMcpMethod = "get-open-diagram";
+export type RemoteMcpHandler = (method: RemoteMcpMethod) => unknown;
+
+export type ApprovalDetails = { clientName: string; clientDomain?: string; redirectHost: string };
+
+export function isRemoteMcpAvailable(): boolean {
+  return !!REMOTE_MCP_HOST;
+}
+
+export function getRemoteMcpURL(): string {
+  return `${REMOTE_MCP_HOST}/mcp`;
+}
+
+/**
+ * The relay identifies this browser by the secret. Users never have to see it.
+ */
+export function getRemoteMcpSecret(): string | undefined {
+  return localStorage.getItem(SECRET_KEY) ?? undefined;
+}
+
+function getOrCreateRemoteMcpSecret(): string {
+  const current = getRemoteMcpSecret();
+  if (current) return current;
+
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const secret = btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=/g, "");
+  localStorage.setItem(SECRET_KEY, secret);
+  return secret;
+}
+
+export function newRemoteMcpClient(getSocket: (url: string, protocols: string[]) => WebSocket) {
+  const callback = newCallback<RemoteMcpStatus>();
+  let status: RemoteMcpStatus = "off";
+  let handler: RemoteMcpHandler | undefined;
+  let socket: WebSocket | undefined;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let pingTimer: ReturnType<typeof setInterval> | undefined;
+  let retryCount = 0;
+
+  function setStatus(val: RemoteMcpStatus) {
+    status = val;
+    callback.dispatch(val);
+  }
+
+  function connect(tabId: string, claim: boolean) {
+    dispose();
+    setStatus("connecting");
+
+    const url = `${REMOTE_MCP_HOST.replace(/^http/, "ws")}/tab?tab=${tabId}&claim=${claim ? 1 : 0}`;
+    const ws = getSocket(url, [TAB_PROTOCOL, `${SECRET_PROTOCOL_PREFIX}${getOrCreateRemoteMcpSecret()}`]);
+    socket = ws;
+
+    let opened = false;
+    ws.addEventListener("open", () => {
+      if (socket !== ws) return;
+      opened = true;
+      setStatus("on");
+      pingTimer = setInterval(() => ws.send("ping"), PING_INTERVAL);
+    });
+    ws.addEventListener("message", (e) => {
+      if (socket !== ws || e.data === "pong") return;
+      // The relay accepts this tab only when it's the active one, so the connection is stable when a message arrives.
+      retryCount = 0;
+      ws.send(JSON.stringify(respond(e.data)));
+    });
+    ws.addEventListener("close", (e) => {
+      if (socket !== ws) return;
+      dispose();
+      if (e.code === CLOSE_REPLACED) {
+        sessionStorage.removeItem(TAB_KEY);
+        setStatus("replaced");
+        return;
+      }
+
+      setStatus("connecting");
+      const delay = Math.min(1000 * 2 ** retryCount++, MAX_RETRY_DELAY);
+      // The claim isn't necessary once the relay has accepted it.
+      retryTimer = setTimeout(() => connect(tabId, claim && !opened), delay);
+    });
+  }
+
+  function respond(message: string) {
+    const { id, method } = JSON.parse(message) as { id: string; method: RemoteMcpMethod };
+    try {
+      if (!handler) throw new Error("The app isn't ready.");
+      return { type: "response", id, result: handler(method) };
+    } catch (e: any) {
+      return { type: "response", id, error: e?.message || "Failed to handle the request." };
+    }
+  }
+
+  function dispose() {
+    clearTimeout(retryTimer);
+    clearInterval(pingTimer);
+    const old = socket;
+    socket = undefined;
+    old?.close();
+  }
+
+  return {
+    getStatus: () => status,
+    watch: callback.bind,
+
+    setHandler(val: RemoteMcpHandler): () => void {
+      handler = val;
+      return () => {
+        if (handler === val) handler = undefined;
+      };
+    },
+
+    /**
+     * Moves the access to this tab.
+     */
+    turnOn() {
+      const tabId = generateUuid();
+      sessionStorage.setItem(TAB_KEY, tabId);
+      retryCount = 0;
+      connect(tabId, true);
+    },
+
+    turnOff() {
+      sessionStorage.removeItem(TAB_KEY);
+      dispose();
+      setStatus("off");
+    },
+
+    /**
+     * Restores the access after reloading.
+     * Duplicated tabs inherit "sessionStorage", but they shouldn't take the access from the original.
+     */
+    resume() {
+      const tabId = sessionStorage.getItem(TAB_KEY);
+      if (!tabId || status !== "off") return;
+      if (!isReloaded()) {
+        sessionStorage.removeItem(TAB_KEY);
+        return;
+      }
+      connect(tabId, false);
+    },
+  };
+}
+
+export const remoteMcpClient = newRemoteMcpClient((url, protocols) => new WebSocket(url, protocols));
+
+function isReloaded(): boolean {
+  const [entry] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+  return entry?.type === "reload";
+}
+
+async function postToRelay<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${REMOTE_MCP_HOST}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Failed to connect to the server.");
+  return data;
+}
+
+export function fetchApprovalDetails(request: string): Promise<ApprovalDetails> {
+  return postToRelay("/api/describe", { request });
+}
+
+/**
+ * Returns the URL to go back to the AI client.
+ */
+export async function answerApproval(request: string, allowed: boolean): Promise<string> {
+  const body = allowed ? { request, secret: getRemoteMcpSecret() } : { request };
+  const { redirectTo } = await postToRelay<{ redirectTo: string }>(allowed ? "/api/approve" : "/api/deny", body);
+  return redirectTo;
+}
+
+/**
+ * Every AI client approved in this browser loses the access immediately.
+ */
+export async function disconnectAiClients(): Promise<void> {
+  const secret = getRemoteMcpSecret();
+  if (!secret) return;
+  await postToRelay("/api/disconnect", { secret });
+}

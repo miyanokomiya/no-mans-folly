@@ -18,6 +18,7 @@ export default defineConfig(({ mode }) => ({
       input: {
         index: resolve(dirname, "src", "pages", "index.html"),
         "auth-result": resolve(dirname, "src", "pages", "auth-result", "index.html"),
+        "connect-ai": resolve(dirname, "src", "pages", "connect-ai", "index.html"),
         "privacy-policy": resolve(dirname, "src", "pages", "terms", "privacy-policy", "index.html"),
       },
     },
@@ -86,6 +87,8 @@ export default defineConfig(({ mode }) => ({
     "process.env.ASSETS_PATH": JSON.stringify(process.env.ASSETS_PATH ?? "https://assets.no-mans-folly.com/"),
     "process.env.DOC_PATH": JSON.stringify(process.env.DOC_PATH ?? "https://doc.no-mans-folly.com/"),
     "process.env.API_HOST": JSON.stringify(process.env.API_HOST ?? "http://localhost:8787/"),
+    // The remote MCP feature is hidden unless this is set. e.g. https://example.com
+    "process.env.REMOTE_MCP_HOST": JSON.stringify(process.env.REMOTE_MCP_HOST ?? ""),
     // Dev project: https://console.cloud.google.com/apis/dashboard?project=test-no-mans-folly
     "process.env.GOOGLE_CLIENT_ID": JSON.stringify(
       process.env.GOOGLE_CLIENT_ID ?? "523071152184-qoep1r9m6erdtr75tc31faorivohrpok.apps.googleusercontent.com",

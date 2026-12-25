@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { getRemoteMcpSecret, newRemoteMcpClient } from "./remoteMcp";
+
+class SocketMock extends EventTarget {
+  sent: string[] = [];
+  closed = false;
+  constructor(
+    public url: string,
+    public protocols: string[],
+  ) {
+    super();
+  }
+  send(data: string) {
+    this.sent.push(data);
+  }
+  close() {
+    this.closed = true;
+  }
+  open() {
+    this.dispatchEvent(new Event("open"));
+  }
+  receive(data: unknown) {
+    this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(data) }));
+  }
+  drop(code: number) {
+    this.dispatchEvent(Object.assign(new Event("close"), { code }));
+  }
+}
+
+function setup() {
+  const sockets: SocketMock[] = [];
+  const client = newRemoteMcpClient((url, protocols) => {
+    const socket = new SocketMock(url, protocols);
+    sockets.push(socket);
+    return socket as any;
+  });
+  return { client, sockets };
+}
+
+function mockNavigation(type: string) {
+  vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type } as any]);
+}
+
+describe("newRemoteMcpClient", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  test("should send nothing until it receives a request", () => {
+    const { client, sockets } = setup();
+    const handler = vi.fn(() => ({ name: "a" }));
+    client.setHandler(handler);
+    client.turnOn();
+    expect(client.getStatus()).toBe("connecting");
+    expect(sockets[0].url).toContain("claim=1");
+    expect(sockets[0].protocols[1]).toBe(`secret.${getRemoteMcpSecret()}`);
+    expect(getRemoteMcpSecret()).toMatch(/^[\w-]{43}$/);
+
+    sockets[0].open();
+    expect(client.getStatus()).toBe("on");
+    expect(sockets[0].sent).toEqual([]);
+    expect(handler).not.toHaveBeenCalled();
+
+    sockets[0].receive({ type: "request", id: "1", method: "get-open-diagram" });
+    expect(handler).toHaveBeenCalledWith("get-open-diagram");
+    expect(JSON.parse(sockets[0].sent[0])).toEqual({ type: "response", id: "1", result: { name: "a" } });
+  });
+
+  test("should respond with the error when the handler throws", () => {
+    const { client, sockets } = setup();
+    client.turnOn();
+    sockets[0].open();
+    sockets[0].receive({ type: "request", id: "1", method: "get-open-diagram" });
+    expect(JSON.parse(sockets[0].sent[0]).error).toBe("The app isn't ready.");
+  });
+
+  test("should reconnect without claiming when the connection is lost", () => {
+    const { client, sockets } = setup();
+    client.turnOn();
+    sockets[0].open();
+    sockets[0].drop(1006);
+    expect(client.getStatus()).toBe("connecting");
+    vi.advanceTimersByTime(1000);
+    expect(sockets).toHaveLength(2);
+    expect(sockets[1].url).toContain("claim=0");
+  });
+
+  test("should not reconnect when another tab gets the access", () => {
+    const { client, sockets } = setup();
+    client.turnOn();
+    sockets[0].open();
+    sockets[0].drop(4001);
+    expect(client.getStatus()).toBe("replaced");
+    vi.advanceTimersByTime(1000 * 60 * 10);
+    expect(sockets).toHaveLength(1);
+  });
+
+  test("turnOff: should close the connection and not reconnect", () => {
+    const { client, sockets } = setup();
+    client.turnOn();
+    sockets[0].open();
+    client.turnOff();
+    expect(sockets[0].closed).toBe(true);
+    sockets[0].drop(1000);
+    vi.advanceTimersByTime(1000 * 60 * 10);
+    expect(client.getStatus()).toBe("off");
+    expect(sockets).toHaveLength(1);
+  });
+
+  test("resume: should restore the access only when the tab is reloaded", () => {
+    mockNavigation("reload");
+    setup().client.turnOn();
+
+    const reloaded = setup();
+    reloaded.client.resume();
+    expect(reloaded.sockets[0].url).toContain("claim=0");
+
+    mockNavigation("navigate");
+    const duplicated = setup();
+    duplicated.client.resume();
+    expect(duplicated.sockets).toHaveLength(0);
+    expect(duplicated.client.getStatus()).toBe("off");
+  });
+
+  test("resume: should do nothing when the access hasn't been turned on", () => {
+    mockNavigation("reload");
+    const { client, sockets } = setup();
+    client.resume();
+    expect(sockets).toHaveLength(0);
+    expect(getRemoteMcpSecret()).toBe(undefined);
+  });
+});

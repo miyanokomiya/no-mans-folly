@@ -85,6 +85,10 @@ The workflow relies on the following settings.
 - GitHub: the environment `npm` has a required reviewer, and allows only `main` to be deployed.
 - npm: the package trusts the workflow `publish-mcp.yml` with the environment `npm`, and allows it to run `npm publish`. No token is stored in the repository.
 
+### Remote MCP (prototype)
+AI clients can reach the app via the relay in `remote-mcp` of https://github.com/miyanokomiya/no-mans-folly-workers.
+This feature is hidden unless `REMOTE_MCP_HOST` is set on building the app. See `remote-mcp/README.md` there.
+
 ### Terminology hint
 Terminologies are defined in `src/utils/terminology.ts`.  
 `<AppText>` creates hints for terminologies when the text contains `[[KEYWORD]]` format.
