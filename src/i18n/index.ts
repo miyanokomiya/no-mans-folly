@@ -82,7 +82,7 @@ const en = {
       turn_on: "Turn on in this tab",
       turn_off: "Turn off",
       description:
-        "While this is on, AI clients you allowed can read the names of this diagram and its sheets, and the number of shapes. Data is sent via our server only when they ask, and our server doesn't store it.",
+        "While this is on, AI clients you allowed can read the names of the sheets of this diagram, and the number of shapes in the open sheet. Data is sent via our server only when they ask, and our server doesn't store it.",
       setup: "Turn this on first, then add this address to Claude as a custom connector:",
       disconnect: "Disconnect AI clients",
       disconnect_description: "They can't access any tab of this browser until you allow them again.",
@@ -93,7 +93,7 @@ const en = {
       title: "Allow {{name}} to access No-man's folly?",
       loading: "Loading",
       permission:
-        "It will be able to read the names of the diagram and its sheets, and the number of shapes, in the tab where you turn on AI access.",
+        "It will be able to read the names of the sheets, and the number of shapes in the open sheet, in the tab where you turn on AI access.",
       destination: "Access will be given to:",
       caution: "Allow this only if you have just started connecting from your own AI client.",
       allow: "Allow",
@@ -390,7 +390,7 @@ const ja: TranslationResource = {
       turn_on: "このタブでオンにする",
       turn_off: "オフにする",
       description:
-        "オンの間、許可したAIクライアントがこの図とシートの名前、図形の数を読み取れます。データはAIクライアントが要求したときだけサーバーを経由して送信され、サーバーには保存されません。",
+        "オンの間、許可したAIクライアントがこの図のシートの名前と、開いているシートの図形の数を読み取れます。データはAIクライアントが要求したときだけサーバーを経由して送信され、サーバーには保存されません。",
       setup: "先にこの機能をオンにしてから、次のアドレスをカスタムコネクタとしてClaudeに追加してください。",
       disconnect: "AIクライアントを切断",
       disconnect_description: "再び許可するまで、このブラウザのどのタブにもアクセスできなくなります。",
@@ -401,7 +401,8 @@ const ja: TranslationResource = {
     connect_ai: {
       title: "{{name}}にNo-man's follyへのアクセスを許可しますか？",
       loading: "読み込み中",
-      permission: "AIアクセスをオンにしたタブで、図とシートの名前、図形の数を読み取れるようになります。",
+      permission:
+        "AIアクセスをオンにしたタブで、シートの名前と、開いているシートの図形の数を読み取れるようになります。",
       destination: "アクセスを許可する相手:",
       caution: "自分のAIクライアントから接続を始めた直後の場合のみ許可してください。",
       allow: "許可",
