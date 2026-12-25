@@ -441,7 +441,7 @@ const ja: TranslationResource = {
 
     local_mcp: {
       title: "ローカルMCPサーバー",
-      advanced: "上級者向け: ローカルMCPサーバー",
+      advanced: "Advanced: local MCP server",
       description:
         "このデバイス上のAIアプリが、ローカルMCPサーバーを介してこの図を読み取り、開いているシートを編集できるようになります。読み取られた内容はAIモデルに送信されます。",
       port: "ポート",
