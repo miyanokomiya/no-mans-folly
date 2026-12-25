@@ -52,7 +52,7 @@ The app must be open and connected. Call get_connection_status when it isn't.`;
 
 const REMOTE_INSTRUCTIONS = `Reads and draws diagrams in No-man's folly (no-mans-folly.com), a diagramming app running in the user's browser.
 Use this whenever the user mentions No-man's folly, or asks about the diagram, the sheets or the shapes they have open there.
-The user has to turn on "AI access" in the "MCP" tab of the app. Changes are available only while "Allow editing" is on there as well.
+The user has to turn on "AI access" in the "AI" tab of the app. Changes are available only while "Allow editing" is on there as well.
 Call list_sheets first, and pass the ID of the open sheet to tools that change it. They change nothing when another sheet is open, because the user may have switched sheets or moved the AI access to another tab.`;
 
 const INSTRUCTIONS = `Coordinates are in pixels. X grows to the right and Y grows downward.
@@ -240,7 +240,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
           connected: false,
           steps: [
             "Open No-man's folly in the browser and open a diagram.",
-            'Open the "MCP" tab in the right panel and find "Local MCP server".',
+            'Open the "AI" tab in the right panel and find "Local MCP server". It may be folded under "Advanced".',
             "Enter the port and the token below, then press Connect. Allow access to the local network if the browser asks.",
           ],
           port,

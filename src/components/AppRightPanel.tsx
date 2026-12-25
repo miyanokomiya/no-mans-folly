@@ -1,6 +1,6 @@
+import { AiPanel } from "./AiPanel";
 import { TabPanelItem, TabPanelV } from "./atoms/TabPanelV";
 import { FramePanel } from "./framePanel/FramePanel";
-import { McpPanel } from "./McpPanel";
 import { RealtimePanel } from "./RealtimePanel";
 import { ShapeInspectorPanel } from "./shapeInspectorPanel/ShapeInspectorPanel";
 import { ShapeLibraryPanel } from "./ShapeLibraryPanel";
@@ -25,13 +25,13 @@ export const AppRightPanel: React.FC<Props> = ({ selected, onSelect, sheetLoadFa
     [{ name: "Icons", keepAlive: true }, <ShapeLibraryPanel />],
     [{ name: "Templates", keepAlive: true }, <ShapeTemplatePanel />],
     [{ name: "Realtime" }, <RealtimePanel />],
-    [{ name: "MCP" }, <McpPanel />],
+    [{ name: "AI" }, <AiPanel />],
     [{ name: "Settings" }, <UserSettingPanel />],
   ];
   // Users should be able to stop AI access at any time.
   const availableItems = items.map<TabPanelItem>(([info, panel]) => [
     info,
-    <div className="contents" inert={sheetLoadFailed && info.name !== "MCP"}>
+    <div className="contents" inert={sheetLoadFailed && info.name !== "AI"}>
       {panel}
     </div>,
   ]);

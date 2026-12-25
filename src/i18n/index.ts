@@ -72,26 +72,31 @@ const en = {
 
     remote_mcp: {
       title: "AI access",
+      beta: "Beta",
       status: {
-        off: "Off",
-        connecting: "Connecting",
-        on: "On in this tab",
-        replaced: "Turned on in another tab",
+        connecting: "Connecting…",
+        on: "On in this tab.",
+        replaced: "Turned on in another tab. Turn it on here to use this tab instead.",
       },
-      privacy_notice: "Turning this on lets AI clients you allow receive data of this diagram via our server.",
-      turn_on: "Turn on in this tab",
-      turn_off: "Turn off",
-      description:
-        "While this is on, AI clients you allowed can read all sheets of whatever diagram is open in this tab, and see images of them. What they read is sent to their AI models. Data is sent via our server only when they ask, and our server doesn't store it.",
-      setup:
-        'Turn this on first, then add this address to Claude as a custom connector named "No-man\'s folly". Claude may not find this app by another name. AI apps on this device, such as Claude Code, can use this address as well.',
+      privacy_notice:
+        "Let AI apps you allow, such as Claude, read all sheets of the diagrams you open in this tab. What they read is sent to them through our server, which doesn't store it.",
       editable: "Allow editing",
-      editable_description:
-        '"Undo AI edit" appears at the bottom after AI changes the open sheet. AI can only read while this is off.',
-      disconnect: "Disconnect AI clients",
+      editable_off: "AI can only read while this is off.",
+      editable_on: '"Undo AI edit" appears at the bottom after AI changes the open sheet.',
+      editable_already: '"Allow editing" is on, so they can change the open sheet as well.',
+      how_to_connect: "How to connect",
+      setup: 'Add this address to your AI app, and name it "No-man\'s folly" so that AI can find it.',
+      setup_off:
+        'Turn on AI access first. Then add this address to your AI app, and name it "No-man\'s folly" so that AI can find it.',
+      setup_local:
+        "In Claude, add it as a custom connector. AI apps on this device, such as Claude Code, can use it too.",
+      copy: "Copy",
+      copied: "Copied",
+      copy_failed: "Failed to copy. Select the address and copy it.",
+      disconnect: "Disconnect all AI apps",
       disconnect_description: "They can't access any tab of this browser until you allow them again.",
-      disconnected: "AI clients were disconnected.",
-      disconnect_failed: "Failed to disconnect AI clients. They may still have access. Try again.",
+      disconnected: "AI apps were disconnected.",
+      disconnect_failed: "Failed to disconnect AI apps. They may still have access. Try again.",
     },
     connect_ai: {
       title: "Allow {{name}} to access No-man's folly?",
@@ -104,17 +109,18 @@ const en = {
       unknown: "unknown",
       local_caution: "Never send the address of the next page to anyone, even if it shows an error.",
       caution:
-        "Press Allow only if you have just started connecting from your own AI client. If someone sent you this page, press Deny. Otherwise, they could see or change your diagram.",
+        "Press Allow only if you have just started connecting from your own AI app. If someone sent you this page, press Deny. Otherwise, they could see or change your diagram.",
       allow: "Allow",
       deny: "Deny",
       no_secret:
-        "AI access has never been turned on in this browser. Open No-man's folly in the browser you draw in, turn on AI access in the MCP tab, then connect from the AI client again in the same browser.",
+        'AI access has never been turned on in this browser. Open No-man\'s folly in the browser you draw in, turn on AI access in the "AI" tab, then connect from the AI app again in the same browser.',
     },
 
     local_mcp: {
       title: "Local MCP server",
+      advanced: "Advanced: local MCP server",
       description:
-        "AI clients on this device can read this diagram and edit the open sheet via the local MCP server. What they read is sent to their AI models.",
+        "AI apps on this device can read this diagram and edit the open sheet via the local MCP server. What they read is sent to their AI models.",
       port: "Port",
       token: "Token",
       exclusive: "Connecting to the local MCP server disconnects the realtime room, and vice versa.",
@@ -388,28 +394,32 @@ const ja: TranslationResource = {
 
     remote_mcp: {
       title: "AIアクセス",
+      beta: "ベータ版",
       status: {
-        off: "オフ",
-        connecting: "接続中",
-        on: "このタブでオン",
-        replaced: "別のタブでオン",
+        connecting: "接続中…",
+        on: "このタブでオンになっています。",
+        replaced: "別のタブでオンになっています。このタブで使うには、ここでオンにしてください。",
       },
       privacy_notice:
-        "オンにすると、許可したAIクライアントにこの図のデータがサーバーを経由して送信されるようになります。",
-      turn_on: "このタブでオンにする",
-      turn_off: "オフにする",
-      description:
-        "オンの間、許可したAIクライアントがこのタブで開いているすべての図のシートを読み取り、画像として見ることができます。読み取られた内容はAIモデルに送信されます。データはAIクライアントが要求したときだけサーバーを経由して送信され、サーバーには保存されません。",
-      setup:
-        "先にこの機能をオンにしてから、次のアドレスをカスタムコネクタとしてClaudeに追加してください。コネクタの名前は「No-man's folly」にしてください。別の名前ではClaudeがこのアプリを見つけられないことがあります。Claude Codeなど、このデバイス上のAIアプリでも同じアドレスを使えます。",
+        "Claudeなど、許可したAIアプリが、このタブで開いた図のすべてのシートを読み取れるようになります。読み取られた内容は当サービスのサーバーを経由してAIアプリに送信されますが、サーバーには保存されません。",
       editable: "編集を許可",
-      editable_description:
-        "AIが開いているシートを変更すると、画面下部に「AIの変更を元に戻す」が表示されます。オフの間、AIは読み取りしかできません。",
-      disconnect: "AIクライアントを切断",
+      editable_off: "オフの間、AIは読み取りしかできません。",
+      editable_on: "AIが開いているシートを変更すると、画面下部に「AIの変更を元に戻す」が表示されます。",
+      editable_already: "「編集を許可」がオンのため、AIアプリは開いているシートを変更することもできます。",
+      how_to_connect: "接続方法",
+      setup:
+        "次のアドレスをAIアプリに追加してください。AIがこのアプリを見つけられるように、名前は「No-man's folly」にしてください。",
+      setup_off:
+        "先にAIアクセスをオンにしてから、次のアドレスをAIアプリに追加してください。AIがこのアプリを見つけられるように、名前は「No-man's folly」にしてください。",
+      setup_local:
+        "Claudeでは、カスタムコネクタとして追加します。Claude Codeなど、このデバイス上のAIアプリでも使えます。",
+      copy: "コピー",
+      copied: "コピー済",
+      copy_failed: "コピーできませんでした。アドレスを選択してコピーしてください。",
+      disconnect: "すべてのAIアプリを切断",
       disconnect_description: "再び許可するまで、このブラウザのどのタブにもアクセスできなくなります。",
-      disconnected: "AIクライアントを切断しました。",
-      disconnect_failed:
-        "AIクライアントを切断できませんでした。まだアクセスできる可能性があります。もう一度お試しください。",
+      disconnected: "AIアプリを切断しました。",
+      disconnect_failed: "AIアプリを切断できませんでした。まだアクセスできる可能性があります。もう一度お試しください。",
     },
     connect_ai: {
       title: "{{name}}にNo-man's follyへのアクセスを許可しますか？",
@@ -422,17 +432,18 @@ const ja: TranslationResource = {
       unknown: "不明",
       local_caution: "次に表示されるページのアドレスは、エラーが表示された場合でも、絶対に誰にも送らないでください。",
       caution:
-        "自分のAIクライアントから接続を始めた直後の場合のみ「許可」を押してください。誰かから送られてきたページの場合は「拒否」を押してください。許可すると、その人に図を見られたり、変更されたりするおそれがあります。",
+        "自分のAIアプリから接続を始めた直後の場合のみ「許可」を押してください。誰かから送られてきたページの場合は「拒否」を押してください。許可すると、その人に図を見られたり、変更されたりするおそれがあります。",
       allow: "許可",
       deny: "拒否",
       no_secret:
-        "このブラウザではAIアクセスがオンにされたことがありません。作図に使うブラウザでNo-man's follyを開き、「MCP」タブでAIアクセスをオンにしてから、同じブラウザでAIクライアントから接続し直してください。",
+        "このブラウザではAIアクセスがオンにされたことがありません。作図に使うブラウザでNo-man's follyを開き、「AI」タブでAIアクセスをオンにしてから、同じブラウザでAIアプリから接続し直してください。",
     },
 
     local_mcp: {
       title: "ローカルMCPサーバー",
+      advanced: "Advanced: local MCP server",
       description:
-        "このデバイス上のAIクライアントが、ローカルMCPサーバーを介してこの図を読み取り、開いているシートを編集できるようになります。読み取られた内容はAIモデルに送信されます。",
+        "このデバイス上のAIアプリが、ローカルMCPサーバーを介してこの図を読み取り、開いているシートを編集できるようになります。読み取られた内容はAIモデルに送信されます。",
       port: "ポート",
       token: "トークン",
       exclusive: "ローカルMCPサーバーに接続するとリアルタイムのルームは切断されます。逆の場合も同様です。",

@@ -10,11 +10,14 @@ import {
 } from "../composables/realtime/remoteMcp";
 import { GetAppStateContext } from "../contexts/AppContext";
 import { useRemoteMcpStatus } from "../hooks/remoteMcp";
-import { FormButton } from "./atoms/buttons/FormButton";
-import { InlineField } from "./atoms/InlineField";
-import { ToggleInput } from "./atoms/inputs/ToggleInput";
+import { DisclosureField } from "./atoms/DisclosureField";
+import { SwitchInput } from "./atoms/inputs/SwitchInput";
 
-export const RemoteMcpPanel: React.FC = () => {
+interface Props {
+  badge?: React.ReactNode;
+}
+
+export const RemoteMcpPanel: React.FC<Props> = ({ badge }) => {
   const { t } = useTranslation();
   const getCtx = useContext(GetAppStateContext);
   const status = useRemoteMcpStatus();
@@ -26,6 +29,9 @@ export const RemoteMcpPanel: React.FC = () => {
   }, []);
   useEffect(() => watchRemoteMcpEditable(() => setEditable(isRemoteMcpEditable())), []);
   const active = status === "on" || status === "connecting";
+  // Keep the guide open after turning the access off. Otherwise, "Disconnect" would disappear right after it's pressed.
+  const [guideOpen, setGuideOpen] = useState(active);
+  if (active && !guideOpen) setGuideOpen(true);
 
   const handleDisconnect = useCallback(async () => {
     setDisconnecting(true);
@@ -41,43 +47,93 @@ export const RemoteMcpPanel: React.FC = () => {
     }
   }, [getCtx, t]);
 
+  const handleAccessChange = useCallback((val: boolean) => {
+    if (val) {
+      remoteMcpClient.turnOn();
+    } else {
+      remoteMcpClient.turnOff();
+    }
+  }, []);
+
   return (
-    <div className="flex flex-col gap-1">
-      <h3 className="text-lg font-bold">{t("remote_mcp.title")}</h3>
-      <InlineField label="Status">
-        <span>{t(`remote_mcp.status.${status}`)}</span>
-      </InlineField>
-      <p>
-        {t("remote_mcp.privacy_notice")}{" "}
+    <>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2">
+          <h3 className="text-lg font-bold">{t("remote_mcp.title")}</h3>
+          {badge}
+          <div className="ml-auto">
+            <SwitchInput value={active} onChange={handleAccessChange} label={t("remote_mcp.title")} />
+          </div>
+        </div>
+        <p role="status" className="font-semibold">
+          {status === "off" ? "" : t(`remote_mcp.status.${status}`)}
+        </p>
+        {active ? undefined : <p>{t("remote_mcp.privacy_notice")}</p>}
+        {!active && editable ? <p>{t("remote_mcp.editable_already")}</p> : undefined}
         <a
           href="/terms/privacy-policy/#ai-access"
           target="_blank"
           rel="noopener"
-          className="text-blue-500 underline font-semibold"
+          className="self-start text-blue-500 underline"
         >
           {t("app.privacy_policy")}
         </a>
-      </p>
+      </div>
       {active ? (
-        <FormButton variant="delete" onClick={remoteMcpClient.turnOff}>
-          {t("remote_mcp.turn_off")}
-        </FormButton>
-      ) : (
-        <FormButton variant="submit" onClick={remoteMcpClient.turnOn}>
-          {t("remote_mcp.turn_on")}
-        </FormButton>
-      )}
-      <p>{t("remote_mcp.description")}</p>
-      <p>{t("remote_mcp.setup")}</p>
-      <p className="p-1 border rounded-xs bg-white break-all select-all">{getRemoteMcpURL()}</p>
-      <InlineField label={t("remote_mcp.editable")}>
-        <ToggleInput value={editable} onChange={handleEditableChange} />
-      </InlineField>
-      <p>{t("remote_mcp.editable_description")}</p>
-      <FormButton variant="delete" onClick={handleDisconnect} disabled={disconnecting}>
-        {t("remote_mcp.disconnect")}
-      </FormButton>
-      <p>{t("remote_mcp.disconnect_description")}</p>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold">{t("remote_mcp.editable")}</span>
+            <div className="ml-auto">
+              <SwitchInput value={editable} onChange={handleEditableChange} label={t("remote_mcp.editable")} />
+            </div>
+          </div>
+          <p>{t(editable ? "remote_mcp.editable_on" : "remote_mcp.editable_off")}</p>
+        </div>
+      ) : undefined}
+      <DisclosureField label={t("remote_mcp.how_to_connect")} storageKey="ai-panel-connect" defaultOpen={guideOpen}>
+        <p>{t(active ? "remote_mcp.setup" : "remote_mcp.setup_off")}</p>
+        <CopyableAddress value={getRemoteMcpURL()} />
+        <p>{t("remote_mcp.setup_local")}</p>
+        <button
+          type="button"
+          className="self-start text-sm text-red-600 underline disabled:opacity-50"
+          onClick={handleDisconnect}
+          disabled={disconnecting}
+        >
+          {t("remote_mcp.disconnect")}
+        </button>
+        <p className="text-sm">{t("remote_mcp.disconnect_description")}</p>
+      </DisclosureField>
+    </>
+  );
+};
+
+const CopyableAddress: React.FC<{ value: string }> = ({ value }) => {
+  const { t } = useTranslation();
+  const getCtx = useContext(GetAppStateContext);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const handleCopy = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+    } catch {
+      getCtx().showToastMessage({ type: "error", text: t("remote_mcp.copy_failed") });
+    }
+  }, [value, getCtx, t]);
+
+  return (
+    <div className="flex items-stretch gap-1">
+      <span className="flex-1 p-1 border rounded-xs bg-white break-all select-all">{value}</span>
+      <button type="button" className="px-2 border rounded-xs hover:bg-gray-200" onClick={handleCopy}>
+        {t(copied ? "remote_mcp.copied" : "remote_mcp.copy")}
+      </button>
     </div>
   );
 };

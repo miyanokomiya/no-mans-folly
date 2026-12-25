@@ -186,12 +186,14 @@ function App() {
     return Object.values(saving).some((v) => v);
   }, [saving]);
 
-  const [rightPanel, setRightPanel] = useLocalStorageAdopter({
+  const [storedRightPanel, setRightPanel] = useLocalStorageAdopter({
     key: "right_panel",
     version: "1",
     initialValue: "",
     duration: 100,
   });
+  // "AI" used to be "MCP".
+  const rightPanel = storedRightPanel === "MCP" ? "AI" : storedRightPanel;
   const rightPanelWidth = 300;
   const canvasStyle = rightPanel ? { width: `calc(100% - ${rightPanelWidth}px)` } : { width: "" };
   const floatRightPanelStyle = rightPanel ? { transform: `translateX(${-rightPanelWidth}px)` } : {};
@@ -203,7 +205,7 @@ function App() {
   );
 
   const handleRealtimeClick = useCallback(() => {
-    setRightPanel(websocketKind === "local-mcp" ? "MCP" : "Realtime");
+    setRightPanel(websocketKind === "local-mcp" ? "AI" : "Realtime");
   }, [setRightPanel, websocketKind]);
 
   const closeDialog = useCallback(() => {
