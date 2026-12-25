@@ -85,9 +85,8 @@ const en = {
       editable_on: '"Undo AI edit" appears at the bottom after AI changes the open sheet.',
       editable_already: '"Allow editing" is on, so they can change the open sheet as well.',
       how_to_connect: "How to connect",
-      setup: 'Add this address to your AI app, and name it "No-man\'s folly" so that AI can find it.',
-      setup_off:
-        'Turn on AI access first. Then add this address to your AI app, and name it "No-man\'s folly" so that AI can find it.',
+      setup: "Add this address to your AI app.",
+      setup_off: "Turn on AI access first. Then add this address to your AI app.",
       setup_local:
         "In Claude, add it as a custom connector. AI apps on this device, such as Claude Code, can use it too.",
       copy: "Copy",
@@ -407,10 +406,8 @@ const ja: TranslationResource = {
       editable_on: "AIが開いているシートを変更すると、画面下部に「AIの変更を元に戻す」が表示されます。",
       editable_already: "「編集を許可」がオンのため、AIアプリは開いているシートを変更することもできます。",
       how_to_connect: "接続方法",
-      setup:
-        "次のアドレスをAIアプリに追加してください。AIがこのアプリを見つけられるように、名前は「No-man's folly」にしてください。",
-      setup_off:
-        "先にAIアクセスをオンにしてから、次のアドレスをAIアプリに追加してください。AIがこのアプリを見つけられるように、名前は「No-man's folly」にしてください。",
+      setup: "次のアドレスをAIアプリに追加してください。",
+      setup_off: "先にAIアクセスをオンにしてから、次のアドレスをAIアプリに追加してください。",
       setup_local:
         "Claudeでは、カスタムコネクタとして追加します。Claude Codeなど、このデバイス上のAIアプリでも使えます。",
       copy: "コピー",
