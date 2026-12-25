@@ -100,6 +100,12 @@ describe("useLocalMcpSheetRequests", () => {
     expect(fn).not.toHaveBeenCalled();
   });
 
+  test("should reject when the open sheet couldn't be loaded", async () => {
+    const { handlers, load } = setup();
+    await load("a", { loadFailed: true });
+    await expect(handlers.openSheet("a")).rejects.toThrow("couldn't load");
+  });
+
   test("should return to the previous sheet when loading failed", async () => {
     const { sheetStore, handlers, load } = setup();
     const result = track(handlers.openSheet("b"));

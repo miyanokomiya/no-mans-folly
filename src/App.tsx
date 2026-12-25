@@ -53,6 +53,7 @@ function App() {
     aiUndoManager,
     ready,
     savePending,
+    mergePending,
     saving,
     openSheet,
     sheetLoadFailed,
@@ -312,7 +313,7 @@ function App() {
   const hasShape = useHasShape(shapeStore);
   const hasMultipleSheet = useHasMultipleSheet(sheetStore);
   const hasTemporaryDiagram = !workspaceType && (hasShape || hasMultipleSheet);
-  const saveProcessingFlag = !!workspaceType && (savePendingFlag || savingFlag);
+  const saveProcessingFlag = !!workspaceType && (savePendingFlag || savingFlag || mergePending);
   const debug = useSyncExternalStore(userSetting.watch, () => userSetting.getState().debug);
   useUnloadWarning(!debug && (saveProcessingFlag || hasTemporaryDiagram));
 

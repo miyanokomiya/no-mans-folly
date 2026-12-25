@@ -90,6 +90,25 @@ describe("newSheetUpdateMerger", () => {
     expect(await read()).toEqual({ original: 1, x: 1, y: 1 });
   });
 
+  test("should skip malformed updates, and tell whether any update isn't saved yet", async () => {
+    const { fileAccess } = await setup();
+    const onPendingChange = vi.fn();
+    const merger = newSheetUpdateMerger({
+      fileAccess,
+      intervals: INTERVALS,
+      trackSave: async (save) => void (await save),
+      onPendingChange,
+    });
+    merger.add("a", new Uint8Array([255, 255]));
+    merger.add("a", getUpdate("x"));
+    expect(onPendingChange).toHaveBeenLastCalledWith(true);
+    await merger.flush();
+    expect(onPendingChange).toHaveBeenLastCalledWith(false);
+    const doc = new Y.Doc();
+    await fileAccess.openSheet("a", doc);
+    expect(doc.getMap("m").toJSON()).toEqual({ original: 1, x: 1 });
+  });
+
   test("should keep updates of the held sheet until it's released", async () => {
     const { merger, read } = await setup();
     merger.hold("a");

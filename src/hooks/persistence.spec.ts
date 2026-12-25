@@ -63,7 +63,7 @@ async function setup() {
     open,
     openWorkspace: () => act(async () => void (await result.current.openDiagramFromWorkspace())),
     setBroken: (id?: string) => (broken = id),
-    wait: () => act(async () => void (await vi.advanceTimersByTimeAsync(10000))),
+    wait: () => act(async () => void (await vi.advanceTimersByTimeAsync(30000))),
     getIds: () => result.current.shapeStore.getEntities().map((s) => s.id),
   };
 }
@@ -107,6 +107,10 @@ describe("usePersistence", () => {
     expect(result.current.sheetLoadFailed).toBe(false);
     // Changes that reached the sheet in the meantime are merged.
     expect(getIds()).toEqual(["b_original", "x"]);
+    // They're saved in the same way as the user's changes, but aren't targets of undo.
+    expect(result.current.savePending.sheet).toBe(true);
+    expect(result.current.undoManager.canUndo()).toBe(false);
+    await wait();
     expect(await readIds("b")).toEqual(["b_original", "x"]);
 
     act(() => result.current.shapeStore.addEntity(newShape("y")));
@@ -132,5 +136,39 @@ describe("usePersistence", () => {
     await wait();
     expect(await readIds("b")).toEqual(["b_original", "remote"]);
     expect(await readIds("a")).toEqual(["a_original"]);
+  });
+
+  test("should not lose changes when sheets are switched while saving merged one", async () => {
+    const { result, fileAccess, readIds, open, openWorkspace, setBroken, wait } = await setup();
+    await openWorkspace();
+    setBroken("b");
+    await open("b");
+    act(() => result.current.shapeStore.addEntity(newShape("remote")));
+    setBroken();
+    await act(async () => result.current.retryOpenSheet());
+
+    const save = fileAccess.overwriteSheetDoc;
+    vi.spyOn(fileAccess, "overwriteSheetDoc").mockImplementation(async (id, doc) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      return save(id, doc);
+    });
+    act(() => result.current.shapeStore.addEntity(newShape("x")));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5100)));
+    await act(async () => {
+      const opening = result.current.openSheet("a");
+      await vi.advanceTimersByTimeAsync(5000);
+      await opening;
+    });
+    await wait();
+    expect(await readIds("b")).toEqual(["b_original", "remote", "x"]);
+  });
+
+  test("should open a blank sheet after disconnecting the workspace that is unavailable", async () => {
+    const { result, fileAccess, openWorkspace } = await setup();
+    await openWorkspace();
+    vi.mocked(fileAccess.openSheet).mockRejectedValue(new Error("gone"));
+    await act(async () => result.current.clearDiagram());
+    expect(result.current.sheetLoadFailed).toBe(false);
+    expect(result.current.ready).toBe(true);
   });
 });

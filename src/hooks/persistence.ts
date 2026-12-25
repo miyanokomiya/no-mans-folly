@@ -22,10 +22,12 @@ import {
 } from "../composables/realtime/websocketChannel";
 import { newLocalMcpUndoManager } from "../composables/realtime/localMcpUndo";
 import { newFileInMemoryAccess } from "../composables/fileInMemoryAccess";
-import { newSheetUpdateMerger } from "../composables/sheetUpdateMerger";
+import { applyUpdates, newSheetUpdateMerger } from "../composables/sheetUpdateMerger";
 import { i18n } from "../i18n";
 
 const INDEXEDDB_DIAGRAM_KEY = "test-project-diagram";
+// This has to be different from external ones so that the updates are saved.
+const HELD_UPDATE_ORIGIN = "held-update";
 const SYNC_THROTTLE_INTERVALS = [5000, 20000, 40000, 60000];
 
 const { indexedDBMode } = newFeatureFlags();
@@ -47,6 +49,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   const [sheetLoadFailed, setSheetLoadFailed] = useState(false);
   const [savePending, setSavePending] = useState({ diagram: false, sheet: false });
   const [syncStatus, setSyncStatus] = useState<"ok" | "autherror" | "unknownerror">("ok");
+  const [mergePending, setMergePending] = useState(false);
   const [saving, setSaving] = useState({ diagram: false, sheet: false });
 
   // The latest sheet requested to open. Older requests in progress should be discarded.
@@ -236,6 +239,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       intervals: SYNC_THROTTLE_INTERVALS,
       trackSave: trackSheetSave,
       onSaved: saveIndexeddbPersistence,
+      onPendingChange: setMergePending,
     });
   }, [activeFileAccess, trackSheetSave]);
 
@@ -268,6 +272,10 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     };
 
     sheetDoc.on("update", fn);
+    if (!sheetLoadFailed) {
+      // Updates can remain when the file couldn't be loaded before.
+      applyUpdates(sheetDoc, sheetUpdateMerger.take(getSheetId(sheetDoc)), HELD_UPDATE_ORIGIN);
+    }
     return () => {
       sheetDoc.off("update", fn);
       saveSheetUpdateThrottle.flush();
@@ -328,13 +336,18 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   const flushSaveThrottles = useCallback(async () => {
     await saveDiagramUpdateThrottle.flush();
     await saveSheetUpdateThrottle.flush();
+    // The merger reads files, so that saves in progress have to finish first.
+    await Promise.allSettled(runningSheetSaves);
     await sheetUpdateMerger.flush();
     setSavePending({ diagram: false, sheet: false });
     setSaving({ diagram: false, sheet: false });
-  }, [saveDiagramUpdateThrottle, saveSheetUpdateThrottle, sheetUpdateMerger]);
+  }, [saveDiagramUpdateThrottle, saveSheetUpdateThrottle, sheetUpdateMerger, runningSheetSaves]);
 
+  /**
+   * Set "blank" true when the sheet has just been created and doesn't belong to the current workspace.
+   */
   const initSheet = useCallback(
-    async (sheetId: string) => {
+    async (sheetId: string, blank = false) => {
       const request = { sheetId };
       sheetRequestRef.current = request;
       sheetUpdateMerger.hold(sheetId);
@@ -349,7 +362,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       let nextSheetDoc = createSheetDoc(sheetId);
       let failed = false;
 
-      if (activeFileAccess.hasHandle()) {
+      if (!blank && activeFileAccess.hasHandle()) {
         setReady(false);
         try {
           await activeFileAccess.openSheet(sheetId, nextSheetDoc);
@@ -364,19 +377,6 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
           // The file may have been applied halfway.
           nextSheetDoc.destroy();
           nextSheetDoc = createSheetDoc(sheetId);
-        }
-
-        // Updates can remain when the file couldn't be loaded before.
-        const updates = !failed && isLatest() ? sheetUpdateMerger.take(sheetId) : [];
-        if (updates.length > 0) {
-          updates.forEach((update) => Y.applyUpdate(nextSheetDoc, update));
-          try {
-            await trackSheetSave(activeFileAccess.overwriteSheetDoc(sheetId, nextSheetDoc));
-          } catch (e) {
-            updates.forEach((update) => sheetUpdateMerger.add(sheetId, update));
-            handleSyncError(e);
-            console.error("Failed to sync sheet: ", sheetId, e);
-          }
         }
         setReady(true);
       }
@@ -404,15 +404,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         documentStore: newDocumentStore({ ydoc: nextSheetDoc }),
       });
     },
-    [
-      activeFileAccess,
-      handleSyncError,
-      flushSaveThrottles,
-      workspaceType,
-      runningSheetSaves,
-      sheetUpdateMerger,
-      trackSheetSave,
-    ],
+    [activeFileAccess, handleSyncError, flushSaveThrottles, workspaceType, runningSheetSaves, sheetUpdateMerger],
   );
 
   /**
@@ -534,7 +526,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     }
 
     const sheet = sheetStore.getSelectedSheet()!;
-    await initSheet(sheet.id);
+    await initSheet(sheet.id, true);
 
     setDbProviderDiagram(provider);
     setDiagramDoc(nextDiagramDoc);
@@ -667,6 +659,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     aiUndoManager,
     ready,
     savePending,
+    mergePending,
     saveToWorkspace,
     flushSaveThrottles,
     ...diagramStores,
@@ -729,7 +722,7 @@ function createSheetDoc(sheetId: string): Y.Doc {
 }
 
 function getSheetId(sheetDoc: Y.Doc): string {
-  return sheetDoc.meta.sheetId;
+  return sheetDoc.meta?.sheetId;
 }
 
 // When doc update is originated by external sync process, it shouldn't trigger persistence.

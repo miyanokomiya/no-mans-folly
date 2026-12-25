@@ -8,18 +8,24 @@ type Option = {
   /** Lets the caller know running saves. */
   trackSave: (save: Promise<unknown>) => Promise<void>;
   onSaved?: (sheetId: string, doc: Y.Doc) => Promise<void>;
+  /** "pending" is true while any update isn't saved yet. */
+  onPendingChange?: (pending: boolean) => void;
 };
 
 /**
  * Merges updates into the files of sheets that aren't open in the app.
  * When a file can't be loaded or saved, it's left as it is and its updates are kept to try again later.
  */
-export function newSheetUpdateMerger({ fileAccess, intervals, trackSave, onSaved }: Option) {
+export function newSheetUpdateMerger({ fileAccess, intervals, trackSave, onSaved, onPendingChange }: Option) {
   const updatesMap = new Map<string, Uint8Array[]>();
   const throttleMap = new Map<string, ReturnType<typeof newLeveledThrottle>>();
   // Merging the same sheet concurrently could lose either of the updates.
   const runningMap = new Map<string, Promise<void>>();
   let heldSheetId: string | undefined;
+
+  function notifyPending() {
+    onPendingChange?.(updatesMap.size > 0 || runningMap.size > 0);
+  }
 
   async function merge(sheetId: string) {
     if (!updatesMap.has(sheetId)) return;
@@ -37,7 +43,7 @@ export function newSheetUpdateMerger({ fileAccess, intervals, trackSave, onSaved
     const doc = new Y.Doc();
     try {
       if (!(await fileAccess.openSheet(sheetId, doc))) throw new Error("The workspace isn't available.");
-      updates.forEach((update) => Y.applyUpdate(doc, update));
+      applyUpdates(doc, updates);
       if (!(await fileAccess.overwriteSheetDoc(sheetId, doc))) throw new Error("The workspace isn't available.");
     } catch (e) {
       console.error("Failed to merge sheet: ", sheetId, e);
@@ -60,6 +66,7 @@ export function newSheetUpdateMerger({ fileAccess, intervals, trackSave, onSaved
       .catch((e) => console.error("Failed to merge sheet: ", sheetId, e))
       .finally(() => {
         if (runningMap.get(sheetId) === current) runningMap.delete(sheetId);
+        notifyPending();
       });
     runningMap.set(sheetId, current);
     return current;
@@ -77,6 +84,7 @@ export function newSheetUpdateMerger({ fileAccess, intervals, trackSave, onSaved
   function add(sheetId: string, update: Uint8Array) {
     updatesMap.set(sheetId, [...(updatesMap.get(sheetId) ?? []), update]);
     schedule(sheetId);
+    notifyPending();
   }
 
   /**
@@ -85,6 +93,7 @@ export function newSheetUpdateMerger({ fileAccess, intervals, trackSave, onSaved
   function take(sheetId: string): Uint8Array[] {
     const updates = updatesMap.get(sheetId) ?? [];
     updatesMap.delete(sheetId);
+    notifyPending();
     return updates;
   }
 
@@ -101,4 +110,17 @@ export function newSheetUpdateMerger({ fileAccess, intervals, trackSave, onSaved
   }
 
   return { add, take, hold, flush };
+}
+
+/**
+ * Skips malformed updates so that they don't prevent others from being applied.
+ */
+export function applyUpdates(doc: Y.Doc, updates: Uint8Array[], origin?: string) {
+  for (const update of updates) {
+    try {
+      Y.applyUpdate(doc, update, origin);
+    } catch (e) {
+      console.error("Failed to apply the update", e);
+    }
+  }
 }

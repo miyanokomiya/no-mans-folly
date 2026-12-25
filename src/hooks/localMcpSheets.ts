@@ -66,7 +66,10 @@ export function useLocalMcpSheetRequests(option: Option) {
 
       async function openSheet(id: string) {
         const previousId = sheetStore.getSelectedSheet()?.id;
-        if (previousId === id) return;
+        if (previousId === id) {
+          if (optionRef.current.loadFailed) throw new Error("The app couldn't load this sheet from the storage.");
+          return;
+        }
 
         sheetStore.selectSheet(id);
         await waitForSheet();
