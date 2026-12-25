@@ -11,17 +11,25 @@ const REMOTE_MCP_HOST = (process.env.REMOTE_MCP_HOST ?? "").replace(/\/$/, "");
 const TAB_PROTOCOL = "no-mans-folly-remote-mcp";
 const SECRET_PROTOCOL_PREFIX = "secret.";
 const CLOSE_REPLACED = 4001;
+const CLOSE_REVOKED = 4003;
 
 const SECRET_KEY = "remote_mcp_secret";
 const TAB_KEY = "remote_mcp_tab";
+const EDITABLE_KEY = "remote_mcp_editable";
 const PING_INTERVAL = 1000 * 50;
 const PONG_TIMEOUT = 1000 * 10;
 const MAX_RETRY_DELAY = 1000 * 30;
 const STABLE_DURATION = 1000 * 10;
+// AI clients can't read results as large as this anyway.
+const MAX_RESPONSE_LENGTH = 5_000_000;
 
 export type RemoteMcpStatus = "off" | "connecting" | "on" | "replaced";
-export type RemoteMcpMethod = "get-open-diagram";
-export type RemoteMcpHandler = (method: RemoteMcpMethod) => unknown;
+/**
+ * The signal is aborted when the connection that the call came from is lost.
+ * AI clients are told that the call failed then, so it shouldn't change anything after that.
+ */
+export type RemoteMcpHandler = (name: string, args: unknown, signal: AbortSignal) => Promise<unknown>;
+type RemoteMcpRequest = { type: "request"; id: string; method: "call-tool"; name: string; args?: unknown };
 
 export type ApprovalDetails = { clientName: string; clientDomain?: string; redirectHost: string };
 
@@ -38,6 +46,33 @@ export function getRemoteMcpURL(): string {
  */
 export function getRemoteMcpSecret(): string | undefined {
   return localStorage.getItem(SECRET_KEY) ?? undefined;
+}
+
+/**
+ * AI clients can only read until the user allows editing.
+ */
+export function isRemoteMcpEditable(): boolean {
+  return localStorage.getItem(EDITABLE_KEY) === "1";
+}
+
+export function setRemoteMcpEditable(val: boolean) {
+  if (val) {
+    localStorage.setItem(EDITABLE_KEY, "1");
+  } else {
+    localStorage.removeItem(EDITABLE_KEY);
+  }
+}
+
+/**
+ * The setting is shared by all tabs. The callback is called when it's changed in another tab.
+ */
+export function watchRemoteMcpEditable(callback: () => void) {
+  const handle = (e: StorageEvent) => {
+    // The key is null when everything is cleared.
+    if (e.key === EDITABLE_KEY || e.key === null) callback();
+  };
+  window.addEventListener("storage", handle);
+  return () => window.removeEventListener("storage", handle);
 }
 
 function getOrCreateRemoteMcpSecret(): string {
@@ -58,6 +93,7 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
   let status: RemoteMcpStatus = "off";
   let handler: RemoteMcpHandler | undefined;
   let socket: WebSocket | undefined;
+  let abort: AbortController | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let pingTimer: ReturnType<typeof setInterval> | undefined;
   let pongTimer: ReturnType<typeof setTimeout> | undefined;
@@ -77,6 +113,7 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
     const url = `${REMOTE_MCP_HOST.replace(/^http/, "ws")}/tab?tab=${tabId}&claim=${claim ? 1 : 0}`;
     const ws = getSocket(url, [TAB_PROTOCOL, `${SECRET_PROTOCOL_PREFIX}${getOrCreateRemoteMcpSecret()}`]);
     socket = ws;
+    const { signal } = (abort = new AbortController());
 
     let openedAt: number | undefined;
     ws.addEventListener("open", () => {
@@ -90,7 +127,7 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
       // Any message proves that the connection is alive.
       clearPongTimer();
       if (e.data === "pong") return;
-      ws.send(JSON.stringify(respond(e.data)));
+      respond(ws, e.data, signal);
     });
     ws.addEventListener("close", (e) => {
       if (socket !== ws) return;
@@ -98,6 +135,12 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
       if (e.code === CLOSE_REPLACED) {
         sessionStorage.removeItem(TAB_KEY);
         setStatus("replaced");
+        return;
+      }
+      if (e.code === CLOSE_REVOKED) {
+        // AI clients were disconnected in another tab.
+        sessionStorage.removeItem(TAB_KEY);
+        setStatus("off");
         return;
       }
 
@@ -133,13 +176,24 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
     pongTimer = undefined;
   }
 
-  function respond(message: string) {
-    const { id, method } = JSON.parse(message) as { id: string; method: RemoteMcpMethod };
+  async function respond(ws: WebSocket, message: string, signal: AbortSignal) {
+    const req = JSON.parse(message) as RemoteMcpRequest;
+    const { id } = req;
+    // Some tools take time. This tells the relay that this tab is alive.
+    ws.send(JSON.stringify({ type: "accepted", id }));
+    const res = await getResponse(req, signal);
+    if (socket === ws) ws.send(res);
+  }
+
+  async function getResponse({ id, method, name, args }: RemoteMcpRequest, signal: AbortSignal): Promise<string> {
     try {
+      if (method !== "call-tool") throw new Error("This request isn't supported. Reload the app to update it.");
       if (!handler) throw new Error("The app isn't ready.");
-      return { type: "response", id, result: handler(method) };
+      const res = JSON.stringify({ type: "response", id, result: await handler(name, args, signal) });
+      if (res.length > MAX_RESPONSE_LENGTH) throw new Error("The result is too large. Request a smaller part of it.");
+      return res;
     } catch (e: any) {
-      return { type: "response", id, error: e?.message || "Failed to handle the request." };
+      return JSON.stringify({ type: "response", id, error: e?.message || "Failed to handle the request." });
     }
   }
 
@@ -149,6 +203,7 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
     clearPongTimer();
     retry = undefined;
     checkAlive = undefined;
+    abort?.abort();
     const old = socket;
     socket = undefined;
     old?.close();

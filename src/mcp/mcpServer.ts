@@ -3,7 +3,6 @@ import * as z from "zod";
 import type * as Y from "yjs";
 import type { AppBridge } from "./appBridge";
 import { CONNECTOR_HEADS, type ConnectorHeadName, LABEL_PLACEMENT_NAMES, SIDES } from "./connector";
-import { saveExportedSvg } from "./exportFile";
 import { DEFAULT_ICON_LABEL_WIDTH, DEFAULT_ICON_SIZE } from "./icon";
 import { ICON_SETS, type IconLibrary } from "./iconLibrary";
 import { LAYOUT_ALIGNS, LAYOUT_DIRECTIONS, LAYOUT_JUSTIFIES } from "./layout";
@@ -22,20 +21,41 @@ import { LINE_STYLES, type LineStyleName } from "./style";
 import { LIST_TYPES } from "./text";
 import { TREE_DIRECTION_NAMES } from "./tree";
 
+/** What tools need from the app. */
+export type ToolBridge = Omit<AppBridge, "close"> & {
+  /** Saves assets in the workspace before shapes refer to them. */
+  saveAssets?: (assetIds: string[]) => Promise<void>;
+};
+
 type Option = {
-  bridge: AppBridge;
+  bridge: ToolBridge;
   icons: IconLibrary;
-  port: number;
-  token: string;
-  exportDir: string;
   version: string;
+  /** Specified when this server runs on the user's device, separately from the app. */
+  local?: {
+    port: number;
+    token: string;
+    /** Returns the path of the file. */
+    saveSvg: (sheetName: string, svg: string) => string;
+  };
+  /**
+   * Specified when this server runs in the app, and AI clients reach it via the relay.
+   * The user can move the AI access to another tab at any time, so each edit has to name its target.
+   */
+  remote?: { assertEditable: () => void };
 };
 
 const MAX_INLINE_SVG_LENGTH = 200000;
 
-const INSTRUCTIONS = `Reads and draws diagrams in No-man's folly, a diagramming app running in the user's browser.
-The app must be open and connected. Call get_connection_status when it isn't.
-Coordinates are in pixels. X grows to the right and Y grows downward.
+const LOCAL_INSTRUCTIONS = `Reads and draws diagrams in No-man's folly, a diagramming app running in the user's browser.
+The app must be open and connected. Call get_connection_status when it isn't.`;
+
+const REMOTE_INSTRUCTIONS = `Reads and draws diagrams in No-man's folly (no-mans-folly.com), a diagramming app running in the user's browser.
+Use this whenever the user mentions No-man's folly, or asks about the diagram, the sheets or the shapes they have open there.
+The user has to turn on "AI access" in the "MCP" tab of the app. Changes are available only while "Allow editing" is on there as well.
+Call list_sheets first, and pass the ID of the open sheet to tools that change it. They change nothing when another sheet is open, because the user may have switched sheets or moved the AI access to another tab.`;
+
+const INSTRUCTIONS = `Coordinates are in pixels. X grows to the right and Y grows downward.
 Read the open sheet before adding or updating shapes to avoid overlapping existing ones.
 Prefer layouts to calculating coordinates when shapes are in rows or columns, and treeNodes for org charts, mind maps and other trees. The app arranges them, and keeps them arranged when their content changes.
 For cloud architectures, use icons of AWS and Google Cloud: find their names with find_icons, and place them with icons of add_shapes.
@@ -177,39 +197,58 @@ const connectorSchema = {
   ...strokeSchema,
 };
 
-export function newMcpServer({ bridge, icons, port, token, exportDir, version }: Option): McpServer {
+export function newMcpServer({ bridge, icons, version, local, remote }: Option): McpServer {
   // Clients can call tools in parallel, but each edit has to be based on the result of the previous one.
   const queue = newTaskQueue();
-  const editOpenSheet: typeof editSheet = (...args) => queue(() => editSheet(...args));
+  const queueEdit = <T>(task: () => Promise<T>, cancelReason?: string) =>
+    queue(async () => {
+      remote?.assertEditable();
+      return task();
+    }, cancelReason);
+  const editOpenSheet = <T extends { update: Uint8Array }>(
+    sheetId: string | undefined,
+    edit: (doc: Y.Doc) => T | Promise<T>,
+    isApplied?: (latest: Y.Doc, result: T) => boolean,
+  ) => queueEdit(() => editSheet(bridge, sheetId, edit, isApplied));
   // Following calls that are already waiting are likely to be intended for the sheet to open.
   const switchSheet = <T>(task: () => Promise<T>) =>
-    queue(task, "Nothing was changed because the preceding call failed to open the sheet.");
+    queueEdit(task, "Nothing was changed because the preceding call failed to open the sheet.");
+  // This is always undefined on the local server, because it controls only one tab that the user connected.
+  const targetSchema = (remote
+    ? { sheetId: z.string().describe("ID of the sheet that is open now. The call fails when another sheet is open") }
+    : {}) as unknown as { sheetId: z.ZodOptional<z.ZodString> };
 
-  const server = new McpServer({ name: "no-mans-folly", version }, { instructions: INSTRUCTIONS });
-
-  server.registerTool(
-    "get_connection_status",
-    {
-      title: "Get connection status",
-      description: "Check if the app is connected. When it isn't, returns the steps the user should follow.",
-      inputSchema: z.object({}),
-      annotations: { readOnlyHint: true, openWorldHint: false },
-    },
-    async () => {
-      await bridge.listen();
-      if (bridge.isConnected()) return toResult({ connected: true });
-      return toResult({
-        connected: false,
-        steps: [
-          "Open No-man's folly in the browser and open a diagram.",
-          'Open the "MCP" tab in the right panel and find "Local MCP server".',
-          "Enter the port and the token below, then press Connect. Allow access to the local network if the browser asks.",
-        ],
-        port,
-        token,
-      });
-    },
+  const server = new McpServer(
+    { name: "no-mans-folly", title: "No-man's folly", version },
+    { instructions: `${remote ? REMOTE_INSTRUCTIONS : LOCAL_INSTRUCTIONS}\n${INSTRUCTIONS}` },
   );
+
+  if (local) {
+    const { port, token } = local;
+    server.registerTool(
+      "get_connection_status",
+      {
+        title: "Get connection status",
+        description: "Check if the app is connected. When it isn't, returns the steps the user should follow.",
+        inputSchema: z.object({}),
+        annotations: { readOnlyHint: true, openWorldHint: false },
+      },
+      async () => {
+        await bridge.listen();
+        if (bridge.isConnected()) return toResult({ connected: true });
+        return toResult({
+          connected: false,
+          steps: [
+            "Open No-man's folly in the browser and open a diagram.",
+            'Open the "MCP" tab in the right panel and find "Local MCP server".',
+            "Enter the port and the token below, then press Connect. Allow access to the local network if the browser asks.",
+          ],
+          port,
+          token,
+        });
+      },
+    );
+  }
 
   server.registerTool(
     "list_sheets",
@@ -234,12 +273,13 @@ export function newMcpServer({ bridge, icons, port, token, exportDir, version }:
       title: "Add a sheet",
       description:
         "Add an empty sheet next to the open one, and open it. Use this to put each diagram on its own sheet when the user wants two or more. The user can no longer undo changes in the previous sheet after another one opens, so finish and check it first. The user can delete sheets by themselves.",
-      inputSchema: z.strictObject({ name: sheetNameSchema }),
+      inputSchema: z.strictObject({ ...targetSchema, name: sheetNameSchema }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ name }) =>
+    async ({ sheetId, name }) =>
       switchSheet(async () => {
         await bridge.listen();
+        assertOpenSheet(bridge, sheetId);
         return toResult({ sheetId: await bridge.addSheet(name), name, isOpen: true });
       }),
   );
@@ -250,13 +290,13 @@ export function newMcpServer({ bridge, icons, port, token, exportDir, version }:
       title: "Rename a sheet",
       description: "Change the name of a sheet. It doesn't have to be open.",
       inputSchema: z.strictObject({
-        sheetId: z.string().optional().describe("The open sheet by default"),
+        sheetId: remote ? z.string() : z.string().optional().describe("The open sheet by default"),
         name: sheetNameSchema,
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ sheetId, name }) =>
-      queue(async () => {
+      queueEdit(async () => {
         await bridge.listen();
         const { sheets, openSheetId } = bridge.getSheets();
         const target = sheets.find((s) => s.id === (sheetId ?? openSheetId));
@@ -269,8 +309,7 @@ export function newMcpServer({ bridge, icons, port, token, exportDir, version }:
     "open_sheet",
     {
       title: "Open a sheet",
-      description:
-        "Switch the sheet that the user is looking at. Only the open sheet can be edited, viewed as an image and exported, whereas read_sheet works for any sheet. The user can no longer undo changes in the previous sheet after this, so don't switch sheets unless it's necessary.",
+      description: `Switch the sheet that the user is looking at. Only the open sheet can be edited${local ? ", viewed as an image and exported" : " and viewed as an image"}, whereas read_sheet works for any sheet. The user can no longer undo changes in the previous sheet after this, so don't switch sheets unless it's necessary.`,
       inputSchema: z.strictObject({ sheetId: z.string() }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -378,6 +417,7 @@ export function newMcpServer({ bridge, icons, port, token, exportDir, version }:
       description:
         "Add shapes, tables, standalone texts, icons, trees, connectors, groups and layouts to the open sheet. They appear on the canvas immediately. Shapes are at the back, followed by tables, texts, icons, tree nodes and connectors, and later ones in each list are in front of earlier ones. Sizes of tables and texts are derived from their content and returned as tableBounds and textBounds. iconBounds are bounds of icons including their label. Paths of connectors and bounds of their labels are returned as well, in the order of the input. layoutBounds are bounds of layouts, their members and tree nodes placed by the app, and movedBounds are ones of existing shapes moved by them. Check that they don't overlap others. textIssues lists shapes whose label doesn't fit: broken_word means a word is split across lines, and overflow means the text is taller than its area, which is smaller than the bounds in some shapes such as rhombus and ellipse. Fix them with suggestedBounds or shorter text. suggestedBounds can overlap neighbors.",
       inputSchema: z.object({
+        ...targetSchema,
         shapes: z
           .array(
             z.object({
@@ -588,12 +628,16 @@ export function newMcpServer({ bridge, icons, port, token, exportDir, version }:
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async (input) => {
+    async ({ sheetId, ...input }) => {
       if (Object.values(input).every((v) => v.length === 0)) throw new Error("Nothing to add.");
-      return queue(async () => {
+      return queueEdit(async () => {
+        assertOpenSheet(bridge, sheetId);
         // Get files before reading the sheet, because it can take time.
         const iconInputs = await resolveIcons(icons, input.icons);
-        return editSheet(bridge, (doc) => addShapesToSheet(doc, bridge.measureText, { ...input, icons: iconInputs }));
+        await bridge.saveAssets?.(iconInputs.map((i) => i.assetId));
+        return editSheet(bridge, sheetId, (doc) =>
+          addShapesToSheet(doc, bridge.measureText, { ...input, icons: iconInputs }),
+        );
       });
     },
   );
@@ -605,6 +649,7 @@ export function newMcpServer({ bridge, icons, port, token, exportDir, version }:
       description:
         "Update shapes including texts, icons, connectors and layouts in the open sheet. For icons, x and y are of the icon itself, one of width and height is enough, text and its styles are for the label, and boundsWithLabel is returned as well. movedBounds of icons include their label. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts or fitText adjust shapes. Members of layouts and tree nodes other than the root can't be moved by x and y, and sizes of all tree nodes depend on their text. Change members of the layout instead. movedBounds are bounds of other shapes moved by layouts and trees. textIssues lists changed shapes whose label doesn't fit, with suggestedBounds enough for it regardless of neighbors. connectors are ones updated by this call, including ones following shapes. Shapes locked by the user can't be updated, and their parents can't be moved or resized.",
       inputSchema: z.object({
+        ...targetSchema,
         shapes: z
           .array(
             z.object({
@@ -670,9 +715,9 @@ export function newMcpServer({ bridge, icons, port, token, exportDir, version }:
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    async (input) => {
+    async ({ sheetId, ...input }) => {
       if (Object.values(input).every((v) => v.length === 0)) throw new Error("Nothing to update.");
-      return editOpenSheet(bridge, (doc) => updateShapesInSheet(doc, bridge.measureText, input));
+      return editOpenSheet(sheetId, (doc) => updateShapesInSheet(doc, bridge.measureText, input));
     },
   );
 
@@ -683,6 +728,7 @@ export function newMcpServer({ bridge, icons, port, token, exportDir, version }:
       description:
         "Update cells of a table, and insert or delete its rows and columns in the open sheet. All indexes start from 0, include the header rows, and refer to the table before this call. Rows and columns grow to fit their text, but don't shrink. Connectors attached to rows follow them, and are detached when the row is deleted. New cells take the text style of neighboring ones by default. Returns the table after the update, the paths of its connectors, detachedConnectorIds, and movedBounds, which are bounds of other shapes moved by the layout having the table. Use update_shapes to move the table or change its color.",
       inputSchema: z.object({
+        ...targetSchema,
         id: z.string(),
         cells: z
           .array(
@@ -726,10 +772,10 @@ export function newMcpServer({ bridge, icons, port, token, exportDir, version }:
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
-    async (input) => {
+    async ({ sheetId, ...input }) => {
       if (Object.values(input).every((v) => !Array.isArray(v) || v.length === 0)) throw new Error("Nothing to update.");
       return editOpenSheet(
-        bridge,
+        sheetId,
         (doc) => updateTableInSheet(doc, bridge.measureText, input),
         (latest, { id, rows }) => hasSameTableSize(latest, id, rows),
       );
@@ -742,43 +788,46 @@ export function newMcpServer({ bridge, icons, port, token, exportDir, version }:
       title: "Delete shapes and connectors",
       description:
         "Delete shapes and connectors from the open sheet. Children are deleted along with their parent, including members of layouts and descendants of tree nodes. Icons are deleted along with their label. To delete only a layout, remove its members by update_shapes first. Layouts and trees close the gap, and movedBounds are bounds of shapes moved by them. Connectors aren't deleted along with connected shapes, so specify them as well when they are no longer necessary. Shapes locked by the user can't be deleted.",
-      inputSchema: z.object({ ids: z.array(z.string()).min(1).max(500) }),
+      inputSchema: z.object({ ...targetSchema, ids: z.array(z.string()).min(1).max(500) }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
-    async ({ ids }) =>
+    async ({ sheetId, ids }) =>
       editOpenSheet(
-        bridge,
+        sheetId,
         (doc) => deleteShapesFromSheet(doc, ids),
         (latest, { deletedIds }) => !hasAnyShape(latest, deletedIds),
       ),
   );
 
-  server.registerTool(
-    "export_svg",
-    {
-      title: "Export as SVG",
-      description:
-        "Export the open sheet or some shapes in it as an SVG file on the user's device. Returns the path of the file.",
-      inputSchema: z.object({
-        shapeIds: z.array(z.string()).min(1).optional().describe("The whole sheet by default"),
-        includeSvg: z
-          .boolean()
-          .default(false)
-          .describe("Return the SVG text as well. Set true only when you need its content because it can be long."),
-      }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    },
-    async ({ shapeIds, includeSvg }) => {
-      await bridge.listen();
-      const { sheets, openSheetId } = bridge.getSheets();
-      const svg = await bridge.fetchSvg(openSheetId, shapeIds);
-      const path = saveExportedSvg(exportDir, sheets.find((s) => s.id === openSheetId)?.name ?? "", svg);
-      if (!includeSvg) return toResult({ path });
-      return toResult(
-        svg.length <= MAX_INLINE_SVG_LENGTH ? { path, svg } : { path, note: "The SVG is too long to return." },
-      );
-    },
-  );
+  if (local) {
+    const { saveSvg } = local;
+    server.registerTool(
+      "export_svg",
+      {
+        title: "Export as SVG",
+        description:
+          "Export the open sheet or some shapes in it as an SVG file on the user's device. Returns the path of the file.",
+        inputSchema: z.object({
+          shapeIds: z.array(z.string()).min(1).optional().describe("The whole sheet by default"),
+          includeSvg: z
+            .boolean()
+            .default(false)
+            .describe("Return the SVG text as well. Set true only when you need its content because it can be long."),
+        }),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      },
+      async ({ shapeIds, includeSvg }) => {
+        await bridge.listen();
+        const { sheets, openSheetId } = bridge.getSheets();
+        const svg = await bridge.fetchSvg(openSheetId, shapeIds);
+        const path = saveSvg(sheets.find((s) => s.id === openSheetId)?.name ?? "", svg);
+        if (!includeSvg) return toResult({ path });
+        return toResult(
+          svg.length <= MAX_INLINE_SVG_LENGTH ? { path, svg } : { path, note: "The SVG is too long to return." },
+        );
+      },
+    );
+  }
 
   return server;
 }
@@ -799,12 +848,24 @@ async function resolveIcons<T extends { icon: string }>(
   }));
 }
 
+function assertOpenSheet(bridge: ToolBridge, sheetId?: string) {
+  if (sheetId === undefined || bridge.getSheets().openSheetId === sheetId) return;
+  throw new Error(
+    "This sheet isn't open, so nothing was changed. The user may have switched sheets, or moved the AI access to another tab. Call list_sheets to see what is open now. Call open_sheet only when the user still wants this one.",
+  );
+}
+
+/**
+ * When "sheetId" is specified, it has to be the open one.
+ */
 async function editSheet<T extends { update: Uint8Array }>(
-  bridge: AppBridge,
+  bridge: ToolBridge,
+  sheetId: string | undefined,
   edit: (doc: Y.Doc) => T | Promise<T>,
   isApplied: (latest: Y.Doc, result: T) => boolean = () => true,
 ) {
   await bridge.listen();
+  assertOpenSheet(bridge, sheetId);
   const { openSheetId } = bridge.getSheets();
   const doc = await bridge.fetchSheetDoc(openSheetId);
   try {

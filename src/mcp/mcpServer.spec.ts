@@ -46,7 +46,7 @@ async function setup() {
       return new Response("", { status: 404 });
     },
   });
-  const server = newMcpServer({ bridge, icons, port: 1, token: "token", exportDir: "", version: "0.0.0" });
+  const server = newMcpServer({ bridge, icons, version: "0.0.0" });
 
   const resolvers = new Map<number, (message: any) => void>();
   const transport: any = {

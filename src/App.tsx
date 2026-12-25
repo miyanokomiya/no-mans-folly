@@ -4,7 +4,7 @@ import { AppToolbar } from "./components/appToolbar/AppToolbar";
 import { AppFootbar } from "./components/AppFootbar";
 import { createStyleScheme } from "./models/factories";
 import { SheetList } from "./components/sheets/SheetList";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePersistence } from "./hooks/persistence";
 import { getSheetURL } from "./utils/route";
 import { AppHeader } from "./components/AppHeader";
@@ -72,8 +72,6 @@ function App() {
   useEffectOnce(() => {
     initDiagram();
   });
-
-  useRemoteMcpHandler({ sheetStore, shapeStore });
 
   useEffect(() => {
     return sheetStore.watchSelected(async () => {
@@ -144,8 +142,13 @@ function App() {
 
   // Sheets shouldn't be switched while the workspace is being switched, and dialogs are open during that.
   useLocalMcpSheetRequests({ sheetStore, shapeStore, ready, loadFailed: sheetLoadFailed, blocked: !!openDialog });
+  useRemoteMcpHandler({ blocked: !!openDialog });
+
+  // Closing dialogs during this would detach the workspace while its diagram is still being loaded.
+  const switchingWorkspaceRef = useRef(false);
 
   const handleNoWorkspace = useCallback(() => {
+    if (switchingWorkspaceRef.current) return;
     setOpenDialog(undefined);
     setWorkspaceType("");
   }, [setWorkspaceType]);
@@ -204,6 +207,7 @@ function App() {
   }, [setRightPanel, websocketKind]);
 
   const closeDialog = useCallback(() => {
+    if (switchingWorkspaceRef.current) return;
     setOpenDialog(undefined);
   }, []);
 
@@ -244,6 +248,7 @@ function App() {
 
   const resetSelectFolderEffect = useEffectOnce(() => {
     (async () => {
+      switchingWorkspaceRef.current = true;
       try {
         const result = await handleFolderSelect();
         if (result) {
@@ -253,6 +258,8 @@ function App() {
         }
       } catch (e) {
         console.error(e);
+      } finally {
+        switchingWorkspaceRef.current = false;
       }
     })();
   }, true);
@@ -365,9 +372,8 @@ function App() {
       <div
         className={"fixed top-0 bottom-0 left-full bg-white transition-transform"}
         style={{ width: rightPanelWidth, ...floatRightPanelStyle }}
-        inert={sheetLoadFailed}
       >
-        <AppRightPanel selected={rightPanel} onSelect={handleRightPanel} />
+        <AppRightPanel selected={rightPanel} onSelect={handleRightPanel} sheetLoadFailed={sheetLoadFailed} />
       </div>
       <div className="fixed top-10 flex">
         <SheetList />

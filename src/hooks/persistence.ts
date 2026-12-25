@@ -21,6 +21,7 @@ import {
   requestSheetSync,
   WS_UPDATE_ORIGIN,
 } from "../composables/realtime/websocketChannel";
+import { setRemoteMcpTarget } from "../composables/realtime/remoteMcpTarget";
 import { newLocalMcpUndoManager } from "../composables/realtime/localMcpUndo";
 import { newFileInMemoryAccess } from "../composables/fileInMemoryAccess";
 import { applyUpdates, newSheetUpdateMerger } from "../composables/sheetUpdateMerger";
@@ -128,7 +129,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     [activeFileAccess],
   );
 
-  const cleanCurrentSheet = useCallback(async () => {
+  const cleanSheet = useCallback(async () => {
     const sheetId = getSheetId(sheetDoc);
     if (!sheetId || sheetLoadFailed) return;
     // The current doc already has these updates. They aren't compatible with the clean one.
@@ -170,6 +171,17 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     setSheetDoc(nextSheetDoc);
     setSheetStores({ layerStore, shapeStore, documentStore });
   }, [activeFileAccess, handleSyncError, sheetDoc, sheetLoadFailed, sheetStores, sheetSaveQueue, sheetUpdateMerger]);
+
+  // Changes made by AI clients during this would be lost along with the previous doc.
+  const [cleaning, setCleaning] = useState(false);
+  const cleanCurrentSheet = useCallback(async () => {
+    setCleaning(true);
+    try {
+      await cleanSheet();
+    } finally {
+      setCleaning(false);
+    }
+  }, [cleanSheet]);
 
   const undoManager = useMemo(() => {
     return new Y.UndoManager(
@@ -640,6 +652,22 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     sheetUpdateMerger,
     assetAPI,
   ]);
+
+  useEffect(() => {
+    return setRemoteMcpTarget({
+      diagramDoc,
+      sheetDoc,
+      ready: ready && !cleaning,
+      loadFailed: sheetLoadFailed,
+      loadSheet: async (sheetId) => {
+        const doc = await loadIndependentSheet(sheetId);
+        // The file doesn't have these yet.
+        sheetUpdateMerger.get(sheetId).forEach((update) => Y.applyUpdate(doc, update));
+        return doc;
+      },
+      assetAPI,
+    });
+  }, [diagramDoc, sheetDoc, ready, cleaning, sheetLoadFailed, loadIndependentSheet, sheetUpdateMerger, assetAPI]);
 
   useEffect(() => {
     postConnectionInfo(!!workspaceType);

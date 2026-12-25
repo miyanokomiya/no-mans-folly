@@ -12,9 +12,11 @@ import { ViewportHistoryPanel } from "./ViewportHistoryPanel";
 interface Props {
   selected: string;
   onSelect?: (name: string) => void;
+  /** Set true when the open sheet can't be edited because its file couldn't be loaded. */
+  sheetLoadFailed?: boolean;
 }
 
-export const AppRightPanel: React.FC<Props> = ({ selected, onSelect }) => {
+export const AppRightPanel: React.FC<Props> = ({ selected, onSelect, sheetLoadFailed }) => {
   const items: TabPanelItem[] = [
     [{ name: "Inspector" }, <ShapeInspectorPanel />],
     [{ name: "Tree" }, <ShapeTreePanel />],
@@ -26,5 +28,12 @@ export const AppRightPanel: React.FC<Props> = ({ selected, onSelect }) => {
     [{ name: "MCP" }, <McpPanel />],
     [{ name: "Settings" }, <UserSettingPanel />],
   ];
-  return <TabPanelV name="app-right-panel" selected={selected} onSelect={onSelect} items={items} />;
+  // Users should be able to stop AI access at any time.
+  const availableItems = items.map<TabPanelItem>(([info, panel]) => [
+    info,
+    <div className="contents" inert={sheetLoadFailed && info.name !== "MCP"}>
+      {panel}
+    </div>,
+  ]);
+  return <TabPanelV name="app-right-panel" selected={selected} onSelect={onSelect} items={availableItems} />;
 };
