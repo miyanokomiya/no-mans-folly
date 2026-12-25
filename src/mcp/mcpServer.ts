@@ -525,7 +525,9 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
           )
           .max(100)
           .default([])
-          .describe("Adds members to existing layouts"),
+          .describe(
+            "Adds members to existing layouts, or moves them there from other layouts. Elbow connectors of existing shapes keep their sides, so check their paths",
+          ),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -540,7 +542,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
     {
       title: "Update shapes, connectors and layouts",
       description:
-        "Update shapes including texts, connectors and layouts in the open sheet. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts or fitText adjust shapes. Members of layouts and tree nodes other than the root can't be moved by x and y. Change members of the layout instead. movedBounds are bounds of other shapes moved by layouts and trees. textIssues lists changed shapes whose label doesn't fit, with suggestedBounds enough for it regardless of neighbors. connectors are ones updated by this call, including ones following shapes. Shapes locked by the user can't be updated, and their parents can't be moved or resized.",
+        "Update shapes including texts, connectors and layouts in the open sheet. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts or fitText adjust shapes. Members of layouts and tree nodes other than the root can't be moved by x and y, and sizes of all tree nodes depend on their text. Change members of the layout instead. movedBounds are bounds of other shapes moved by layouts and trees. textIssues lists changed shapes whose label doesn't fit, with suggestedBounds enough for it regardless of neighbors. connectors are ones updated by this call, including ones following shapes. Shapes locked by the user can't be updated, and their parents can't be moved or resized.",
       inputSchema: z.object({
         shapes: z
           .array(

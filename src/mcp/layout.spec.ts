@@ -175,6 +175,29 @@ describe("layouts", () => {
     expect(getSummary(a).bounds).toEqual({ x: 100, y: 180, width: 200, height: 50 });
   });
 
+  test("should route connectors properly when they are updated along with their shapes", async () => {
+    const { add, update } = setup();
+    const { shapeIds } = await add({
+      shapes: [
+        { ...box, ref: "a", x: 0, y: 0 },
+        { ...box, ref: "b", x: 300, y: 300 },
+      ],
+      connectors: [{ ref: "k", from: "a", to: "b", route: "elbow", fromSide: "right", toSide: "left" }],
+      layouts: [{ ref: "l", direction: "row", x: 300, y: 300, members: ["b"] }],
+    });
+    const { l, k } = shapeIds;
+    const path = [
+      { x: 100, y: 25 },
+      { x: 420, y: 25 },
+      { x: 420, y: 320 },
+    ];
+    const connectors = [{ id: k, toSide: "top", toPosition: 0 } as const];
+    const res = await update({ shapes: [{ id: l, x: 420, y: 320 }], connectors });
+    expect(res.connectors[0].path).toEqual(path);
+    const res1 = await update({ layouts: [{ id: l, padding: 10 }], connectors });
+    expect(res1.connectors[0].path).toEqual([path[0], { x: 430, y: 25 }, { x: 430, y: 330 }]);
+  });
+
   test("should throw and leave the doc as it is when the input is invalid", async () => {
     const { add, update, doc } = setup();
     const { shapeIds, connectors } = await add({
