@@ -1,0 +1,105 @@
+# Publishes "no-mans-folly-mcp" to npm. See "Release the MCP server" in README.md.
+# npm trusts this file name and the "npm" environment, so renaming either of them requires updating the settings on npm.
+name: Publish MCP server
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-mcp
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check the branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::The package can be published only from main. Select the main branch in \"Run workflow\"."
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Check the version
+        id: version
+        run: |
+          manifest=src/mcp/package/package.json
+          name=$(jq -er .name "$manifest")
+          version=$(jq -er .version "$manifest")
+          fetch_status() {
+            curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/$1" || true
+          }
+
+          status=$(fetch_status "$name")
+          if [ "$status" = 404 ]; then
+            echo "::error::$name isn't on npm yet. The first version has to be published by hand."
+            exit 1
+          elif [ "$status" != 200 ]; then
+            echo "::error::Failed to look up $name on npm (HTTP $status). Try again later."
+            exit 1
+          fi
+
+          status=$(fetch_status "$name/$version")
+          if [ "$status" = 200 ]; then
+            echo "::error file=$manifest::$name $version is already on npm. Raise the version in $manifest, merge it to main, then run this workflow again."
+            exit 1
+          elif [ "$status" != 404 ]; then
+            echo "::error::Failed to look up $name $version on npm (HTTP $status). Try again later."
+            exit 1
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - run: corepack enable pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm type
+      - run: pnpm test run
+      - run: pnpm pack:mcp
+
+      - name: Show what will be published
+        run: |
+          {
+            echo "### $(ls no-mans-folly-mcp-*.tgz)"
+            echo '```'
+            tar -tvzf no-mans-folly-mcp-*.tgz
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: no-mans-folly-mcp-*.tgz
+          if-no-files-found: error
+
+  # This job waits for the approval required by the "npm" environment.
+  # It's the only job that can get npm's permission, so it doesn't run anything from the repository or its dependencies.
+  publish:
+    name: publish ${{ needs.build.outputs.version }}
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/no-mans-folly-mcp
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # Trusted publishing requires npm 11.5.1 or later, which Node.js 22 doesn't have.
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm publish ./no-mans-folly-mcp-*.tgz
