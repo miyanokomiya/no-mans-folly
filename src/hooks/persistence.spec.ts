@@ -10,6 +10,7 @@ import { Shape } from "../models";
 // The endpoint is derived from this when the module is loaded.
 vi.stubEnv("API_HOST", "http://localhost/");
 const { usePersistence } = await import("./persistence");
+const { getRemoteMcpTarget } = await import("../composables/realtime/remoteMcpTarget");
 const { WS_UPDATE_ORIGIN } = await import("../composables/realtime/websocketChannel");
 
 beforeEach(() => {
@@ -180,6 +181,34 @@ describe("usePersistence", () => {
     await wait();
     expect(await readIds("b")).toEqual(["b_original", "remote"]);
     expect(result.current.mergePending).toBe(false);
+  });
+
+  test("should let AI clients read changes that aren't in the file yet, but not edit the sheet being cleaned", async () => {
+    const { result, fileAccess, open, openWorkspace, setBroken } = await setup();
+    await openWorkspace();
+    setBroken("b");
+    await open("b");
+    expect(getRemoteMcpTarget()).toMatchObject({ ready: true, loadFailed: true });
+    act(() => result.current.shapeStore.addEntity(newShape("remote")));
+    await open("a");
+    await expect(getRemoteMcpTarget()!.loadSheet("b")).rejects.toThrow();
+    setBroken();
+    const doc = await getRemoteMcpTarget()!.loadSheet("b");
+    const ids = newShapeStore({ ydoc: doc })
+      .getEntities()
+      .map((s) => s.id);
+    expect(ids).toEqual(["b_original", "remote"]);
+
+    let finish: (val: true) => void = () => {};
+    vi.spyOn(fileAccess, "overwriteSheetDoc").mockImplementation(() => new Promise((r) => (finish = r)));
+    let cleaning: Promise<void> | undefined;
+    await act(async () => void (cleaning = result.current.cleanCurrentSheet()));
+    expect(getRemoteMcpTarget()?.ready).toBe(false);
+    await act(async () => {
+      finish(true);
+      await cleaning;
+    });
+    expect(getRemoteMcpTarget()).toMatchObject({ ready: true, loadFailed: false });
   });
 
   test("should open a blank sheet after disconnecting the workspace that is unavailable", async () => {

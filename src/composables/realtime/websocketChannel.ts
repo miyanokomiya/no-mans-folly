@@ -461,8 +461,24 @@ export function watchLocalMcpSheetRequests(handlers: {
   });
 }
 
-function bindLocalMcpRequests(createResponse: (data: RTMessageData) => Promise<RTMessageData | undefined>): () => void {
-  return messageCallback.bind(async (e) => {
+type CreateMcpResponse = (data: RTMessageData) => Promise<RTMessageData | undefined>;
+const mcpResponseCreators = new Set<CreateMcpResponse>();
+
+/**
+ * Handles the request in the same way as one from the local MCP server.
+ * This is for the remote MCP server, which runs in this app and doesn't depend on the connection here.
+ */
+export async function handleMcpRequest(data: RTMessageData): Promise<RTMessageData> {
+  for (const createResponse of mcpResponseCreators) {
+    const res = await createResponse(data);
+    if (res) return res;
+  }
+  throw new Error("The app isn't ready. Try again in a few seconds.");
+}
+
+function bindLocalMcpRequests(createResponse: CreateMcpResponse): () => void {
+  mcpResponseCreators.add(createResponse);
+  const unbind = messageCallback.bind(async (e) => {
     const requester = client;
     if (requester?.kind !== "local-mcp") return;
 
@@ -470,11 +486,17 @@ function bindLocalMcpRequests(createResponse: (data: RTMessageData) => Promise<R
     // The connection can be replaced while creating the response.
     if (res && client?.client === requester.client) postWSMessage(res);
   });
+  return () => {
+    mcpResponseCreators.delete(createResponse);
+    unbind();
+  };
 }
 
 // Received updates shouldn't be sent back.
 function isReceivedUpdate(origin: string): boolean {
-  return origin === WS_UPDATE_ORIGIN || origin === LOCAL_MCP_UPDATE_ORIGIN;
+  if (origin === WS_UPDATE_ORIGIN) return true;
+  // The remote MCP server uses the same origin, but peers in the room haven't received its updates.
+  return origin === LOCAL_MCP_UPDATE_ORIGIN && client?.kind === "local-mcp";
 }
 
 function requestDiagramSync(id: string, update: Uint8Array) {

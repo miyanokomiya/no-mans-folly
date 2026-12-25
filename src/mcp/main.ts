@@ -1,7 +1,7 @@
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { LOCAL_MCP_DEFAULT_PORT } from "../composables/realtime/localMcp";
 import { newAppBridge } from "./appBridge";
-import { DEFAULT_EXPORT_DIR } from "./exportFile";
+import { DEFAULT_EXPORT_DIR, saveExportedSvg } from "./exportFile";
 import { newIconLibrary } from "./iconLibrary";
 import { newMcpServer } from "./mcpServer";
 import packageInfo from "./package/package.json";
@@ -32,7 +32,8 @@ bridge.listen().then(
   (e) => console.error(e.message),
 );
 
-serveStdio(() => newMcpServer({ bridge, icons, port, token, exportDir, version: packageInfo.version }), {
+const local = { port, token, saveSvg: (name: string, svg: string) => saveExportedSvg(exportDir, name, svg) };
+serveStdio(() => newMcpServer({ bridge, icons, version: packageInfo.version, local }), {
   onerror: (e) => console.error(e),
 });
 
