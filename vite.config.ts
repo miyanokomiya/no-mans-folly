@@ -87,8 +87,10 @@ export default defineConfig(({ mode }) => ({
     "process.env.ASSETS_PATH": JSON.stringify(process.env.ASSETS_PATH ?? "https://assets.no-mans-folly.com/"),
     "process.env.DOC_PATH": JSON.stringify(process.env.DOC_PATH ?? "https://doc.no-mans-folly.com/"),
     "process.env.API_HOST": JSON.stringify(process.env.API_HOST ?? "http://localhost:8787/"),
-    // The remote MCP feature is hidden unless this is set. e.g. https://example.com
-    "process.env.REMOTE_MCP_HOST": JSON.stringify(process.env.REMOTE_MCP_HOST ?? ""),
+    // Unlike others, the default value is only for development. The remote MCP feature is hidden when this is empty.
+    "process.env.REMOTE_MCP_HOST": JSON.stringify(
+      process.env.REMOTE_MCP_HOST ?? (mode === "development" ? "http://localhost:8788/" : ""),
+    ),
     // Dev project: https://console.cloud.google.com/apis/dashboard?project=test-no-mans-folly
     "process.env.GOOGLE_CLIENT_ID": JSON.stringify(
       process.env.GOOGLE_CLIENT_ID ?? "523071152184-qoep1r9m6erdtr75tc31faorivohrpok.apps.googleusercontent.com",

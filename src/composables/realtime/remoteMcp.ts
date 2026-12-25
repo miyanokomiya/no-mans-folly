@@ -7,7 +7,7 @@ import { generateUuid } from "../../utils/random";
  *
  * Messages should be the same as "remote-mcp/src/protocol.ts" of "no-mans-folly-workers".
  */
-const REMOTE_MCP_HOST = process.env.REMOTE_MCP_HOST ?? "";
+const REMOTE_MCP_HOST = (process.env.REMOTE_MCP_HOST ?? "").replace(/\/$/, "");
 const TAB_PROTOCOL = "no-mans-folly-remote-mcp";
 const SECRET_PROTOCOL_PREFIX = "secret.";
 const CLOSE_REPLACED = 4001;
