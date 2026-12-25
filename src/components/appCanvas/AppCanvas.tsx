@@ -53,7 +53,12 @@ import { calcOriginalDocSize } from "../../utils/texts/textEditor";
 // image files, folly sheet files (having empty type).
 const DroppableFileRegs = [/image\/.+/, /^$/];
 
-export const AppCanvas: React.FC = () => {
+interface Props {
+  /** Set true when the open sheet lacks its content because its file couldn't be loaded. */
+  sheetLoadFailed?: boolean;
+}
+
+export const AppCanvas: React.FC<Props> = ({ sheetLoadFailed }) => {
   const { sheetStore, shapeStore, documentStore, undoManager, userSettingStore } = useContext(AppCanvasContext);
   const sm = useContext(AppStateMachineContext);
   const smctx = useContext(AppStateContext);
@@ -83,6 +88,9 @@ export const AppCanvas: React.FC = () => {
   }, []);
 
   const processSheetThumbnail = useCallback(() => {
+    // Keep the existing thumbnail.
+    if (sheetLoadFailed) return;
+
     const sheetId = sheetStore.getSelectedSheet()?.id;
     if (sheetId) {
       // Prepare cached image store in case selected sheet is changed.
@@ -104,7 +112,7 @@ export const AppCanvas: React.FC = () => {
         },
       );
     }
-  }, [sheetStore, getSmctx, saveSheetThumbnailDebounce, imageStore]);
+  }, [sheetStore, getSmctx, saveSheetThumbnailDebounce, imageStore, sheetLoadFailed]);
 
   useEffect(() => {
     loadShapeAssets(shapeStore.shapeComposite.shapes);
@@ -136,6 +144,7 @@ export const AppCanvas: React.FC = () => {
         return sheet;
       };
       assertSheet();
+      if (sheetLoadFailed) throw new Error("The app couldn't load this sheet from the storage.");
       const images = getSmctx().getShapeComposite().shapes.filter(isImageAssetShape);
       const missing = images.filter((s) => s.assetId && !imageStore.getImage(s.assetId));
       if (missing.length > 0) {
@@ -164,7 +173,7 @@ export const AppCanvas: React.FC = () => {
       unwatch();
       imageWaiter.dispose();
     };
-  }, [sheetStore, getSmctx, imageStore, loadShapeAssets]);
+  }, [sheetStore, getSmctx, imageStore, loadShapeAssets, sheetLoadFailed]);
 
   useEffect(() => {
     // Flush the thumbnail save when the shape store changes.

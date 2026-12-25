@@ -20,6 +20,7 @@ interface Props {
   savePending: boolean;
   saving: boolean;
   syncStatus: "ok" | "autherror" | "unknownerror";
+  sheetLoadFailed?: boolean;
   workspaceType?: "" | "local" | "google";
   hasTemporaryDiagram?: boolean;
   isWebsocketActive?: boolean;
@@ -36,6 +37,7 @@ export const AppHeader: React.FC<Props> = ({
   savePending,
   saving,
   syncStatus,
+  sheetLoadFailed,
   workspaceType,
   hasTemporaryDiagram,
   isWebsocketActive,
@@ -184,7 +186,7 @@ export const AppHeader: React.FC<Props> = ({
             {t("header.disconnect_workspace")}
           </ListButton>
           <ListSpacer />
-          <ListButton disabled={!isWorkspaceStable} onClick={handleClickCleanSheet}>
+          <ListButton disabled={!isWorkspaceStable || sheetLoadFailed} onClick={handleClickCleanSheet}>
             {t("header.clean_sheet")}
           </ListButton>
         </div>
@@ -213,6 +215,7 @@ export const AppHeader: React.FC<Props> = ({
     workspaceType,
     hasTemporaryDiagram,
     isWorkspaceStable,
+    sheetLoadFailed,
   ]);
 
   return userSetting.displayMode === "no-hud" ? undefined : (

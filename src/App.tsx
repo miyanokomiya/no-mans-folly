@@ -18,6 +18,7 @@ import { GoogleDriveFolder } from "./google/types";
 import { newDriveAccess } from "./google/composables/driveAccess";
 import { FileAccess } from "./utils/fileAccess";
 import { exportWorkspaceToAnother, newFileAccess } from "./composables/fileAccess";
+import { SheetLoadError } from "./components/SheetLoadError";
 import { LoadingDialog } from "./components/navigations/LoadingDialog";
 import { WorkspacePickerDialog } from "./components/navigations/WorkspacePickerDialog";
 import { useEffectOnce } from "./hooks/utils";
@@ -55,6 +56,7 @@ function App() {
     saving,
     openSheet,
     sheetLoadFailed,
+    retryOpenSheet,
     cleanCurrentSheet,
     initDiagram,
     openDiagramFromWorkspace,
@@ -341,17 +343,25 @@ function App() {
       />
       <LoadingDialog open={loading} progress={exportProgress} />
       <div className="relative w-screen h-screen bg-gray-500 touch-none transition-all" style={canvasStyle}>
-        <AppCanvas />
-        <div className="absolute right-7" style={{ top: "50%", transform: "translateY(-50%)" }}>
-          <AppToolbar />
+        <div className="w-full h-full" inert={sheetLoadFailed}>
+          <AppCanvas sheetLoadFailed={sheetLoadFailed} />
+          <div className="absolute right-7" style={{ top: "50%", transform: "translateY(-50%)" }}>
+            <AppToolbar />
+          </div>
+          <div className="absolute bottom-2 right-4">
+            <AppFootbar />
+          </div>
         </div>
-        <div className="absolute bottom-2 right-4">
-          <AppFootbar />
-        </div>
+        {sheetLoadFailed ? (
+          <div className="absolute inset-0">
+            <SheetLoadError onRetry={retryOpenSheet} />
+          </div>
+        ) : undefined}
       </div>
       <div
         className={"fixed top-0 bottom-0 left-full bg-white transition-transform"}
         style={{ width: rightPanelWidth, ...floatRightPanelStyle }}
+        inert={sheetLoadFailed}
       >
         <AppRightPanel selected={rightPanel} onSelect={handleRightPanel} />
       </div>
@@ -369,6 +379,7 @@ function App() {
           savePending={savePendingFlag}
           saving={savingFlag}
           syncStatus={syncStatus}
+          sheetLoadFailed={sheetLoadFailed}
           workspaceType={workspaceType as any}
           hasTemporaryDiagram={hasTemporaryDiagram}
           isWebsocketActive={!!websocketKind}

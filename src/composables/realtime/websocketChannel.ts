@@ -269,7 +269,13 @@ export const newWSChannel: RealtimeHandler = (props) => {
         if (!data.update) return;
 
         const isCurrentSheet = props.sheetDoc.meta.sheetId === data.id;
-        const sheet = isCurrentSheet ? props.sheetDoc : await props.loadSheet(data.id);
+        let sheet: Y.Doc;
+        try {
+          sheet = isCurrentSheet ? props.sheetDoc : await props.loadSheet(data.id);
+        } catch (e) {
+          console.error("Failed to load the requested sheet: ", data.id, e);
+          return;
+        }
 
         // The connection can be replaced while loading the sheet.
         if (client?.client !== requester) {
@@ -279,6 +285,9 @@ export const newWSChannel: RealtimeHandler = (props) => {
 
         // Merge and return the sheet to the requester
         Y.applyUpdate(sheet, stringToUint8Array(data.update), WS_UPDATE_ORIGIN);
+        // The requester would regard the response as the whole content.
+        if (isCurrentSheet && props.sheetLoadFailed) return;
+
         postWSMessage({
           type: "sheet-sync-res",
           id: data.id,
@@ -308,7 +317,10 @@ export const newWSChannel: RealtimeHandler = (props) => {
         return;
       }
       case "asset-req": {
-        const file = await props.assetAPI.loadAsset(data.id);
+        const file = await props.assetAPI.loadAsset(data.id).catch((e) => {
+          console.warn("Failed to load the requested asset: ", data.id, e);
+          return undefined;
+        });
         if (!file) return;
 
         const asset = await blobToBase64(file);

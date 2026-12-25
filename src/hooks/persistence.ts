@@ -22,6 +22,7 @@ import {
 } from "../composables/realtime/websocketChannel";
 import { newLocalMcpUndoManager } from "../composables/realtime/localMcpUndo";
 import { newFileInMemoryAccess } from "../composables/fileInMemoryAccess";
+import { newSheetUpdateMerger } from "../composables/sheetUpdateMerger";
 import { i18n } from "../i18n";
 
 const INDEXEDDB_DIAGRAM_KEY = "test-project-diagram";
@@ -107,7 +108,9 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
           await activeFileAccess.openSheet(sheetId, nextSheetDoc);
           return nextSheetDoc;
         } catch (e) {
-          console.error("Failed to load the sheet: ", sheetId, e);
+          // Never return the empty doc, because it can't be told from the sheet having no shapes.
+          nextSheetDoc.destroy();
+          throw e;
         }
       }
 
@@ -121,7 +124,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
   const cleanCurrentSheet = useCallback(async () => {
     const sheetId = getSheetId(sheetDoc);
-    if (!sheetId) return;
+    if (!sheetId || sheetLoadFailed) return;
 
     const nextSheetDoc = createSheetDoc(sheetId);
     const layerStore = newLayerStore({ ydoc: nextSheetDoc });
@@ -158,7 +161,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     setDbProviderSheet(sheetProvider);
     setSheetDoc(nextSheetDoc);
     setSheetStores({ layerStore, shapeStore, documentStore });
-  }, [activeFileAccess, handleSyncError, sheetDoc, sheetStores, trackSheetSave]);
+  }, [activeFileAccess, handleSyncError, sheetDoc, sheetLoadFailed, sheetStores, trackSheetSave]);
 
   const undoManager = useMemo(() => {
     return new Y.UndoManager(
@@ -227,38 +230,21 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     }, SYNC_THROTTLE_INTERVALS);
   }, [activeFileAccess, handleSyncError, sheetDoc, trackSheetSave]);
 
-  const saveSheetUpdateThrottleMap = useRef(new Map<string, ReturnType<typeof newLeveledThrottle>>());
-
-  const saveOtherSheetUpdateThrottle = useCallback(
-    (sheetId: string, update: Uint8Array) => {
-      let fn = saveSheetUpdateThrottleMap.current.get(sheetId);
-      if (!fn) {
-        fn = newLeveledThrottle(async () => {
-          try {
-            const sheet = await loadIndependentSheet(sheetId);
-            Y.applyUpdate(sheet, update);
-            await activeFileAccess.overwriteSheetDoc(sheetId, sheet);
-            await saveIndexeddbPersistence(sheetId, sheet);
-            sheet.destroy();
-          } catch (e) {
-            console.error("Failed to merge sheet: ", sheetId, e);
-          }
-        }, SYNC_THROTTLE_INTERVALS);
-        saveSheetUpdateThrottleMap.current.set(sheetId, fn);
-      }
-
-      fn(sheetId, update);
-    },
-    [activeFileAccess, loadIndependentSheet],
-  );
+  const sheetUpdateMerger = useMemo(() => {
+    return newSheetUpdateMerger({
+      fileAccess: activeFileAccess,
+      intervals: SYNC_THROTTLE_INTERVALS,
+      trackSave: trackSheetSave,
+      onSaved: saveIndexeddbPersistence,
+    });
+  }, [activeFileAccess, trackSheetSave]);
 
   useEffect(() => {
-    const currentMap = saveSheetUpdateThrottleMap.current;
-    saveSheetUpdateThrottleMap.current = new Map();
-    for (const [, fn] of currentMap) {
-      fn.flush();
-    }
-  }, [saveOtherSheetUpdateThrottle, sheetDoc]);
+    return () => {
+      sheetUpdateMerger.hold(undefined);
+      sheetUpdateMerger.flush();
+    };
+  }, [sheetUpdateMerger]);
 
   useEffect(() => {
     const unwatch = saveSheetUpdateThrottle.watch((pending) => {
@@ -271,7 +257,12 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   }, [saveSheetUpdateThrottle, sheetDoc]);
 
   useEffect(() => {
-    const fn = (_: unknown, origin: string) => {
+    const fn = (update: Uint8Array, origin: string) => {
+      if (sheetLoadFailed) {
+        // This doc lacks the content of the file. Only the update can be saved.
+        sheetUpdateMerger.add(getSheetId(sheetDoc), update);
+        return;
+      }
       if (isExternalSyncOrigin(origin) && activeFileAccess.name !== "file-system") return;
       saveSheetUpdateThrottle(getSheetId(sheetDoc));
     };
@@ -281,7 +272,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       sheetDoc.off("update", fn);
       saveSheetUpdateThrottle.flush();
     };
-  }, [saveSheetUpdateThrottle, sheetDoc, activeFileAccess.name]);
+  }, [saveSheetUpdateThrottle, sheetUpdateMerger, sheetDoc, sheetLoadFailed, activeFileAccess.name]);
 
   useEffect(() => {
     return () => {
@@ -337,19 +328,16 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   const flushSaveThrottles = useCallback(async () => {
     await saveDiagramUpdateThrottle.flush();
     await saveSheetUpdateThrottle.flush();
-    const currentMap = saveSheetUpdateThrottleMap.current;
-    saveSheetUpdateThrottleMap.current = new Map();
-    for (const [, fn] of currentMap) {
-      await fn.flush();
-    }
+    await sheetUpdateMerger.flush();
     setSavePending({ diagram: false, sheet: false });
     setSaving({ diagram: false, sheet: false });
-  }, [saveDiagramUpdateThrottle, saveSheetUpdateThrottle]);
+  }, [saveDiagramUpdateThrottle, saveSheetUpdateThrottle, sheetUpdateMerger]);
 
   const initSheet = useCallback(
     async (sheetId: string) => {
       const request = { sheetId };
       sheetRequestRef.current = request;
+      sheetUpdateMerger.hold(sheetId);
       const isLatest = () => sheetRequestRef.current === request;
 
       // Flush save throttles on new sheet opens
@@ -358,7 +346,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       await Promise.allSettled(runningSheetSaves);
       if (!isLatest()) return;
 
-      const nextSheetDoc = createSheetDoc(sheetId);
+      let nextSheetDoc = createSheetDoc(sheetId);
       let failed = false;
 
       if (activeFileAccess.hasHandle()) {
@@ -373,6 +361,22 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
           failed = true;
           handleSyncError(e);
           console.error("Failed to load local sheet: ", sheetId, e);
+          // The file may have been applied halfway.
+          nextSheetDoc.destroy();
+          nextSheetDoc = createSheetDoc(sheetId);
+        }
+
+        // Updates can remain when the file couldn't be loaded before.
+        const updates = !failed && isLatest() ? sheetUpdateMerger.take(sheetId) : [];
+        if (updates.length > 0) {
+          updates.forEach((update) => Y.applyUpdate(nextSheetDoc, update));
+          try {
+            await trackSheetSave(activeFileAccess.overwriteSheetDoc(sheetId, nextSheetDoc));
+          } catch (e) {
+            updates.forEach((update) => sheetUpdateMerger.add(sheetId, update));
+            handleSyncError(e);
+            console.error("Failed to sync sheet: ", sheetId, e);
+          }
         }
         setReady(true);
       }
@@ -386,7 +390,10 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       }
 
       // Let the user try to open it again.
-      if (failed) sheetRequestRef.current = undefined;
+      if (failed) {
+        sheetRequestRef.current = undefined;
+        sheetUpdateMerger.hold(undefined);
+      }
       setSheetLoadFailed(failed);
       requestSheetSync(sheetId, Y.encodeStateAsUpdate(nextSheetDoc));
       setDbProviderSheet(sheetProvider);
@@ -397,7 +404,15 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         documentStore: newDocumentStore({ ydoc: nextSheetDoc }),
       });
     },
-    [activeFileAccess, handleSyncError, flushSaveThrottles, workspaceType, runningSheetSaves],
+    [
+      activeFileAccess,
+      handleSyncError,
+      flushSaveThrottles,
+      workspaceType,
+      runningSheetSaves,
+      sheetUpdateMerger,
+      trackSheetSave,
+    ],
   );
 
   /**
@@ -411,6 +426,8 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     },
     [initSheet],
   );
+
+  const retryOpenSheet = useCallback(() => openSheet(getSheetId(sheetDoc)), [openSheet, sheetDoc]);
 
   const initDiagram = useCallback(
     async (diagramUpdate?: Uint8Array) => {
@@ -609,11 +626,12 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       roomId: "test",
       diagramDoc,
       sheetDoc,
+      sheetLoadFailed,
       skipDiagramSave: () => saveDiagramUpdateThrottle.clear(true),
       skipSheetSave: () => saveSheetUpdateThrottle.clear(true),
       loadSheet: loadIndependentSheet,
       openDiagram: openRemoteDiagram,
-      saveSheet: saveOtherSheetUpdateThrottle,
+      saveSheet: sheetUpdateMerger.add,
       assetAPI,
     });
     return () => {
@@ -622,11 +640,12 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   }, [
     diagramDoc,
     sheetDoc,
+    sheetLoadFailed,
     saveDiagramUpdateThrottle,
     saveSheetUpdateThrottle,
     loadIndependentSheet,
     openRemoteDiagram,
-    saveOtherSheetUpdateThrottle,
+    sheetUpdateMerger,
     assetAPI,
   ]);
 
@@ -639,6 +658,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     setWorkspaceType,
     openSheet,
     sheetLoadFailed,
+    retryOpenSheet,
     cleanCurrentSheet,
     initDiagram,
     openDiagramFromWorkspace,

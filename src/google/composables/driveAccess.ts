@@ -43,6 +43,7 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
       if (e.status === 401) {
         const [, newToken] = await fetchGoogleAuthToken();
         if (newToken) {
+          token = newToken;
           gapi.client.setToken({ access_token: newToken });
           const res = await requestFn();
           return res;
@@ -282,6 +283,10 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
           Authorization: `Bearer ${token}`,
         },
       });
+      // Unlike "gapi", "fetch" doesn't throw. The body of the error must not be regarded as the content of the file.
+      if (!res.ok) {
+        throw Object.assign(new Error(`Failed to load file: ${res.status}`), { status: res.status });
+      }
 
       return res;
     });

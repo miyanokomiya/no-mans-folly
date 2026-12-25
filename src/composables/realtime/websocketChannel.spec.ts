@@ -147,6 +147,25 @@ describe("newWSChannel", () => {
     expect(ws1.sent.filter((d) => d.type === "sheet-sync-res")).toEqual([]);
     channel.close();
   });
+
+  test("should not respond with a sheet that couldn't be loaded", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const [diagramDoc, sheetDoc] = [new Y.Doc({ meta: { diagramId: "d" } }), new Y.Doc({ meta: { sheetId: "s" } })];
+    const loadSheet = () => Promise.reject(new Error("unreadable"));
+    const channel = newWSChannel({ diagramDoc, sheetDoc, sheetLoadFailed: true, loadSheet } as any);
+    const promise = initLocalMcpClient(mcp);
+    const [ws] = FakeWebSocket.list;
+    ws.open();
+    await promise;
+    ws.receive({ type: "initial", id: "me" });
+    ws.receive({ type: "sheet-sync-req", id: "s", update: getUpdate(), sender: "x" });
+    ws.receive({ type: "sheet-sync-req", id: "other", update: getUpdate(), sender: "x" });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(ws.sent.filter((d) => d.type === "sheet-sync-res")).toEqual([]);
+    // The update from the requester is still accepted.
+    expect(sheetDoc.getMap("a").toJSON()).toEqual({ b: 1 });
+    channel.close();
+  });
 });
 
 describe("watchLocalMcpRequests", () => {

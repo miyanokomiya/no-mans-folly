@@ -24,6 +24,12 @@ const en = {
     clear: "Clear",
     options: "Options",
 
+    sheet_load_error: {
+      title: "This sheet couldn't be loaded",
+      description: "Its file is left as it is. You can edit this sheet after it's loaded.",
+      retry: "Try again",
+    },
+
     export: {
       title: "Export",
       export_frames: "Export frames",
@@ -292,6 +298,12 @@ const ja: TranslationResource = {
     cancel: "キャンセル",
     clear: "クリア",
     options: "設定",
+
+    sheet_load_error: {
+      title: "シートを読み込めませんでした",
+      description: "ファイルは変更されていません。読み込みに成功すると、このシートを編集できます。",
+      retry: "再試行",
+    },
 
     export: {
       title: "エクスポート",
