@@ -19,6 +19,8 @@ type Option = {
   token: string;
   allowedOrigins: string[];
   requestTimeout?: number;
+  /** Provides files that the app doesn't have yet. "data" is encoded in base64. */
+  loadAsset?: (assetId: string) => Promise<{ data: string; type: string } | undefined>;
 };
 
 type AppRequest = { key: string; resolve: (data: any) => void; reject: (e: Error) => void };
@@ -133,6 +135,10 @@ export function newAppBridge(option: Option) {
         getRequests(current, getSheetRequestKey(data.id)).forEach((req) => req.resolve(update));
         return;
       }
+      case "asset-req": {
+        sendAsset(current, data.id).catch((e) => console.error("Failed to send the asset", e));
+        return;
+      }
       case "local-mcp-svg-res": {
         const { svg, error } = data;
         getRequests(current, getSvgRequestKey(data.id)).forEach((req) =>
@@ -162,6 +168,15 @@ export function newAppBridge(option: Option) {
         return;
       }
     }
+  }
+
+  /**
+   * The app requests assets missing in the workspace after receiving shapes referring to them, and saves received ones.
+   */
+  async function sendAsset(target: AppConnection, id: string) {
+    const file = await option.loadAsset?.(id);
+    if (!file || connection !== target) return;
+    send(target, { type: "asset-res", id, asset: file.data, fileType: file.type });
   }
 
   function disposeConnection(target: AppConnection) {

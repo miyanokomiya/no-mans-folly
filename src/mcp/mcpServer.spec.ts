@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import * as Y from "yjs";
 import type { AppBridge } from "./appBridge";
+import { newIconLibrary } from "./iconLibrary";
 import { newMcpServer } from "./mcpServer";
 
 /**
@@ -34,7 +35,18 @@ async function setup() {
     },
     sendSheetUpdate: (_: string, update: Uint8Array) => Y.applyUpdate(sheet, update),
   } as unknown as AppBridge;
-  const server = newMcpServer({ bridge, port: 1, token: "token", exportDir: "", version: "0.0.0" });
+  const icons = newIconLibrary({
+    fetch: async (url) => {
+      if (`${url}`.endsWith("aws/index.json")) {
+        const index = { "Arch_AWS-Lambda_64.svg": "sabcdefghijkl.svg", "Arch_AWS-Broken_64.svg": "sabcdefghijkm.svg" };
+        return new Response(JSON.stringify(index));
+      }
+      if (`${url}`.endsWith("gcp/index.json")) return new Response("{}");
+      if (`${url}`.endsWith("Lambda_64.svg")) return new Response("<svg></svg>");
+      return new Response("", { status: 404 });
+    },
+  });
+  const server = newMcpServer({ bridge, icons, port: 1, token: "token", exportDir: "", version: "0.0.0" });
 
   const resolvers = new Map<number, (message: any) => void>();
   const transport: any = {
@@ -114,6 +126,30 @@ describe("newMcpServer", () => {
     expect(res).toEqual({ sheetId: "s", area, scale: 1, image: { type: "image", data: "aa", mimeType: "image/png" } });
     expect((await call("view_sheet", { shapeIds: ["x"] })).error).toContain("Shape not found");
     expect((await call("view_sheet", { sheetId: "t" })).error).toContain("sheetId");
+  });
+
+  test("should find icons and place them by name", async () => {
+    const call = await setup();
+    const { results } = await call("find_icons", { queries: ["lambda function", "zzz"] });
+    expect(results).toEqual([
+      { query: "lambda function", icons: ["aws/AWS-Lambda"] },
+      { query: "zzz", icons: [] },
+    ]);
+
+    const icon = { ref: "a", icon: "aws/AWS-Lambda", x: 0, y: 0, label: "Resize" };
+    const { shapeIds, iconBounds } = await call("add_shapes", { icons: [icon] });
+    expect(iconBounds.a).toEqual({ x: 0, y: 0, width: 50, height: 71 });
+    const { shapes } = await call("read_sheet", {});
+    const image = shapes.find((s: any) => s.id === shapeIds.a);
+    expect(image).toMatchObject({ type: "image", icon: "aws/AWS-Lambda" });
+    expect(image.assetId).toBe(undefined);
+
+    const { error } = await call("add_shapes", {
+      icons: [icon, { ...icon, ref: "b", icon: "aws/Lambda" }, { ...icon, ref: "c", icon: "aws/AWS-Broken" }],
+    });
+    expect(error).toContain("Icon not found: aws/Lambda. Similar ones: aws/AWS-Lambda");
+    expect(error).toContain("Couldn't get the file of the icon: aws/AWS-Broken");
+    expect((await call("read_sheet", {})).total).toBe(3);
   });
 
   test("should cancel waiting edits when the preceding call fails to open the sheet", async () => {

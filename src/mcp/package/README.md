@@ -17,6 +17,11 @@ See the [setup guide](https://doc.no-mans-folly.com/mcp) for other clients and h
 - `FOLLY_MCP_EXPORT_DIR`: Directory for exported SVG files. `~/.no-mans-folly-mcp/exports` by default.
 - `FOLLY_MCP_TOKEN_FILE`: File keeping the pairing token. `~/.no-mans-folly-mcp/token` by default. Delete it to renew the token.
 - `FOLLY_MCP_ORIGINS`: Comma separated origins that can connect to this server. `https://no-mans-folly.com,http://localhost:5173` by default.
+- `FOLLY_MCP_ASSETS_URL`: Where icons come from. `https://assets.no-mans-folly.com/` by default.
+
+## Icons
+
+AI clients can place architecture icons of AWS and Google Cloud. This package contains no icons. The server downloads the requested ones from the website of No-man's folly, and the app saves them in your workspace. The icons belong to [AWS](https://aws.amazon.com/architecture/icons/) and [Google Cloud](https://cloud.google.com/icons).
 
 ## License
 

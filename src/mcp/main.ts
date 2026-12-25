@@ -2,6 +2,7 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { LOCAL_MCP_DEFAULT_PORT } from "../composables/realtime/localMcp";
 import { newAppBridge } from "./appBridge";
 import { DEFAULT_EXPORT_DIR } from "./exportFile";
+import { newIconLibrary } from "./iconLibrary";
 import { newMcpServer } from "./mcpServer";
 import packageInfo from "./package/package.json";
 import { DEFAULT_TOKEN_PATH, loadOrCreateToken } from "./token";
@@ -22,7 +23,8 @@ const port = getPort();
 const token = loadOrCreateToken(process.env.FOLLY_MCP_TOKEN_FILE || DEFAULT_TOKEN_PATH);
 const allowedOrigins = (process.env.FOLLY_MCP_ORIGINS || DEFAULT_ORIGINS).split(",").map((o) => o.trim());
 const exportDir = process.env.FOLLY_MCP_EXPORT_DIR || DEFAULT_EXPORT_DIR;
-const bridge = newAppBridge({ port, token, allowedOrigins });
+const icons = newIconLibrary({ baseUrl: process.env.FOLLY_MCP_ASSETS_URL || undefined });
+const bridge = newAppBridge({ port, token, allowedOrigins, loadAsset: icons.getFileByAssetId });
 
 // Each tool tries again, so the server can start even when the port is in use.
 bridge.listen().then(
@@ -30,7 +32,7 @@ bridge.listen().then(
   (e) => console.error(e.message),
 );
 
-serveStdio(() => newMcpServer({ bridge, port, token, exportDir, version: packageInfo.version }), {
+serveStdio(() => newMcpServer({ bridge, icons, port, token, exportDir, version: packageInfo.version }), {
   onerror: (e) => console.error(e),
 });
 
