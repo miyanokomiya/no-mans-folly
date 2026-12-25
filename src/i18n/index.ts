@@ -84,7 +84,7 @@ const en = {
       description:
         "While this is on, AI clients you allowed can read all sheets of whatever diagram is open in this tab, and see images of them. What they read is sent to their AI models. Data is sent via our server only when they ask, and our server doesn't store it.",
       setup:
-        'Turn this on first, then add this address to Claude as a custom connector named "No-man\'s folly". Claude may not find this app by another name.',
+        'Turn this on first, then add this address to Claude as a custom connector named "No-man\'s folly". Claude may not find this app by another name. AI apps on this device, such as Claude Code, can use this address as well.',
       editable: "Allow editing",
       editable_description:
         '"Undo AI edit" appears at the bottom after AI changes the open sheet. AI can only read while this is off.',
@@ -99,6 +99,10 @@ const en = {
       permission:
         'It will be able to read the diagram in the tab where you turn on AI access. It can change the diagram as well while "Allow editing" is on there.',
       destination: "Access will be given to:",
+      local_app: "an app on this device",
+      identity: "The app says it's from:",
+      unknown: "unknown",
+      local_caution: "Never send the address of the next page to anyone, even if it shows an error.",
       caution:
         "Press Allow only if you have just started connecting from your own AI client. If someone sent you this page, press Deny. Otherwise, they could see or change your diagram.",
       allow: "Allow",
@@ -397,7 +401,7 @@ const ja: TranslationResource = {
       description:
         "オンの間、許可したAIクライアントがこのタブで開いているすべての図のシートを読み取り、画像として見ることができます。読み取られた内容はAIモデルに送信されます。データはAIクライアントが要求したときだけサーバーを経由して送信され、サーバーには保存されません。",
       setup:
-        "先にこの機能をオンにしてから、次のアドレスをカスタムコネクタとしてClaudeに追加してください。コネクタの名前は「No-man's folly」にしてください。別の名前ではClaudeがこのアプリを見つけられないことがあります。",
+        "先にこの機能をオンにしてから、次のアドレスをカスタムコネクタとしてClaudeに追加してください。コネクタの名前は「No-man's folly」にしてください。別の名前ではClaudeがこのアプリを見つけられないことがあります。Claude Codeなど、このデバイス上のAIアプリでも同じアドレスを使えます。",
       editable: "編集を許可",
       editable_description:
         "AIが開いているシートを変更すると、画面下部に「AIの変更を元に戻す」が表示されます。オフの間、AIは読み取りしかできません。",
@@ -413,6 +417,10 @@ const ja: TranslationResource = {
       permission:
         "AIアクセスをオンにしたタブの図を読み取れるようになります。そのタブで「編集を許可」がオンの間は、図の変更もできます。",
       destination: "アクセスを許可する相手:",
+      local_app: "このデバイス上のアプリ",
+      identity: "アプリが名乗っている提供元:",
+      unknown: "不明",
+      local_caution: "次に表示されるページのアドレスは、エラーが表示された場合でも、絶対に誰にも送らないでください。",
       caution:
         "自分のAIクライアントから接続を始めた直後の場合のみ「許可」を押してください。誰かから送られてきたページの場合は「拒否」を押してください。許可すると、その人に図を見られたり、変更されたりするおそれがあります。",
       allow: "許可",
