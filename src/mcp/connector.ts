@@ -242,6 +242,32 @@ function connect(
   return [p, { id: shape.id, rate: shapeComposite.getLocationRateOnShape(shape, p) }];
 }
 
+/**
+ * Returns the patch to attach the ends to the icon or its label again, depending on which of them the line crosses.
+ * Only ends without explicit sides are the targets.
+ */
+export function getPatchToAvoidIconLabels(
+  shapeComposite: ShapeComposite,
+  line: LineShape,
+): Partial<LineShape> | undefined {
+  if (line.lineType === "elbow" || line.curves?.some((c) => c)) return;
+
+  const resolveTarget = (id: string) => shapeComposite.shapeMap[id];
+  const from = getConnectorEnd(shapeComposite, undefined, undefined, line.pConnection, line.p, resolveTarget);
+  const to = getConnectorEnd(shapeComposite, undefined, undefined, line.qConnection, line.q, resolveTarget);
+  const [first, last] = [line.body?.[0], line.body?.at(-1)];
+  const ret: Partial<LineShape> = {};
+  if (line.pConnection?.optimized && "label" in from) {
+    const [p, c] = connect(shapeComposite, from, first ? { point: first.p } : to, false);
+    if (c?.id !== line.pConnection.id) Object.assign(ret, { p, pConnection: c });
+  }
+  if (line.qConnection?.optimized && "label" in to) {
+    const [q, c] = connect(shapeComposite, to, last ? { point: last.p } : from, false);
+    if (c?.id !== line.qConnection.id) Object.assign(ret, { q, qConnection: c });
+  }
+  return Object.keys(ret).length > 0 ? ret : undefined;
+}
+
 function isCrossing([a, b]: ISegment, rect: IRectangle): boolean {
   if (isPointOnRectangle(rect, a) || isPointOnRectangle(rect, b)) return true;
   const [p0, p1, p2, p3] = getRectPoints(rect);

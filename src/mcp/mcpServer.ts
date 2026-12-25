@@ -352,7 +352,7 @@ export function newMcpServer({ bridge, icons, port, token, exportDir, version }:
     {
       title: "Find icons",
       description:
-        "Find names of AWS and Google Cloud icons for icons of add_shapes. Search all icons that the diagram needs at once. Common abbreviations work as well. e.g. s3, sqs, gke. The best matches come first. aws also has general icons such as users, client, mobile client, internet and server. Names with _Dark are for dark backgrounds.",
+        "Find names of AWS and Google Cloud icons for icons of add_shapes. Search all icons that the diagram needs at once. Common abbreviations work as well. e.g. s3, sqs, gke. The best matches come first. partial means no icon matches all words, so the icons can be irrelevant. aws also has general icons such as users, client, mobile client, internet and server. Names with _Dark are for dark backgrounds.",
       inputSchema: z.strictObject({
         queries: z.array(z.string().trim().min(1).max(100)).min(1).max(50).describe('e.g. ["lambda", "s3", "users"]'),
         set: z.enum(ICON_SETS).optional().describe("All sets by default. gcp is Google Cloud"),
@@ -362,10 +362,10 @@ export function newMcpServer({ bridge, icons, port, token, exportDir, version }:
     },
     async ({ queries, set, limit }) => {
       const results = await Promise.all(
-        queries.map(async (query) => ({
-          query,
-          icons: (await icons.search(query, set, limit)).map((i) => i.name),
-        })),
+        queries.map(async (query) => {
+          const { icons: hits, partial } = await icons.search(query, set, limit);
+          return { query, icons: hits.map((i) => i.name), partial };
+        }),
       );
       return toResult({ results });
     },
@@ -474,7 +474,7 @@ export function newMcpServer({ bridge, icons, port, token, exportDir, version }:
           .max(200)
           .default([])
           .describe(
-            "Icons of cloud services. Connectors attach to the icon, and go around its label when they are created. Leave space for labels, about 30 below icons for one line. In a row having icons with and without labels, align start keeps icons aligned",
+            "Icons of cloud services. Connectors attach to the icon, or to the bottom of its label when they would cross it. Leave space for labels, about 30 below icons for one line. In a row having icons with and without labels, align start keeps icons aligned",
           ),
         treeNodes: z
           .array(
@@ -603,7 +603,7 @@ export function newMcpServer({ bridge, icons, port, token, exportDir, version }:
     {
       title: "Update shapes, connectors and layouts",
       description:
-        "Update shapes including texts, icons, connectors and layouts in the open sheet. For icons, text and its styles are for the label, and boundsWithLabel is returned as well. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts or fitText adjust shapes. Members of layouts and tree nodes other than the root can't be moved by x and y, and sizes of all tree nodes depend on their text. Change members of the layout instead. movedBounds are bounds of other shapes moved by layouts and trees. textIssues lists changed shapes whose label doesn't fit, with suggestedBounds enough for it regardless of neighbors. connectors are ones updated by this call, including ones following shapes. Shapes locked by the user can't be updated, and their parents can't be moved or resized.",
+        "Update shapes including texts, icons, connectors and layouts in the open sheet. For icons, x and y are of the icon itself, one of width and height is enough, text and its styles are for the label, and boundsWithLabel is returned as well. movedBounds of icons include their label. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts or fitText adjust shapes. Members of layouts and tree nodes other than the root can't be moved by x and y, and sizes of all tree nodes depend on their text. Change members of the layout instead. movedBounds are bounds of other shapes moved by layouts and trees. textIssues lists changed shapes whose label doesn't fit, with suggestedBounds enough for it regardless of neighbors. connectors are ones updated by this call, including ones following shapes. Shapes locked by the user can't be updated, and their parents can't be moved or resized.",
       inputSchema: z.object({
         shapes: z
           .array(

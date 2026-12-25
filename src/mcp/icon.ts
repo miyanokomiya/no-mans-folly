@@ -1,4 +1,4 @@
-import type { IVec2 } from "okageo";
+import { getRectCenter, type IVec2 } from "okageo";
 import type { DocOutput } from "../models/document";
 import type { Shape } from "../models";
 import type { ShapeComposite } from "../composables/shapeComposite";
@@ -92,7 +92,13 @@ export function getLabeledIcon(shapeComposite: ShapeComposite, id: string): Labe
   const children = shapeComposite.mergedShapeTreeMap[group.id].children.map((c) => shapeComposite.shapeMap[c.id]);
   const image = children.find(isIconShape);
   const label = children.find(isTextShape);
-  return children.length === 2 && image && label ? { group, image, label } : undefined;
+  if (children.length !== 2 || !image || !label) return;
+
+  // Users can group an icon with other texts such as a note beside it.
+  const [imageRect, labelRect] = [image, label].map((s) => shapeComposite.getWrapperRect(s));
+  const center = getRectCenter(imageRect);
+  const isBelow = center.y <= labelRect.y && labelRect.x <= center.x && center.x <= labelRect.x + labelRect.width;
+  return isBelow ? { group, image, label } : undefined;
 }
 
 /**
@@ -100,22 +106,33 @@ export function getLabeledIcon(shapeComposite: ShapeComposite, id: string): Labe
  */
 export function getIconUnit(shapeComposite: ShapeComposite, shape: Shape): Shape {
   if (!isImageShape(shape)) return shape;
-  return getLabeledIcon(shapeComposite, shape.id)?.group ?? shape;
+  const icon = getLabeledIcon(shapeComposite, shape.id);
+  if (icon) return icon.group;
+
+  // The group remains after its label is deleted.
+  const parent = shapeComposite.shapeMap[shape.parentId ?? ""];
+  const isOnlyChild =
+    parent && isGroupShape(parent) && shapeComposite.mergedShapeTreeMap[parent.id].children.length === 1;
+  return isOnlyChild ? parent : shape;
 }
 
 /**
  * The label keeps its position relative to the bottom center of the icon.
  */
 export function getPatchToTransformLabeledIcon(
+  shapeComposite: ShapeComposite,
   { image, label }: LabeledIcon,
   { x, y, width, height }: { x?: number; y?: number; width?: number; height?: number },
 ): { [id: string]: Partial<Shape> } {
   const resized = width !== undefined || height !== undefined;
   if (resized && (image.rotation || label.rotation)) throw new Error(`Rotated shapes can't be resized: ${image.id}`);
 
-  // Icons are square, so one of them is enough.
-  const size = { width: width ?? height ?? image.width, height: height ?? width ?? image.height };
-  const p = { x: x ?? image.p.x + (image.width - size.width) / 2, y: y ?? image.p.y };
+  const size = { width: width ?? image.width, height: height ?? image.height };
+  const rect = shapeComposite.getWrapperRect(image);
+  const p = {
+    x: image.p.x + (x === undefined ? (image.width - size.width) / 2 : x - rect.x),
+    y: image.p.y + (y === undefined ? 0 : y - rect.y),
+  };
   const getAnchor = (p: IVec2, s: typeof size) => ({ x: p.x + s.width / 2, y: p.y + s.height });
   const [from, to] = [getAnchor(image.p, image), getAnchor(p, size)];
   return {

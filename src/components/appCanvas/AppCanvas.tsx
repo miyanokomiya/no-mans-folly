@@ -128,7 +128,7 @@ export const AppCanvas: React.FC = () => {
   }, [sheetStore, shapeStore, sm]);
 
   useEffect(() => {
-    const waitForImages = newImageWaiter(imageStore);
+    const imageWaiter = newImageWaiter(imageStore);
     /**
      * Images added by the local MCP server arrive after their shapes.
      */
@@ -143,12 +143,12 @@ export const AppCanvas: React.FC = () => {
       const missing = images.filter((s) => s.assetId && !imageStore.getImage(s.assetId));
       if (missing.length > 0) {
         loadShapeAssets(missing);
-        await waitForImages(missing.map((s) => s.assetId!));
+        await imageWaiter.wait(missing.map((s) => s.assetId!));
       }
       return assertSheet();
     }
 
-    return watchLocalMcpRequests({
+    const unwatch = watchLocalMcpRequests({
       createSvg: async (sheetId, shapeIds) => {
         await prepareSheet(sheetId);
         return createSvgText(getSmctx(), shapeIds);
@@ -163,6 +163,10 @@ export const AppCanvas: React.FC = () => {
         return calcOriginalDocSize(doc, renderCtx, maxWidth);
       },
     });
+    return () => {
+      unwatch();
+      imageWaiter.dispose();
+    };
   }, [sheetStore, getSmctx, imageStore, loadShapeAssets]);
 
   useEffect(() => {
