@@ -4,8 +4,10 @@ export type IconSet = (typeof ICON_SETS)[number];
 
 const INDEX_LIFETIME = 60 * 60 * 1000;
 const FETCH_TIMEOUT = 8000;
+const FAILURE_LIFETIME = 60 * 1000;
+const SET_WORDS: { [word: string]: IconSet } = { aws: "aws", amazon: "aws", gcp: "gcp", google: "gcp" };
 // Words that people often add, but names of icons don't always have.
-const OPTIONAL_WORDS = new Set(["aws", "amazon", "google", "gcp", "cloud", "service", "services", "icon", "logo"]);
+const OPTIONAL_WORDS = new Set([...Object.keys(SET_WORDS), "cloud", "service", "services", "icon", "logo"]);
 
 type IconIndex = { [name: string]: IconIndex | string };
 
@@ -16,7 +18,8 @@ export type Icon = {
   assetId: string;
   path: string;
   nameWords: string[];
-  nicknames: string[];
+  /** Each of them can have two or more words. The first one is the most common. */
+  nicknames: string[][];
   directoryWords: string[];
   /** Icons for whole services rather than their details */
   primary: boolean;
@@ -42,6 +45,7 @@ export function newIconLibrary(option: Option = {}) {
   const now = option.now ?? Date.now;
 
   const loaded = new Map<IconSet, { icons: Icon[]; at: number }>();
+  const failedAt = new Map<IconSet, number>();
   const loading = new Map<IconSet, Promise<Icon[]>>();
   // IDs change when files are updated, but sheets can still have old ones.
   const iconsByAssetId = new Map<string, Icon>();
@@ -83,6 +87,7 @@ export function newIconLibrary(option: Option = {}) {
           return icons;
         })
         .catch((e) => {
+          failedAt.set(set, now());
           if (current) return current.icons;
           throw e;
         })
@@ -96,7 +101,7 @@ export function newIconLibrary(option: Option = {}) {
     return (await Promise.all(sets.map(loadSet))).flat();
   }
 
-  async function search(query: string, set?: IconSet, limit = 10): Promise<Icon[]> {
+  async function search(query: string, set?: IconSet, limit = 10): Promise<IconSearchResult> {
     return searchIcons(await loadIcons(set ? [set] : undefined), query, limit);
   }
 
@@ -108,7 +113,7 @@ export function newIconLibrary(option: Option = {}) {
     const icons = await loadIcons(set ? [set] : undefined);
     const icon = icons.find((i) => !i.duplicated && i.name.toLowerCase() === name.toLowerCase());
     if (!icon) {
-      const candidates = searchIcons(icons, set ? name.slice(set.length + 1) : name, 5).map((i) => i.name);
+      const candidates = searchIcons(icons, set ? name.slice(set.length + 1) : name, 5).icons.map((i) => i.name);
       const hint = candidates.length > 0 ? `Similar ones: ${candidates.join(", ")}` : "Use find_icons to find its name";
       throw new Error(`Icon not found: ${name}. ${hint}`);
     }
@@ -147,7 +152,9 @@ export function newIconLibrary(option: Option = {}) {
     const ids = assetIds.filter(isIconAssetId);
     if (ids.some((id) => !iconsByAssetId.has(id))) {
       // Sheets are readable without names of icons.
-      await Promise.all(ICON_SETS.map((set) => loadSet(set).catch(() => undefined)));
+      // Avoid waiting for the network every time while it's unavailable.
+      const sets = ICON_SETS.filter((set) => now() - (failedAt.get(set) ?? -Infinity) >= FAILURE_LIFETIME);
+      await Promise.all(sets.map((set) => loadSet(set).catch(() => undefined)));
     }
     return new Map(
       ids.flatMap((id) => {
@@ -195,7 +202,7 @@ export function parseIconIndex(
         assetId: value,
         path: ["shapes", set, ...directories, key].join("/"),
         nameWords: toWords(getIconName(key)),
-        nicknames: (nicknames[key] ?? []).flatMap(toWords),
+        nicknames: (nicknames[key] ?? []).map(toWords),
         directoryWords: directories.flatMap(toWords),
         primary,
         duplicated,
@@ -226,51 +233,75 @@ function toWords(text: string): string[] {
     .filter((s) => s);
 }
 
+export type IconSearchResult = {
+  icons: Icon[];
+  /** Set true when no icon matches all words */
+  partial?: boolean;
+};
+
 /**
- * Icons matching all words come first. When there's no such icon, ones matching some of them are returned.
+ * When no icon matches all words, ones matching the most words are returned.
  */
-export function searchIcons(icons: Icon[], query: string, limit: number): Icon[] {
+export function searchIcons(icons: Icon[], query: string, limit: number): IconSearchResult {
   const words = Array.from(new Set(toWords(query)));
+  const sets = new Set(words.flatMap((w) => (Object.hasOwn(SET_WORDS, w) ? [SET_WORDS[w]] : [])));
   const required = words.filter((w) => !OPTIONAL_WORDS.has(w));
   const keys = required.length > 0 ? required : words;
-  const joined = keys.join("");
-  if (keys.length === 0) return [];
+  if (keys.length === 0) return { icons: [] };
+
+  // e.g. "big query" for "bigquery", "cloud front" for "cloudfront"
+  const joinedWords = [keys, words.filter((w) => !Object.hasOwn(SET_WORDS, w))]
+    .filter((list) => list.length > 1)
+    .map((list) => list.join(""));
+  const phrase = keys.join(" ");
 
   const hits = icons.flatMap((icon) => {
-    if (icon.duplicated) return [];
+    if (icon.duplicated || (sets.size > 0 && !sets.has(icon.set))) return [];
+
     const scores = keys.map((w) => getWordScore(icon, w));
-    // e.g. "big query" for "bigquery"
-    const joinedScore = keys.length > 1 && getWordScore(icon, joined) >= 3 ? 4 : 0;
-    const count = joinedScore > 0 ? keys.length : scores.filter((s) => s > 0).length;
+    const isPhrase = icon.nicknames.some((n) => n.length > 1 && n.join(" ") === phrase);
+    const isJoined = joinedWords.some(
+      (w) => icon.nameWords.includes(w) || icon.nicknames.some((n) => n.join("") === w),
+    );
+    const isMatched = isPhrase || isJoined;
+    const count = isMatched ? keys.length : scores.filter((s) => s > 0).length;
     if (count === 0) return [];
 
-    const score = scores.reduce((a, b) => a + b, joinedScore) / keys.length;
-    const extra = icon.nameWords.filter((w) => !words.includes(w) && !OPTIONAL_WORDS.has(w)).length;
-    const exact = icon.nameWords.every((w) => words.includes(w) || w === icon.set || w === "amazon") ? 2 : 0;
-    const bonus = words.filter((w) => !keys.includes(w) && [icon.set, ...icon.nameWords].includes(w)).length * 0.1;
+    const score = scores.reduce((a, b) => a + b, 0) / keys.length + (isMatched ? 5 : 0);
+    const exact = icon.nameWords.every((w) => words.includes(w) || Object.hasOwn(SET_WORDS, w)) ? 2 : 0;
+    // Nicknames represent the whole name.
+    const isNickname = isPhrase || keys.some((w) => isFirstNickname(icon, w));
+    const extra = isNickname ? 0 : icon.nameWords.filter((w) => !words.includes(w) && !OPTIONAL_WORDS.has(w)).length;
     const dark = icon.name.endsWith("_Dark") && !words.includes("dark") ? 1 : 0;
-    return [{ icon, count, score: score + exact + bonus + (icon.primary ? 1 : 0) - extra * 0.3 - dark }];
+    return [{ icon, count, score: score + exact + (icon.primary ? 1 : 0) - extra * 0.3 - dark }];
   });
   const maxCount = Math.max(...hits.map((h) => h.count));
-  return hits
-    .filter((h) => h.count === maxCount)
-    .sort((a, b) => b.score - a.score || a.icon.name.localeCompare(b.icon.name))
-    .slice(0, limit)
-    .map((h) => h.icon);
+  return {
+    icons: hits
+      .filter((h) => h.count === maxCount)
+      .sort((a, b) => b.score - a.score || a.icon.name.localeCompare(b.icon.name))
+      .slice(0, limit)
+      .map((h) => h.icon),
+    partial: hits.length > 0 && maxCount < keys.length ? true : undefined,
+  };
+}
+
+function isFirstNickname(icon: Icon, word: string): boolean {
+  return icon.nicknames[0]?.length === 1 && icon.nicknames[0][0] === word;
 }
 
 function getWordScore(icon: Icon, word: string): number {
-  // The first nickname is the most common one. e.g. "s3"
-  if (icon.nicknames[0] === word) return 5;
+  // e.g. "s3"
+  if (isFirstNickname(icon, word)) return 5;
   if (icon.nameWords.includes(word)) return 4;
-  if (icon.nicknames.includes(word)) return 4;
-  const words = [...icon.nameWords, ...icon.nicknames];
+  if (icon.nicknames.some((n) => n.length === 1 && n[0] === word)) return 4;
+  const words = [...icon.nameWords, ...icon.nicknames.flat()];
   // e.g. "function" and "functions"
   if (words.some((w) => isSimilar(w, word) || (isSimilar(word, w) && word.length - w.length <= 2))) return 3;
   if (icon.directoryWords.includes(word)) return 1;
-  return word.length >= 3 && words.some((w) => w.includes(word)) ? 1 : 0;
+  return word.length >= 4 && words.some((w) => w.includes(word)) ? 1 : 0;
 }
 
 function isSimilar(word: string, prefix: string): boolean {
-  return prefix.length >= 3 && word.startsWith(prefix);
+  return word === prefix || (prefix.length >= 3 && word.startsWith(prefix));
 }

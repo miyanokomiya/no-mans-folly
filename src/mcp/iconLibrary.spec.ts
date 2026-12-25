@@ -26,7 +26,7 @@ const index = {
 };
 const nicknames = {
   "Arch_Amazon-Simple-Queue-Service_64.svg": ["sqs", "queue"],
-  "Arch_Amazon-Simple-Storage-Service_64.svg": ["s3", "bucket"],
+  "Arch_Amazon-Simple-Storage-Service_64.svg": ["s3", "object bucket"],
 };
 const gcpIndex = { bigquery: { "bigquery.svg": "sbigquery---1.svg" }, "a b": { "a b.svg": "sspace------1.svg" } };
 
@@ -56,7 +56,7 @@ describe("parseIconIndex", () => {
 
 describe("searchIcons", () => {
   const icons = [...parseIconIndex("aws", index, nicknames), ...parseIconIndex("gcp", gcpIndex)];
-  const search = (query: string) => searchIcons(icons, query, 3).map((i) => i.name);
+  const search = (query: string) => searchIcons(icons, query, 3).icons.map((i) => i.name);
 
   test("should prioritize services, exact names and nicknames", () => {
     expect(search("lambda")).toEqual(["aws/AWS-Lambda", "aws/AWS-Lambda_Lambda-Function"]);
@@ -65,10 +65,14 @@ describe("searchIcons", () => {
     expect(search("users")).toEqual(["aws/User", "aws/User_Dark"]);
     expect(search("database")[0]).toBe("aws/Database");
     expect(search("google big query")).toEqual(["gcp/bigquery"]);
+    expect(search("gcp lambda")).toEqual([]);
+    expect(search("object bucket")).toEqual(["aws/Amazon-Simple-Storage-Service"]);
   });
 
   test("should fall back to icons matching some words", () => {
     expect(search("sqs mystery")).toEqual(["aws/Amazon-Simple-Queue-Service"]);
+    expect(searchIcons(icons, "sqs mystery", 3).partial).toBe(true);
+    expect(searchIcons(icons, "sqs", 3).partial).toBe(undefined);
     expect(search("mystery")).toEqual([]);
     expect(search("!?")).toEqual([]);
   });
@@ -110,7 +114,7 @@ describe("newIconLibrary", () => {
     // The old list is still available
     pass(60 * 60 * 1000);
     disconnect();
-    expect(await library.search("lambda")).toHaveLength(2);
+    expect((await library.search("lambda")).icons).toHaveLength(2);
   });
 
   test("should return icons only when their files are available", async () => {
@@ -141,9 +145,17 @@ describe("newIconLibrary", () => {
   });
 
   test("should tell when the network is unavailable", async () => {
-    const { library, disconnect } = setup();
+    const { library, fetchFn, pass, disconnect } = setup();
     disconnect();
-    await expect(library.search("lambda")).rejects.toThrow("Couldn't get icons from https://example.com/a/");
+    await expect(library.search("lambda", "gcp")).rejects.toThrow("Couldn't get icons from https://example.com/a/");
+    const count = fetchFn.mock.calls.length;
     expect(await library.getNames(["slambda-----1.svg"])).toEqual(new Map());
+    // It doesn't try again for a while.
+    expect(fetchFn).toHaveBeenCalledTimes(count + 2);
+    await library.getNames(["slambda-----1.svg"]);
+    expect(fetchFn).toHaveBeenCalledTimes(count + 2);
+    pass(60 * 1000);
+    await library.getNames(["slambda-----1.svg"]);
+    expect(fetchFn).toHaveBeenCalledTimes(count + 6);
   });
 });

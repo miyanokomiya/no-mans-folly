@@ -40,6 +40,7 @@ import {
   getConnectorPatch,
   getHeadName,
   getLabelAttributes,
+  getPatchToAvoidIconLabels,
   type LabelPlacement,
   placeLabel,
 } from "./connector";
@@ -518,10 +519,12 @@ export async function addShapesToSheet(
         shapeComposite.shapeMap,
       ).patch,
     });
-    const patchInfo =
+    const patchInfo = avoidIconLabels(
+      shapeComposite,
       treeNodes.length > 0 || Object.keys(memberPatch).length > 0
         ? reattachConnectors(shapeComposite, settledInfo, connectors, connectorInputs, (key) => targetMap.get(key))
-        : settledInfo;
+        : settledInfo,
+    );
 
     // Labels have to be placed after the paths of connectors are settled.
     const addedMap = new Map(patchInfo.add?.map((s) => [s.id, s]));
@@ -613,7 +616,10 @@ export async function updateShapesInSheet(
       }),
     }));
     const ids = [...shapeInputs, ...connectorInputs].map((s) => s.id);
-    if (new Set(ids).size !== ids.length) throw new Error("Each shape can be updated only once in a call.");
+    if (new Set(ids).size !== ids.length)
+      throw new Error(
+        "Each shape can be updated only once in a call. Text of icons is the same as text of their label.",
+      );
     const layoutIds = layoutInputs.map((l) => l.id);
     if (new Set(layoutIds).size !== layoutIds.length) {
       throw new Error("Each layout can be updated only once in a call.");
@@ -701,11 +707,11 @@ export async function updateShapesInSheet(
       connectorInputs.length > 0
         ? getPatchInfoByLayouts(settled, { add: connectedCells, update: connectorPatch })
         : undefined;
-    const layoutInfo = {
+    const layoutInfo = avoidIconLabels(original, {
       add: connectorInfo?.add,
       update: patchPipe([() => settledPatch, () => connectorInfo?.update ?? {}], original.shapeMap).patch,
-    };
-    const layoutPatch = layoutInfo.update;
+    });
+    const layoutPatch = layoutInfo.update ?? {};
 
     // Labels have to be placed after the paths of connectors are settled.
     const next = getNextShapeComposite(original, { add: layoutInfo.add, update: layoutPatch });
@@ -823,7 +829,10 @@ export async function updateTableInSheet(
     const deleteInfo = getEntityPatchByDelete(shapeComposite, tablePatch.delete);
     const update = { ...deleteInfo.update };
     Object.entries(tablePatch.update).forEach(([id, val]) => (update[id] = { ...update[id], ...val }));
-    const patchInfo = getPatchInfoByLayouts(shapeComposite, { ...deleteInfo, add: tablePatch.add, update });
+    const patchInfo = avoidIconLabels(
+      shapeComposite,
+      getPatchInfoByLayouts(shapeComposite, { ...deleteInfo, add: tablePatch.add, update }),
+    );
     const deletedIds = Array.from(new Set(patchInfo.delete));
     deletedIds.forEach((id) => assertEditable(shapeComposite, id));
 
@@ -925,7 +934,10 @@ export function deleteShapesFromSheet(
       ),
     );
 
-    const patchInfo = getPatchInfoByLayouts(shapeComposite, getEntityPatchByDelete(shapeComposite, targetIds));
+    const patchInfo = avoidIconLabels(
+      shapeComposite,
+      getPatchInfoByLayouts(shapeComposite, getEntityPatchByDelete(shapeComposite, targetIds)),
+    );
     const deletedIds = Array.from(new Set(patchInfo.delete));
     deletedIds.forEach((id) => assertEditable(shapeComposite, id));
 
@@ -985,7 +997,7 @@ function getTransformPatch(
   if ([x, y, width, height].every((v) => v === undefined)) return {};
 
   const icon = isIconShape(shape) && getLabeledIcon(shapeComposite, id);
-  if (icon) return getPatchToTransformLabeledIcon(icon, { x, y, width, height });
+  if (icon) return getPatchToTransformLabeledIcon(shapeComposite, icon, { x, y, width, height });
 
   if (isLineShape(shape)) {
     throw new Error(
@@ -1028,7 +1040,18 @@ function splitIconInput(shapeComposite: ShapeComposite, input: ShapeUpdateInput)
     ...input,
     fitText: undefined,
   };
-  const imageInput = { id, x, y, width, height, fill, stroke, strokeWidth, lineStyle };
+  // Icons are square, so one of the sizes is enough.
+  const imageInput = {
+    id,
+    x,
+    y,
+    width: width ?? height,
+    height: height ?? width,
+    fill,
+    stroke,
+    strokeWidth,
+    lineStyle,
+  };
   if (Object.values(textInput).every((v) => v === undefined)) return [imageInput];
 
   const icon = getLabeledIcon(shapeComposite, id);
@@ -1329,9 +1352,30 @@ function reattachConnectors(
     if (line.parentId && (typeof input.from !== "string" || typeof input.to !== "string" || input.points)) return;
     patch[id] = getConnectorPatch(settled, line, input, (key) => settled.shapeMap[resolveTarget(key)?.id ?? ""]);
   });
-  if (connectors.length === 0) return patchInfo;
+  return connectors.length > 0 ? mergeConnectorPatch(shapeComposite, patchInfo, settled, patch) : patchInfo;
+}
 
-  const nextPatch = getPatchAfterLayouts(settled, { update: patch });
+/**
+ * Connectors changed by "patchInfo" can cross labels of icons, because one of the ends has moved.
+ */
+function avoidIconLabels(shapeComposite: ShapeComposite, patchInfo: EntityPatchInfo<Shape>): EntityPatchInfo<Shape> {
+  const settled = getNextShapeComposite(shapeComposite, patchInfo);
+  const patch: { [id: string]: Partial<Shape> } = {};
+  Object.keys(patchInfo.update ?? {}).forEach((id) => {
+    const line = settled.shapeMap[id];
+    const linePatch = line && isLineShape(line) && getPatchToAvoidIconLabels(settled, line);
+    if (linePatch) patch[id] = linePatch;
+  });
+  return Object.keys(patch).length > 0 ? mergeConnectorPatch(shapeComposite, patchInfo, settled, patch) : patchInfo;
+}
+
+function mergeConnectorPatch(
+  shapeComposite: ShapeComposite,
+  patchInfo: EntityPatchInfo<Shape>,
+  settled: ShapeComposite,
+  connectorPatch: { [id: string]: Partial<Shape> },
+): EntityPatchInfo<Shape> {
+  const nextPatch = getPatchAfterLayouts(settled, { update: connectorPatch });
   const addedIds = new Set(patchInfo.add?.map((s) => s.id));
   return {
     ...patchInfo,
@@ -1357,9 +1401,12 @@ function getMovedBounds(
 ): { [id: string]: Bounds } | undefined {
   return toOptionalMap(
     latest.shapes
-      .filter((s) => original.shapeMap[s.id] && !ignoredIds.has(s.id) && isPlacedByLayout(latest, s))
-      .map<[string, Bounds, Bounds]>((s) => [
-        s.id,
+      .filter((s) => original.shapeMap[s.id] && isPlacedByLayout(latest, s))
+      // Clients refer to icons having labels by the image.
+      .map<[string, Shape]>((s) => [getLabeledIcon(latest, s.id)?.image.id ?? s.id, s])
+      .filter(([id]) => !ignoredIds.has(id))
+      .map<[string, Bounds, Bounds]>(([id, s]) => [
+        id,
         getRoundedBounds(latest, s),
         getRoundedBounds(original, original.shapeMap[s.id]),
       ])

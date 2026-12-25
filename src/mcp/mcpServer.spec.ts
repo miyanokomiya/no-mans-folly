@@ -132,7 +132,7 @@ describe("newMcpServer", () => {
     const call = await setup();
     const { results } = await call("find_icons", { queries: ["lambda function", "zzz"] });
     expect(results).toEqual([
-      { query: "lambda function", icons: ["aws/AWS-Lambda"] },
+      { query: "lambda function", icons: ["aws/AWS-Lambda"], partial: true },
       { query: "zzz", icons: [] },
     ]);
 

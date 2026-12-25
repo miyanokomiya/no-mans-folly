@@ -104,8 +104,50 @@ describe("icons", () => {
     expect(getLabel(id)).toMatchObject({ text: "0123", bold: true, bounds: { x: 205, y: 74, width: 40, height: 10 } });
 
     await expect(update({ shapes: [{ id: shapeIds.plain, text: "a" }] })).rejects.toThrow("doesn't have a label");
-    await update({ shapes: [{ id: shapeIds.plain, x: 10, width: 30, height: 30 }] });
+    await update({ shapes: [{ id: shapeIds.plain, x: 10, width: 30 }] });
     expect(getShape(shapeIds.plain).bounds).toEqual({ x: 10, y: 0, width: 30, height: 30 });
+  });
+
+  test("should update rotated icons by their bounds", async () => {
+    const { doc, add, update } = setup();
+    const { shapeIds } = await add({ icons: [icon] });
+    newShapeStore({ ydoc: doc }).patchEntity(shapeIds.a, { rotation: Math.PI / 4 });
+    const { shapes } = await update({ shapes: [{ id: shapeIds.a, x: 300, y: 10 }] });
+    expect(shapes[0].bounds).toMatchObject({ x: 300, y: 10 });
+    await expect(update({ shapes: [{ id: shapeIds.a, width: 10 }] })).rejects.toThrow("Rotated");
+  });
+
+  test("should not move icons having locked labels", async () => {
+    const { doc, add, update, getLabel } = setup();
+    const { shapeIds } = await add({ icons: [icon] });
+    newShapeStore({ ydoc: doc }).patchEntity(getLabel(shapeIds.a).id, { locked: true });
+    await expect(update({ shapes: [{ id: shapeIds.a, x: 0 }] })).rejects.toThrow("locked");
+    expect(() => deleteShapesFromSheet(doc, [shapeIds.a])).toThrow("locked");
+  });
+
+  test("should keep icons available in layouts after their label is deleted", async () => {
+    const { doc, add, update, getShape, getLabel } = setup();
+    const { shapeIds } = await add({
+      icons: ["a", "b"].map((ref) => ({ ref, assetId, label: "0123456789" })),
+      layouts: [{ ref: "row", direction: "row", x: 0, y: 0, members: ["a", "b"] }],
+    });
+    const { movedBounds } = deleteShapesFromSheet(doc, [getLabel(shapeIds.a).id]);
+    // The icon is reported by the image, and the bounds include the label.
+    expect(movedBounds?.[shapeIds.b]).toEqual({ x: 70, y: 0, width: 100, height: 64 });
+    await update({ layouts: [{ id: shapeIds.row, members: [shapeIds.b, shapeIds.a] }] });
+    expect(getShape(shapeIds.a).bounds).toEqual({ x: 120, y: 0, width: 50, height: 50 });
+  });
+
+  test("should not regard other texts in the same group as labels", async () => {
+    const { add, getShape, getLine } = setup();
+    const { shapeIds } = await add({
+      icons: [{ ...icon, label: undefined }],
+      texts: [{ ref: "note", x: 0, y: 120, text: "012" }],
+      groups: [{ ref: "g", members: ["a", "note"] }],
+      connectors: [{ ref: "l", from: "note", to: "a" }],
+    });
+    expect(getLine(shapeIds.l).pConnection?.id).toBe(shapeIds.note);
+    expect(getShape(shapeIds.l).from).toBe(shapeIds.note);
   });
 
   test("should delete the label along with the icon", async () => {
@@ -138,6 +180,33 @@ describe("connectors of icons", () => {
     // The icon is reported regardless of the shape that connectors are attached to.
     expect(getShape(shapeIds.from).from).toBe(shapeIds.a);
     expect(getShape(shapeIds.to).to).toBe(shapeIds.a);
+  });
+
+  test("should avoid the label again when shapes move or connectors change", async () => {
+    const { add, update, getLabel, getLine } = setup();
+    const { shapeIds } = await add({
+      icons: [icon],
+      shapes: [
+        { ...box, x: 100, y: 400 },
+        { ...box, ref: "above", x: 100, y: -200 },
+      ],
+      connectors: [{ ref: "l", from: "a", to: "b" }],
+    });
+    const getAttachedId = () => getLine(shapeIds.l).pConnection?.id;
+    const labelId = getLabel(shapeIds.a).id;
+    expect(getAttachedId()).toBe(labelId);
+
+    await update({ connectors: [{ id: shapeIds.l, to: shapeIds.above }] });
+    expect(getAttachedId()).toBe(shapeIds.a);
+    expect(getLine(shapeIds.l).p.y).toBeCloseTo(100);
+    await update({ connectors: [{ id: shapeIds.l, to: shapeIds.b }] });
+    expect(getAttachedId()).toBe(labelId);
+
+    await update({ shapes: [{ id: shapeIds.b, y: -300 }] });
+    expect(getAttachedId()).toBe(shapeIds.a);
+    const { connectors } = await update({ shapes: [{ id: shapeIds.a, y: -600 }] });
+    expect(getAttachedId()).toBe(labelId);
+    expect(connectors[0].path[0].y).toBeCloseTo(-536);
   });
 
   test("should attach elbow connectors to the bottom of the label", async () => {

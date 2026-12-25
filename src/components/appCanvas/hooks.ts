@@ -65,11 +65,16 @@ export function useLoadShapeAssets(
   sheets: Sheet[],
 ) {
   useEffect(() => {
+    let notifiedAt = 0;
     return websocketAssetCallback.bind(async (data) => {
       // The asset has already been saved unless "saveError" exists.
       // Images that aren't saved shouldn't be loaded, because exporting SVG needs their files.
       if (data.saveError) {
-        getSmctx().showToastMessage({ text: "Failed to save asset file.", type: "error" });
+        // Many assets can fail at once for the same reason.
+        if (Date.now() - notifiedAt > 5000) {
+          notifiedAt = Date.now();
+          getSmctx().showToastMessage({ text: "Failed to save asset file.", type: "error" });
+        }
         return;
       }
       await imageStore.loadFromFile(data.id, data.asset);

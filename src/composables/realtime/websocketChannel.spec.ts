@@ -265,5 +265,14 @@ describe("assets", () => {
     expect(ws.sent.map((d) => d.id)).toEqual(["a.svg", "b.svg", "a.svg"]);
     vi.useRealTimers();
     dispose();
+
+    // Peers in rooms can get the asset at any time.
+    const promise = initWSClient(room);
+    const roomSocket = FakeWebSocket.list[1];
+    roomSocket.open();
+    await promise;
+    requestAssetSync("a.svg");
+    requestAssetSync("a.svg");
+    expect(roomSocket.sent).toHaveLength(2);
   });
 });

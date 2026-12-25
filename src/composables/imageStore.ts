@@ -130,13 +130,19 @@ export function newImageStore(option?: Option) {
 export type ImageStore = ReturnType<typeof newImageStore>;
 
 /**
- * Returned function waits for the images to be loaded, for up to "timeout" from the first call for each image.
+ * "wait" waits for the images to be loaded, for up to "timeout" from the first call for each image.
  * => Images that can't be loaded don't delay every call.
  */
 export function newImageWaiter(imageStore: Pick<ImageStore, "getImage" | "watch">, timeout = 5000) {
   const deadlines = new Map<string, number>();
+  const listeners = new Set<(id: string) => void>();
+  // Loaded images can be dropped and loaded again later.
+  const dispose = imageStore.watch(([id]) => {
+    deadlines.delete(id);
+    listeners.forEach((fn) => fn(id));
+  });
 
-  return function waitForImages(assetIds: string[]): Promise<void> {
+  function wait(assetIds: string[]): Promise<void> {
     const now = Date.now();
     const missing = new Set(assetIds.filter((id) => !imageStore.getImage(id)));
     missing.forEach((id) => {
@@ -148,15 +154,17 @@ export function newImageWaiter(imageStore: Pick<ImageStore, "getImage" | "watch"
     return new Promise((resolve) => {
       function finish() {
         clearTimeout(timer);
-        unwatch();
+        listeners.delete(handleLoad);
         resolve();
       }
-      const timer = setTimeout(finish, Math.max(...Array.from(missing, (id) => deadlines.get(id)!)) - now);
-      const unwatch = imageStore.watch(([id]) => {
+      function handleLoad(id: string) {
         missing.delete(id);
-        deadlines.delete(id);
         if (missing.size === 0) finish();
-      });
+      }
+      const timer = setTimeout(finish, Math.max(...Array.from(missing, (id) => deadlines.get(id)!)) - now);
+      listeners.add(handleLoad);
     });
-  };
+  }
+
+  return { wait, dispose };
 }

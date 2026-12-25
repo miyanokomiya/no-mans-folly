@@ -31,7 +31,7 @@ let myAwareness: Omit<UserAwareness, "id" | "color"> | undefined;
 export const websocketCallback = newCallback<WSClient | undefined>();
 export const websocketAssetCallback = newCallback<{ id: string; asset: Blob; saveError?: unknown }>();
 
-// Asset requests can be ignored by peers, so they should be able to be sent again after a while.
+// Only for the local MCP server. Peers in rooms may not have the asset yet, so requests to them shouldn't be omitted.
 const ASSET_REQUEST_LIFETIME = 5000;
 const requestedAssets = new Map<string, number>();
 const messageCallback = newCallback<MessageEvent>();
@@ -334,7 +334,8 @@ export const newWSChannel: RealtimeHandler = (props) => {
           console.error("Failed to save the received asset", e);
           saveError = e ?? new Error("Failed to save the received asset");
         }
-        requestedAssets.delete(data.id);
+        // Avoid failing repeatedly in a short time.
+        if (!saveError) requestedAssets.delete(data.id);
         websocketAssetCallback.dispatch({ id: data.id, asset, saveError });
         return;
       }
@@ -484,10 +485,11 @@ export function postConnectionInfo(canHost: boolean) {
 }
 
 export function requestAssetSync(assetId: string) {
-  const requestedAt = requestedAssets.get(assetId);
-  if (requestedAt !== undefined && Date.now() - requestedAt < ASSET_REQUEST_LIFETIME) return;
-
-  requestedAssets.set(assetId, Date.now());
+  if (client?.kind === "local-mcp") {
+    const requestedAt = requestedAssets.get(assetId);
+    if (requestedAt !== undefined && Date.now() - requestedAt < ASSET_REQUEST_LIFETIME) return;
+    requestedAssets.set(assetId, Date.now());
+  }
   postWSMessage({
     type: "asset-req",
     id: assetId,
