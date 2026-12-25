@@ -35,11 +35,16 @@ import {
   createDoc,
   findTextAttributes,
   getBlockAttributes,
+  getCommonTextAttributes,
   getInlineAttributes,
   getPatchToFitText,
   getPlainText,
   getTextPatch,
+  joinTextInput,
   type MeasureText,
+  summarizeTextStyle,
+  type TextInput,
+  type TextPart,
   type TextStyleInput,
 } from "./text";
 
@@ -48,14 +53,14 @@ const MIN_CELL_SIZE = { width: 40, height: 24 };
 /** Text wraps at this width unless the width of the column is specified. */
 const MAX_AUTO_TEXT_WIDTH = 300;
 
-export type TableCellStyleInput = TextStyleInput & { text?: string; fill?: string };
+export type TableCellStyleInput = TextStyleInput & { text?: TextInput; fill?: string };
 /** null refers to an empty cell */
 export type TableCellInput = string | TableCellStyleInput | null;
 
 export type NewTableInput = StrokeInput & {
   ref: string;
-  x: number;
-  y: number;
+  x?: number;
+  y?: number;
   /** Title in the row merged across all columns */
   header?: string;
   /** Heading of each column */
@@ -90,6 +95,8 @@ export type TableSummary = {
   merged?: TableArea[];
   /** Colored cells. Latter ones are in front of former ones. */
   fills?: (TableArea & { fill: string })[];
+  /** Cells whose text has two or more styles or a list */
+  styledCells?: { row: number; column: number; textParts: TextPart[] }[];
 };
 
 type Docs = { [id: string]: DocOutput };
@@ -124,7 +131,7 @@ export async function createTable(
   let table = generateTable(matrix.length, columnCount, undefined, {
     id: generateUuid(),
     findex,
-    p: { x: input.x, y: input.y },
+    p: { x: input.x ?? 0, y: input.y ?? 0 },
     fill: createFillStyle(input.fill ? parsePaint(input.fill) : undefined),
     stroke: createStrokeStyle(getStrokePatch(input)),
     ...(input.header !== undefined && columnCount > 1
@@ -144,7 +151,7 @@ export async function createTable(
     row.forEach((cell, c) => {
       const coords: TableCoords = [info.rows[r].id, info.columns[c].id];
       if (cell.fill) fills.push([coords, cell.fill]);
-      if (!cell.text) return;
+      if (!joinTextInput(cell.text)) return;
 
       const shape = createCell(table, coords, nextFindex());
       const textAlign = r === 0 && input.header !== undefined ? "center" : (input.columnAligns?.[c] ?? "left");
@@ -209,7 +216,7 @@ export async function getTableUpdateInfo(
         [srcInfo.rows[i].id, id],
         normalizeCellInput(cell),
         // Cells in the same row are likely to have the same style. e.g. headings
-        getSampleStyle([srcInfo.rows[i].id, columns[Math.max(0, coord - 1)].id], ["size", "color", "bold", "align"]),
+        getSampleStyle(cell, [srcInfo.rows[i].id, columns[Math.max(0, coord - 1)].id], ["size", "color", "bold"]),
       ]);
     });
   });
@@ -226,16 +233,22 @@ export async function getTableUpdateInfo(
       // The header is unlikely to be next to the end, so that the last row is the best sample.
       const sample = srcInfo.rows[before === undefined ? srcInfo.rows.length - 1 : before];
       const coords: TableCoords = [id, srcInfo.columns[i].id];
-      const style = getSampleStyle([sample.id, srcInfo.columns[i].id], ["size", "color", "align"]);
+      const style = getSampleStyle(cell, [sample.id, srcInfo.columns[i].id], ["size", "color"]);
       edits.push([coords, normalizeCellInput(cell), style]);
     });
   });
 
-  function getSampleStyle(sample: TableCoords, keys: (keyof DocAttributes)[]): DocAttributes {
+  function getSampleStyle(cell: TableCellInput, sample: TableCoords, keys: (keyof DocAttributes)[]): DocAttributes {
     const shape = getCellContents(shapeComposite, src as TableShape, sample)[0];
     const doc = shape ? docMap[shape.id] : undefined;
-    const attributes = { ...findTextAttributes(doc), align: doc?.at(-1)?.attributes?.align };
-    return Object.fromEntries(keys.filter((key) => attributes[key]).map((key) => [key, attributes[key]]));
+    // This is the same manner as replacing text.
+    const inline = Array.isArray(normalizeCellInput(cell).text)
+      ? getCommonTextAttributes(doc)
+      : findTextAttributes(doc);
+    const attributes = { ...inline, align: doc?.at(-1)?.attributes?.align };
+    return Object.fromEntries(
+      [...keys, "align" as const].flatMap((key) => (attributes[key] ? [[key, attributes[key]]] : [])),
+    );
   }
 
   input.columnWidths?.forEach(({ column, width }) => {
@@ -257,7 +270,7 @@ export async function getTableUpdateInfo(
     const key = generateTableMeta(coords);
     const position = getPosition(info, rawCoords);
     if (key !== generateTableMeta(rawCoords)) {
-      if (!fill && !text.text) continue;
+      if (!fill && !joinTextInput(text.text)) continue;
       throw new Error(
         `This cell is merged into the one at ${getPosition(info, coords)}: ${position}. Use null for merged cells of new rows and columns.`,
       );
@@ -275,7 +288,7 @@ export async function getTableUpdateInfo(
       editedIds.add(target.id);
       const patch = await getPatchToFitText(target, patchDoc(target.id, delta), measureText);
       if (patch) update[target.id] = patch;
-    } else if (text.text) {
+    } else if (joinTextInput(text.text)) {
       if (contents.length > 0) throw new Error(`This cell has a shape that can't have text: ${position}`);
       const shape = createCell(table, coords, nextFindex());
       add.push(shape);
@@ -344,11 +357,19 @@ export function summarizeTable(shapeComposite: ShapeComposite, table: TableShape
   if (!info) return { rows: [] };
 
   const textMap = new Map<string, string[]>();
+  const styledCells: TableSummary["styledCells"] = [];
   getTableChildren(shapeComposite, table.id).forEach((s) => {
     const text = getPlainText(docMap[s.id]);
     if (!text) return;
-    const key = generateTableMeta(getIndexCoords(info, parseTableMeta(s.parentMeta)!));
+    const coords = getIndexCoords(info, parseTableMeta(s.parentMeta)!);
+    const key = generateTableMeta(coords);
     textMap.set(key, [...(textMap.get(key) ?? []), text]);
+
+    const style = summarizeTextStyle(docMap[s.id]);
+    const textParts = "textParts" in style ? style.textParts : style.list ? [{ text, ...style }] : undefined;
+    if (!textParts) return;
+    const [row, column] = [info.rows, info.columns].map((lines, i) => lines.findIndex((l) => l.id === coords[i]));
+    styledCells.push({ row, column, textParts });
   });
   const rows = info.rows.map((r) =>
     info.columns.map((c) => {
@@ -374,6 +395,7 @@ export function summarizeTable(shapeComposite: ShapeComposite, table: TableShape
     rows,
     merged: merged.length > 0 ? merged : undefined,
     fills: fills.length > 0 ? fills : undefined,
+    styledCells: styledCells.length > 0 ? styledCells : undefined,
   };
 }
 
@@ -559,7 +581,7 @@ function getCellRect(table: TableShape, cell: Shape): Pick<RectangleShape, "p" |
 
 function createCellDoc(input: TableCellStyleInput, { align, ...base }: DocAttributes): DocOutput {
   const inline = { ...base, ...getInlineAttributes(input) };
-  return createDoc(input.text ?? "", inline, { ...inline, align, ...getBlockAttributes(input) });
+  return createDoc(input.text ?? "", inline, { align, ...getBlockAttributes(input) });
 }
 
 function getPatchToFill(table: TableShape, fills: CellFill[]): Partial<TableShape> {

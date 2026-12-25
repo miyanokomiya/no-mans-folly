@@ -25,7 +25,7 @@ async function measureText(doc: DocOutput, maxWidth: number): Promise<Size> {
   const letters = doc.map((d) => d.insert).join("");
   const widthMap = new Map([...Array(length)].map((_, i) => [i, letters[i] === "\n" ? 0 : 10]));
   const lines = applyRangeWidthToLineWord(splitOutputsIntoLineWord(doc, widthMap), maxWidth).flatMap(([l]) => l);
-  const widths = lines.map(([words]) => words.flat().reduce((n, [, w]) => n + w, 0));
+  const widths = lines.map(([words, list]) => words.flat().reduce((n, [, w]) => n + w, list?.padding ?? 0));
   return { width: Math.max(1, ...widths), height: lines.length * 10 };
 }
 
@@ -73,6 +73,30 @@ describe("textIssues", () => {
       { ref: "a", problems: ["overflow"], suggestedBounds },
       { ref: "ja", problems: ["overflow"], suggestedBounds },
     ]);
+  });
+
+  test("should take markers of lists into account", async () => {
+    const list = "ordered" as const;
+    // Each marker takes 28, and it takes 42 from the 10th one.
+    const words = [...Array(12)].map((_, i) => `word${10 + i}`);
+    const inputs = [
+      { ...box, height: 400, list, text: words.join(" ") },
+      { ...box, height: 400, list, ref: "items", text: words.join("\n") },
+      { ...box, height: 400, list, ref: "long", text: "01234567" },
+      { ...box, height: 400, ref: "plain", text: "01234567" },
+    ];
+    const res = await add(new Y.Doc(), inputs);
+    expect(res.textIssues?.map((i) => [i.ref, i.problems])).toEqual([
+      ["items", ["broken_word"]],
+      ["long", ["broken_word"]],
+    ]);
+
+    const fitted = await add(
+      new Y.Doc(),
+      inputs.map((input) => ({ ...input, fitText: true })),
+    );
+    expect(fitted.textIssues).toBe(undefined);
+    expect(Object.keys(fitted.fittedBounds!)).toEqual(["items", "long"]);
   });
 
   test("should respect the text area of each shape type", async () => {

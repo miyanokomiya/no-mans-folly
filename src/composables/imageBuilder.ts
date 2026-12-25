@@ -1,4 +1,5 @@
 import { IRectangle } from "okageo";
+import { Size } from "../models";
 import { CanvasCTX } from "../utils/types";
 
 // Browsers usually have specific canvas size limitation.
@@ -50,6 +51,43 @@ export function newImageBuilder({ render, range }: Option) {
   return { toBlob, toDataURL };
 }
 export type ImageBuilder = ReturnType<typeof newImageBuilder>;
+
+// AI models shrink images exceeding these limits. Then, positions in the image no longer match the scale.
+const PREVIEW_MAX_SIZE = 1568;
+const PREVIEW_MAX_AREA = 1568 * 28 * 28;
+const PREVIEW_MAX_SCALE = 2;
+
+export function getPreviewImageSize({ width, height }: Size): Size & { scale: number } {
+  const w = Math.max(1, width);
+  const h = Math.max(1, height);
+  const scale = Math.min(PREVIEW_MAX_SCALE, PREVIEW_MAX_SIZE / Math.max(w, h), Math.sqrt(PREVIEW_MAX_AREA / (w * h)));
+  return { scale, width: Math.max(1, Math.floor(w * scale)), height: Math.max(1, Math.floor(h * scale)) };
+}
+
+interface PreviewOption extends Option {
+  scale: number;
+  size: Size;
+  backgroundColor: string;
+}
+
+/**
+ * Unlike exported images, the size and the scale are configurable, and the background is always filled.
+ */
+export function createPreviewCanvas({ render, range, scale, size, backgroundColor }: PreviewOption): HTMLCanvasElement {
+  const canvas = createCanvas();
+  canvas.width = size.width;
+  canvas.height = size.height;
+  const renderCtx = canvas.getContext("2d")!;
+  // The background can be translucent.
+  ["#fff", backgroundColor].forEach((color) => {
+    renderCtx.fillStyle = color;
+    renderCtx.fillRect(0, 0, size.width, size.height);
+  });
+  renderCtx.scale(scale, scale);
+  renderCtx.translate(-range.x, -range.y);
+  render(renderCtx);
+  return canvas;
+}
 
 function createCanvas(): HTMLCanvasElement {
   return document.createElement("canvas");

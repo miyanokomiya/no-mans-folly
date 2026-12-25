@@ -1,4 +1,5 @@
 import * as Y from "yjs";
+import { IRectangle } from "okageo";
 import { AssetAPI } from "../assetAPI";
 import { Color, Size } from "../../models";
 import { DocOutput } from "../../models/document";
@@ -76,6 +77,34 @@ type RTLocalMcpSvgResponse = {
   error?: string;
 };
 
+/**
+ * Rendered image of a part of a sheet.
+ */
+export type SheetPreview = {
+  data: string; // base64
+  mimeType: string;
+  area: IRectangle;
+  scale: number; // Pixels in the image per unit of the sheet
+  size: Size;
+  note?: string; // What differs from the actual sheet
+};
+
+type RTLocalMcpPreviewRequest = {
+  type: "local-mcp-preview-req";
+  id: string; // ID of the request
+  sheetId: string;
+  // The whole sheet is the target when both of them are undefined
+  shapeIds?: string[];
+  area?: IRectangle;
+};
+
+type RTLocalMcpPreviewResponse = {
+  type: "local-mcp-preview-res";
+  id: string; // ID of the request
+  preview?: SheetPreview;
+  error?: string;
+};
+
 type RTLocalMcpTextSizeRequest = {
   type: "local-mcp-text-size-req";
   id: string; // ID of the request
@@ -90,9 +119,32 @@ type RTLocalMcpTextSizeResponse = {
   error?: string;
 };
 
+/**
+ * The app has to edit sheets by itself, since diagram updates from others aren't always saved by it.
+ */
+type RTLocalMcpSheetRequest = {
+  type: "local-mcp-sheet-req";
+  id: string; // ID of the request
+} & (
+  | { action: "add"; name: string }
+  | { action: "rename"; sheetId: string; name: string }
+  | { action: "open"; sheetId: string }
+);
+
+type RTLocalMcpSheetResponse = {
+  type: "local-mcp-sheet-res";
+  id: string; // ID of the request
+  sheetId?: string; // ID of the target
+  error?: string;
+};
+
 export type RTMessageData =
+  | RTLocalMcpSheetRequest
+  | RTLocalMcpSheetResponse
   | RTLocalMcpSvgRequest
   | RTLocalMcpSvgResponse
+  | RTLocalMcpPreviewRequest
+  | RTLocalMcpPreviewResponse
   | RTLocalMcpTextSizeRequest
   | RTLocalMcpTextSizeResponse
   | RTPing

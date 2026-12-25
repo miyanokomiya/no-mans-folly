@@ -33,7 +33,11 @@ import { CommandExamFloatPanel } from "./CommandExamFloatPanel";
 import { renderFrameNames } from "../../composables/frame";
 import { FloatMenuOption } from "../../composables/states/commons";
 import { newDebounce } from "../../utils/stateful/debounce";
-import { createSvgText, saveSheetThumbnailAsSvg } from "../../composables/states/appCanvas/utils/shapeExport";
+import {
+  createSheetPreview,
+  createSvgText,
+  saveSheetThumbnailAsSvg,
+} from "../../composables/states/appCanvas/utils/shapeExport";
 import { isImageAssetShape } from "../../shapes/image";
 import { sendAwareness, watchLocalMcpRequests } from "../../composables/realtime/websocketChannel";
 import { useWebsocketAwareness } from "../../hooks/realtimeHooks";
@@ -126,6 +130,11 @@ export const AppCanvas: React.FC = () => {
       createSvg: async (sheetId, shapeIds) => {
         if (sheetStore.getSelectedSheet()?.id !== sheetId) throw new Error("The user switched sheets.");
         return createSvgText(getSmctx(), shapeIds);
+      },
+      createPreview: async (sheetId, target) => {
+        const sheet = sheetStore.getSelectedSheet();
+        if (sheet?.id !== sheetId) throw new Error("The user switched sheets.");
+        return createSheetPreview(getSmctx(), target, sheet.bgcolor);
       },
       measureText: (doc, maxWidth) => {
         const renderCtx = getSmctx().getRenderCtx();

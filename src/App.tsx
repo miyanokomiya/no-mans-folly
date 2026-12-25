@@ -31,6 +31,7 @@ import "./i18n";
 import { createAppUndoManager } from "./hooks/undoManager";
 import { newThrottle } from "./utils/stateful/throttle";
 import { useWebsocketClient } from "./hooks/realtimeHooks";
+import { useLocalMcpSheetRequests } from "./hooks/localMcpSheets";
 
 const USER_SETTING_KEY = "userSetting";
 
@@ -52,7 +53,8 @@ function App() {
     ready,
     savePending,
     saving,
-    initSheet,
+    openSheet,
+    sheetLoadFailed,
     cleanCurrentSheet,
     initDiagram,
     openDiagramFromWorkspace,
@@ -72,10 +74,10 @@ function App() {
       const sheet = sheetStore.getSelectedSheet();
       if (!ready || !sheet) return;
 
-      await initSheet(sheet.id);
+      await openSheet(sheet.id);
       history.replaceState(null, "", getSheetURL(sheet.id));
     });
-  }, [initSheet, sheetStore, ready]);
+  }, [openSheet, sheetStore, ready]);
 
   const userSetting = useMemo(() => {
     const userSettingStr = localStorage.getItem(USER_SETTING_KEY);
@@ -133,6 +135,9 @@ function App() {
   const [openDialog, setOpenDialog] = useState<undefined | "entrance" | "workspace">(
     !indexedDBMode ? "entrance" : undefined,
   );
+
+  // Sheets shouldn't be switched while the workspace is being switched, and dialogs are open during that.
+  useLocalMcpSheetRequests({ sheetStore, shapeStore, ready, loadFailed: sheetLoadFailed, blocked: !!openDialog });
 
   const handleNoWorkspace = useCallback(() => {
     setOpenDialog(undefined);

@@ -8,6 +8,7 @@ import { SortableListV } from "../atoms/SortableListV";
 import { useSelectedSheet, useSheets } from "../../hooks/storeHooks";
 import { Dialog, DialogButtonAlert, DialogButtonPlain } from "../atoms/Dialog";
 import { generateKeyBetweenAllowSame } from "../../utils/findex";
+import { addSheetNextToSelected } from "../../composables/sheets";
 import { useLocalStorageAdopter } from "../../hooks/localStorage";
 import { useUserSetting } from "../../hooks/storeHooks";
 import { AppStateContext, GetAppStateContext } from "../../contexts/AppContext";
@@ -80,20 +81,10 @@ export const SheetList: React.FC = () => {
   );
 
   const handleSheetAdd = useCallback(() => {
-    const currentSheets = sheetStore.getEntities();
-    const selectedIndex = currentSheets.findIndex((s) => s.id === selectedSheet?.id);
-    const beforeFindex = selectedSheet?.findex ?? null;
-    const afterFindex = currentSheets[selectedIndex + 1]?.findex ?? null;
-
     const id = generateUuid();
-    sheetStore.addEntity({
-      id,
-      findex: generateKeyBetweenAllowSame(beforeFindex, afterFindex),
-      name: "New Sheet",
-      bgcolor: selectedSheet?.bgcolor,
-    });
+    addSheetNextToSelected(sheetStore, id);
     sheetStore.selectSheet(id);
-  }, [sheetStore, selectedSheet]);
+  }, [sheetStore]);
 
   const handleSheetDeleteConfirm = useCallback((id: string) => {
     setDeleteTargetId(id);

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import * as Y from "yjs";
+import type { DocAttributes } from "../models/document";
 import {
   ADDABLE_SHAPE_TYPES,
   type ConnectorUpdateInput,
@@ -179,6 +180,40 @@ describe("standalone texts", () => {
       { insert: "\n", attributes: { ...inline, align: "center", direction: "middle" } },
     ]);
     expect(docMap[res.shapeIds.t2].at(-1)?.attributes?.align).toBe("left");
+  });
+
+  test("should add texts and labels having two or more styles", async () => {
+    const doc = new Y.Doc();
+    const res = await add(
+      doc,
+      [{ ...box, ref: "a", x: 0, y: 200, text: ["A", { text: "", bold: true }, { text: "B", bold: true }] }],
+      [{ from: "t", to: "a", labels: [{ text: ["1 ", { text: "or more", italic: true }] }] }],
+      [{ ref: "t", x: 0, y: 0, bold: true, text: ["Name", { text: "\r\nrole\n", bold: false, fontSize: 10 }] }],
+    );
+    const { shapes } = summarizeSheet(doc, 0, 10);
+    expect(shapes.map((s) => [s.text, s.textParts])).toEqual([
+      ["AB", [{ text: "A" }, { text: "B", bold: true }]],
+      [
+        "Name\nrole",
+        [
+          { text: "Name\n", bold: true },
+          { text: "role\n", fontSize: 10 },
+        ],
+      ],
+      [undefined, undefined],
+      ["1 or more", [{ text: "1 " }, { text: "or more", italic: true }]],
+    ]);
+
+    // Linebreaks have the style of their line, so that they don't affect its height.
+    const block = { align: "left", direction: "middle" };
+    expect(newDocumentStore({ ydoc: doc }).getDocMap()[res.shapeIds.t]).toEqual([
+      { insert: "Name", attributes: { bold: true } },
+      { insert: "\n", attributes: { ...block, bold: true } },
+      { insert: "role", attributes: { size: 10 } },
+      { insert: "\n", attributes: { ...block, size: 10 } },
+      { insert: "\n", attributes: { ...block, size: 10 } },
+    ]);
+    await expect(add(doc, [], [], [{ ref: "u", x: 0, y: 0, text: [" ", { text: "\n" }] }])).rejects.toThrow("empty");
   });
 
   test("should fit texts to their content whenever it's updated", async () => {
@@ -552,12 +587,135 @@ describe("updateShapesInSheet", () => {
     const block = { align: "left", direction: "middle" };
     expect(store.getDocMap()[a]).toEqual([
       { insert: "B", attributes: { bold: true } },
-      { insert: "\n", attributes: block },
+      { insert: "\n", attributes: { ...block, bold: true } },
       { insert: "C", attributes: { bold: true } },
-      { insert: "\n", attributes: block },
+      { insert: "\n", attributes: { ...block, bold: true } },
     ]);
     await update(doc, [{ id: a, text: "" }], []);
-    expect(store.getDocMap()[a]).toEqual([{ insert: "\n", attributes: block }]);
+    expect(store.getDocMap()[a]).toEqual([{ insert: "\n", attributes: { ...block, bold: true } }]);
+  });
+
+  test("should replace text with parts and inherit only styles in common", async () => {
+    const { doc, a } = await setup();
+    const getSummary = () => summarizeSheet(doc, 0, 10).shapes.find((s) => s.id === a)!;
+    const textParts = [
+      { text: "Alice\n", fontSize: 20, bold: true, textColor: "#ff0000" },
+      { text: "Engineer", textColor: "#ff0000" },
+    ];
+    await update(doc, [{ id: a, textColor: "#ff0000", text: [{ ...textParts[0], textColor: undefined }, "Engineer"] }]);
+    expect(getSummary()).toMatchObject({ text: "Alice\nEngineer", textParts });
+
+    // Returned parts can be used as the input.
+    await update(doc, [{ id: a, text: textParts }]);
+    expect(getSummary().textParts).toEqual(textParts);
+
+    await update(doc, [{ id: a, text: ["Bob\n", { text: "Designer", italic: true }] }]);
+    expect(getSummary().textParts).toEqual([
+      { text: "Bob\n", textColor: "#ff0000" },
+      { text: "Designer", italic: true, textColor: "#ff0000" },
+    ]);
+
+    // Styles of the whole text override ones of its parts.
+    await update(doc, [{ id: a, textColor: "#0000ff", italic: false }]);
+    expect(getSummary()).toMatchObject({ text: "Bob\nDesigner", textColor: "#0000ff" });
+    expect(getSummary()).not.toHaveProperty("textParts");
+
+    await update(doc, [{ id: a, bold: true }]);
+    await update(doc, [{ id: a, text: ["Bob ", { text: "Designer", bold: false }] }]);
+    expect(getSummary().textParts).toEqual([
+      { text: "Bob ", bold: true, textColor: "#0000ff" },
+      { text: "Designer", textColor: "#0000ff" },
+    ]);
+  });
+
+  test("should make lines items of a list", async () => {
+    const { doc, a } = await setup();
+    const getSummary = () => summarizeSheet(doc, 0, 10).shapes.find((s) => s.id === a)!;
+    const getLists = () =>
+      newDocumentStore({ ydoc: doc })
+        .getDocMap()
+        [a].flatMap((d) => d.insert.split("").flatMap((c) => (c === "\n" ? [d.attributes?.list] : [])));
+
+    const duties = { text: "Deploy\n\nMonitor\n", list: "ordered" as const };
+    const note = { text: "Mo", bold: true, list: "bullet" as const };
+    await update(doc, [{ id: a, text: ["Duties\n", duties, note, "re"] }]);
+    expect(getLists()).toEqual([undefined, "ordered", "empty", "ordered", "bullet"]);
+    const textParts = [
+      { text: "Duties\n", list: "none" as const },
+      duties,
+      note,
+      { text: "re", list: "bullet" as const },
+    ];
+    expect(getSummary()).toMatchObject({ text: "Duties\nDeploy\n\nMonitor\nMore", textParts });
+
+    // Returned parts can be used as the input.
+    await update(doc, [{ id: a, text: textParts }]);
+    expect(getSummary().textParts).toEqual(textParts);
+    // A list of a part of lines isn't inherited.
+    await update(doc, [{ id: a, text: "A\n\nB" }]);
+    expect(getLists()).toEqual([undefined, undefined, undefined]);
+
+    await update(doc, [{ id: a, list: "bullet" }]);
+    expect(getLists()).toEqual(["bullet", "empty", "bullet"]);
+    expect(getSummary()).toMatchObject({ text: "A\n\nB", list: "bullet" });
+    await update(doc, [{ id: a, text: "C\nD" }]);
+    expect(getLists()).toEqual(["bullet", "bullet"]);
+    await update(doc, [{ id: a, text: [{ text: "C\n", list: "none" }, "D"] }]);
+    expect(getLists()).toEqual([undefined, "bullet"]);
+    await update(doc, [{ id: a, list: "none" }]);
+    expect(getLists()).toEqual([undefined, undefined]);
+  });
+
+  test("should keep numbering of lists when returned parts are used as the input", async () => {
+    const { doc, a } = await setup();
+    const store = newDocumentStore({ ydoc: doc });
+    const getSummary = () => summarizeSheet(doc, 0, 10).shapes.find((s) => s.id === a)!;
+    const setLines = (lines: [string, DocAttributes][]) => {
+      store.deleteDocs([a]);
+      store.patchDoc(
+        a,
+        lines.flatMap(([insert, attributes]) => [...(insert ? [{ insert }] : []), { insert: "\n", attributes }]),
+      );
+    };
+    const getLists = () =>
+      store.getDocMap()[a].flatMap((d) => d.insert.split("").flatMap((c) => (c === "\n" ? [d.attributes?.list] : [])));
+
+    // The blank line restarts the numbering.
+    setLines([
+      ["A", { list: "ordered" }],
+      ["", {}],
+      ["B", { list: "ordered" }],
+    ]);
+    const { textParts, list } = getSummary();
+    expect([textParts?.map((p) => p.list), list]).toEqual([["ordered", "none", "ordered"], undefined]);
+    await update(doc, [{ id: a, text: textParts }]);
+    expect(getLists()).toEqual(["ordered", undefined, "ordered"]);
+
+    // The line without a marker doesn't.
+    setLines([
+      ["A", { list: "ordered" }],
+      ["note", { list: "empty" }],
+      ["B", { list: "ordered" }],
+    ]);
+    expect(getSummary().textParts?.map((p) => p.list)).toEqual(["ordered", "continued", "ordered"]);
+    await update(doc, [{ id: a, text: getSummary().textParts }]);
+    expect(getLists()).toEqual(["ordered", "empty", "ordered"]);
+    await update(doc, [{ id: a, text: "C\nD" }]);
+    expect(getLists()).toEqual(["ordered", "ordered"]);
+
+    // Nested lists are flattened.
+    setLines([
+      ["A", { list: "bullet" }],
+      ["B", { list: "bullet", indent: 1 }],
+    ]);
+    expect(getSummary().list).toBe("bullet");
+    await update(doc, [{ id: a, text: "C\nD" }]);
+    expect(getLists()).toEqual(["bullet", "bullet"]);
+    expect(store.getDocMap()[a].at(-1)?.attributes?.indent).toBe(undefined);
+
+    setLines([["A", { list: "quote" }]]);
+    await update(doc, [{ id: a, text: "B\n\nC" }]);
+    expect(getLists()).toEqual(["quote", "quote", "quote"]);
   });
 
   test("should resize other shapes that fit their text", async () => {

@@ -1,8 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
+import type { IRectangle } from "okageo";
 import { WebSocketServer, type WebSocket } from "ws";
 import * as Y from "yjs";
-import type { RTMessageData } from "../composables/realtime/core";
+import type { RTMessageData, SheetPreview } from "../composables/realtime/core";
 import { getTokenFromLocalMcpProtocols, LOCAL_MCP_PROTOCOL } from "../composables/realtime/localMcp";
 import type { Sheet, Size } from "../models";
 import type { DocOutput } from "../models/document";
@@ -139,6 +140,20 @@ export function newAppBridge(option: Option) {
         );
         return;
       }
+      case "local-mcp-preview-res": {
+        const { preview, error } = data;
+        getRequests(current, getPreviewRequestKey(data.id)).forEach((req) =>
+          preview ? req.resolve(preview) : req.reject(new Error(error ?? "Failed to create the image.")),
+        );
+        return;
+      }
+      case "local-mcp-sheet-res": {
+        const { sheetId, error } = data;
+        getRequests(current, getSheetActionRequestKey(data.id)).forEach((req) =>
+          sheetId ? req.resolve(sheetId) : req.reject(new Error(error ?? "Failed to handle the sheet.")),
+        );
+        return;
+      }
       case "local-mcp-text-size-res": {
         const { size, error } = data;
         getRequests(current, getTextSizeRequestKey(data.id)).forEach((req) =>
@@ -176,7 +191,7 @@ export function newAppBridge(option: Option) {
   /**
    * Sends the message, and waits for the response having the same key.
    */
-  function request<T>(key: string, message: RTMessageData): Promise<T> {
+  function request<T>(key: string, message: RTMessageData, timeout = requestTimeout): Promise<T> {
     const current = getReadyConnection();
     return new Promise((resolve, reject) => {
       const finish = () => {
@@ -194,7 +209,10 @@ export function newAppBridge(option: Option) {
           reject(e);
         },
       };
-      const timer = setTimeout(() => req.reject(new Error("The app didn't respond in time.")), requestTimeout);
+      const timer = setTimeout(
+        () => req.reject(new Error("The app didn't respond in time. Reload the page of the app if this continues.")),
+        timeout,
+      );
       current.requests.add(req);
       send(current, message);
     });
@@ -228,12 +246,51 @@ export function newAppBridge(option: Option) {
   }
 
   /**
+   * The sheet has to be open in the app.
+   * The whole sheet is the target by default.
+   */
+  async function fetchPreview(
+    sheetId: string,
+    target: { shapeIds?: string[]; area?: IRectangle } = {},
+  ): Promise<SheetPreview> {
+    const id = `${++requestCount}`;
+    return request(getPreviewRequestKey(id), { type: "local-mcp-preview-req", id, sheetId, ...target });
+  }
+
+  /**
    * Returns the size of the text wrapped at "maxWidth".
    * Only the app can measure it because it depends on the fonts of the browser.
    */
   async function measureText(doc: DocOutput, maxWidth: number): Promise<Size> {
     const id = `${++requestCount}`;
     return request(getTextSizeRequestKey(id), { type: "local-mcp-text-size-req", id, doc, maxWidth });
+  }
+
+  /**
+   * Adds new sheet next to the open one, and opens it.
+   */
+  async function addSheet(name: string): Promise<string> {
+    return requestSheetAction({ action: "add", name });
+  }
+
+  async function renameSheet(sheetId: string, name: string): Promise<string> {
+    return requestSheetAction({ action: "rename", sheetId, name });
+  }
+
+  async function openSheet(sheetId: string): Promise<string> {
+    return requestSheetAction({ action: "open", sheetId });
+  }
+
+  function requestSheetAction(
+    action:
+      | { action: "add"; name: string }
+      | { action: "rename"; sheetId: string; name: string }
+      | { action: "open"; sheetId: string },
+  ): Promise<string> {
+    const id = `${++requestCount}`;
+    // It takes time to load sheets from remote storages.
+    const timeout = action.action === "rename" ? requestTimeout : requestTimeout * 3;
+    return request(getSheetActionRequestKey(id), { type: "local-mcp-sheet-req", id, ...action }, timeout);
   }
 
   function sendSheetUpdate(sheetId: string, update: Uint8Array) {
@@ -262,8 +319,12 @@ export function newAppBridge(option: Option) {
     getSheets,
     fetchSheetDoc,
     fetchSvg,
+    fetchPreview,
     measureText,
     sendSheetUpdate,
+    addSheet,
+    renameSheet,
+    openSheet,
   };
 }
 export type AppBridge = ReturnType<typeof newAppBridge>;
@@ -274,6 +335,14 @@ function getSheetRequestKey(sheetId: string): string {
 
 function getSvgRequestKey(requestId: string): string {
   return `svg:${requestId}`;
+}
+
+function getSheetActionRequestKey(requestId: string): string {
+  return `sheet-action:${requestId}`;
+}
+
+function getPreviewRequestKey(requestId: string): string {
+  return `preview:${requestId}`;
 }
 
 function getTextSizeRequestKey(requestId: string): string {
