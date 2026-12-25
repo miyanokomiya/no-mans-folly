@@ -86,8 +86,11 @@ export default defineConfig(({ mode }) => ({
     "process.env.BUYMEACOFFEE_URL": JSON.stringify(process.env.BUYMEACOFFEE_URL ?? "example.com"),
     "process.env.ASSETS_PATH": JSON.stringify(process.env.ASSETS_PATH ?? "https://assets.no-mans-folly.com/"),
     "process.env.DOC_PATH": JSON.stringify(process.env.DOC_PATH ?? "https://doc.no-mans-folly.com/"),
-    "process.env.API_HOST": JSON.stringify(process.env.API_HOST ?? "http://localhost:8787/"),
-    // Unlike others, the default value is only for development. The remote MCP feature is hidden when this is empty.
+    // Default values of these hosts are only for development, so that production builds never refer to localhost.
+    "process.env.API_HOST": JSON.stringify(
+      process.env.API_HOST ?? (mode === "development" ? "http://localhost:8787/" : ""),
+    ),
+    // The remote MCP feature is hidden when this is empty.
     "process.env.REMOTE_MCP_HOST": JSON.stringify(
       process.env.REMOTE_MCP_HOST ?? (mode === "development" ? "http://localhost:8788/" : ""),
     ),
