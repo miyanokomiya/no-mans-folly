@@ -29,7 +29,11 @@ let pendingSocket: WebSocket | undefined;
 let myAwareness: Omit<UserAwareness, "id" | "color"> | undefined;
 
 export const websocketCallback = newCallback<WSClient | undefined>();
-export const websocketAssetCallback = newCallback<{ id: string; asset: Blob }>();
+export const websocketAssetCallback = newCallback<{ id: string; asset: Blob; saveError?: unknown }>();
+
+// Asset requests can be ignored by peers, so they should be able to be sent again after a while.
+const ASSET_REQUEST_LIFETIME = 5000;
+const requestedAssets = new Map<string, number>();
 const messageCallback = newCallback<MessageEvent>();
 export const awarenessCallback = newCallback();
 let keepAliveTimer: number | undefined = undefined;
@@ -100,6 +104,7 @@ function openWSClient(preClient: WebSocket, props: Pick<WSClient, "kind" | "id">
         }
 
         pendingSocket = undefined;
+        requestedAssets.clear();
         const nextClient = {
           kind: props.kind,
           client: preClient,
@@ -322,8 +327,15 @@ export const newWSChannel: RealtimeHandler = (props) => {
         if (!data.asset || !data.fileType) return;
 
         const asset = base64ToBlob(data.asset, data.fileType);
-        await props.assetAPI.saveAsset(data.id, asset);
-        websocketAssetCallback.dispatch({ id: data.id, asset });
+        let saveError: unknown;
+        try {
+          await props.assetAPI.saveAsset(data.id, asset);
+        } catch (e) {
+          console.error("Failed to save the received asset", e);
+          saveError = e ?? new Error("Failed to save the received asset");
+        }
+        requestedAssets.delete(data.id);
+        websocketAssetCallback.dispatch({ id: data.id, asset, saveError });
         return;
       }
       case "awareness": {
@@ -472,6 +484,10 @@ export function postConnectionInfo(canHost: boolean) {
 }
 
 export function requestAssetSync(assetId: string) {
+  const requestedAt = requestedAssets.get(assetId);
+  if (requestedAt !== undefined && Date.now() - requestedAt < ASSET_REQUEST_LIFETIME) return;
+
+  requestedAssets.set(assetId, Date.now());
   postWSMessage({
     type: "asset-req",
     id: assetId,

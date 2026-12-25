@@ -11,6 +11,7 @@ import {
   useGlobalPasteEffect,
 } from "../../hooks/window";
 import { TextEditor, TextEditorEmojiOnly } from "../textEditor/TextEditor";
+import { Sheet } from "../../models";
 import { DocAttrInfo } from "../../models/document";
 import { getDocAttributes } from "../../utils/texts/textEditor";
 import { IVec2 } from "okageo";
@@ -18,6 +19,7 @@ import { FloatMenu } from "../floatMenu/FloatMenu";
 import { CommandExam, ContextMenuItem, LinkInfo } from "../../composables/states/types";
 import { rednerRGBA } from "../../utils/color";
 import { useDocumentMap, useSelectedTmpSheet, useShapeLastSelectedId } from "../../hooks/storeHooks";
+import { newImageWaiter } from "../../composables/imageStore";
 import { newShapeRenderer } from "../../composables/shapeRenderer";
 import { ContextMenu } from "../ContextMenu";
 import { getGridSize, newGrid } from "../../composables/grid";
@@ -126,14 +128,33 @@ export const AppCanvas: React.FC = () => {
   }, [sheetStore, shapeStore, sm]);
 
   useEffect(() => {
+    const waitForImages = newImageWaiter(imageStore);
+    /**
+     * Images added by the local MCP server arrive after their shapes.
+     */
+    async function prepareSheet(sheetId: string): Promise<Sheet> {
+      const assertSheet = () => {
+        const sheet = sheetStore.getSelectedSheet();
+        if (sheet?.id !== sheetId) throw new Error("The user switched sheets.");
+        return sheet;
+      };
+      assertSheet();
+      const images = getSmctx().getShapeComposite().shapes.filter(isImageAssetShape);
+      const missing = images.filter((s) => s.assetId && !imageStore.getImage(s.assetId));
+      if (missing.length > 0) {
+        loadShapeAssets(missing);
+        await waitForImages(missing.map((s) => s.assetId!));
+      }
+      return assertSheet();
+    }
+
     return watchLocalMcpRequests({
       createSvg: async (sheetId, shapeIds) => {
-        if (sheetStore.getSelectedSheet()?.id !== sheetId) throw new Error("The user switched sheets.");
+        await prepareSheet(sheetId);
         return createSvgText(getSmctx(), shapeIds);
       },
       createPreview: async (sheetId, target) => {
-        const sheet = sheetStore.getSelectedSheet();
-        if (sheet?.id !== sheetId) throw new Error("The user switched sheets.");
+        const sheet = await prepareSheet(sheetId);
         return createSheetPreview(getSmctx(), target, sheet.bgcolor);
       },
       measureText: (doc, maxWidth) => {
@@ -142,7 +163,7 @@ export const AppCanvas: React.FC = () => {
         return calcOriginalDocSize(doc, renderCtx, maxWidth);
       },
     });
-  }, [sheetStore, getSmctx]);
+  }, [sheetStore, getSmctx, imageStore, loadShapeAssets]);
 
   useEffect(() => {
     // Flush the thumbnail save when the shape store changes.

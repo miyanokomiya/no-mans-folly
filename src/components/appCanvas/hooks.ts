@@ -66,8 +66,12 @@ export function useLoadShapeAssets(
 ) {
   useEffect(() => {
     return websocketAssetCallback.bind(async (data) => {
-      const ctx = getSmctx();
-      await ctx.assetAPI.saveAsset(data.id, data.asset);
+      // The asset has already been saved unless "saveError" exists.
+      // Images that aren't saved shouldn't be loaded, because exporting SVG needs their files.
+      if (data.saveError) {
+        getSmctx().showToastMessage({ text: "Failed to save asset file.", type: "error" });
+        return;
+      }
       await imageStore.loadFromFile(data.id, data.asset);
     });
   }, [imageStore, getSmctx]);

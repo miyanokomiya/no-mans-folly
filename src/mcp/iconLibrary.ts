@@ -1,0 +1,276 @@
+export const DEFAULT_ASSETS_URL = "https://assets.no-mans-folly.com/";
+export const ICON_SETS = ["aws", "gcp"] as const;
+export type IconSet = (typeof ICON_SETS)[number];
+
+const INDEX_LIFETIME = 60 * 60 * 1000;
+const FETCH_TIMEOUT = 8000;
+// Words that people often add, but names of icons don't always have.
+const OPTIONAL_WORDS = new Set(["aws", "amazon", "google", "gcp", "cloud", "service", "services", "icon", "logo"]);
+
+type IconIndex = { [name: string]: IconIndex | string };
+
+export type Icon = {
+  /** Unique among all sets. e.g. "aws/AWS-Lambda" */
+  name: string;
+  set: IconSet;
+  assetId: string;
+  path: string;
+  nameWords: string[];
+  nicknames: string[];
+  directoryWords: string[];
+  /** Icons for whole services rather than their details */
+  primary: boolean;
+  /** Set true when a preceding icon has the same name. Sheets can have this icon, but it can't be found by name. */
+  duplicated?: boolean;
+};
+
+export type IconFile = { data: string; type: string };
+
+type Option = {
+  baseUrl?: string;
+  fetch?: typeof fetch;
+  now?: () => number;
+};
+
+/**
+ * Provides the same icons as the ones in the shape library of the app.
+ * Everything is fetched on demand, so that new icons are available without releasing this package.
+ */
+export function newIconLibrary(option: Option = {}) {
+  const baseUrl = (option.baseUrl ?? DEFAULT_ASSETS_URL).replace(/\/*$/, "/");
+  const fetchFn = option.fetch ?? fetch;
+  const now = option.now ?? Date.now;
+
+  const loaded = new Map<IconSet, { icons: Icon[]; at: number }>();
+  const loading = new Map<IconSet, Promise<Icon[]>>();
+  // IDs change when files are updated, but sheets can still have old ones.
+  const iconsByAssetId = new Map<string, Icon>();
+  const files = new Map<string, Promise<IconFile>>();
+
+  async function request(path: string): Promise<Response> {
+    const url = baseUrl + path.split("/").map(encodeURIComponent).join("/");
+    try {
+      return await fetchFn(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+    } catch (e: any) {
+      throw new Error(`Couldn't get icons from ${baseUrl}. Check the network: ${e?.cause?.message ?? e?.message}`, {
+        cause: e,
+      });
+    }
+  }
+
+  async function fetchIcons(set: IconSet): Promise<Icon[]> {
+    const [indexRes, nicknames] = await Promise.all([
+      request(`shapes/${set}/index.json`),
+      // Icons are still available by their name without nicknames.
+      request(`shapes/${set}/meta.json`)
+        .then<{ [fileName: string]: string[] }>((res) => (res.ok ? res.json() : {}))
+        .catch(() => ({})),
+    ]);
+    if (!indexRes.ok) throw new Error(`Couldn't get the list of icons from ${baseUrl}: ${indexRes.status}`);
+    return parseIconIndex(set, await indexRes.json(), nicknames);
+  }
+
+  async function loadSet(set: IconSet): Promise<Icon[]> {
+    const current = loaded.get(set);
+    if (current && now() - current.at < INDEX_LIFETIME) return current.icons;
+
+    let promise = loading.get(set);
+    if (!promise) {
+      promise = fetchIcons(set)
+        .then((icons) => {
+          loaded.set(set, { icons, at: now() });
+          icons.forEach((icon) => iconsByAssetId.set(icon.assetId, icon));
+          return icons;
+        })
+        .catch((e) => {
+          if (current) return current.icons;
+          throw e;
+        })
+        .finally(() => loading.delete(set));
+      loading.set(set, promise);
+    }
+    return promise;
+  }
+
+  async function loadIcons(sets: readonly IconSet[] = ICON_SETS): Promise<Icon[]> {
+    return (await Promise.all(sets.map(loadSet))).flat();
+  }
+
+  async function search(query: string, set?: IconSet, limit = 10): Promise<Icon[]> {
+    return searchIcons(await loadIcons(set ? [set] : undefined), query, limit);
+  }
+
+  /**
+   * Returns the icon having the exact name, and makes sure that its file is available.
+   */
+  async function getIcon(name: string): Promise<Icon> {
+    const set = ICON_SETS.find((s) => name.toLowerCase().startsWith(`${s}/`));
+    const icons = await loadIcons(set ? [set] : undefined);
+    const icon = icons.find((i) => !i.duplicated && i.name.toLowerCase() === name.toLowerCase());
+    if (!icon) {
+      const candidates = searchIcons(icons, set ? name.slice(set.length + 1) : name, 5).map((i) => i.name);
+      const hint = candidates.length > 0 ? `Similar ones: ${candidates.join(", ")}` : "Use find_icons to find its name";
+      throw new Error(`Icon not found: ${name}. ${hint}`);
+    }
+    await loadFile(icon);
+    return icon;
+  }
+
+  function loadFile(icon: Icon): Promise<IconFile> {
+    let file = files.get(icon.assetId);
+    if (!file) {
+      file = request(icon.path).then(async (res) => {
+        const text = res.ok ? await res.text() : "";
+        if (!text.includes("<svg")) throw new Error(`Couldn't get the file of the icon: ${icon.name} (${res.status})`);
+        return { data: Buffer.from(text).toString("base64"), type: "image/svg+xml" };
+      });
+      file.catch(() => files.delete(icon.assetId));
+      files.set(icon.assetId, file);
+    }
+    return file;
+  }
+
+  /**
+   * Returns undefined when the asset isn't an icon. e.g. images added by the user
+   */
+  async function getFileByAssetId(assetId: string): Promise<IconFile | undefined> {
+    if (!isIconAssetId(assetId)) return;
+    if (!iconsByAssetId.has(assetId)) await loadIcons();
+    const icon = iconsByAssetId.get(assetId);
+    return icon ? loadFile(icon) : undefined;
+  }
+
+  /**
+   * Returns names of icons among the assets. Other assets are ignored.
+   */
+  async function getNames(assetIds: string[]): Promise<Map<string, string>> {
+    const ids = assetIds.filter(isIconAssetId);
+    if (ids.some((id) => !iconsByAssetId.has(id))) {
+      // Sheets are readable without names of icons.
+      await Promise.all(ICON_SETS.map((set) => loadSet(set).catch(() => undefined)));
+    }
+    return new Map(
+      ids.flatMap((id) => {
+        const icon = iconsByAssetId.get(id);
+        return icon ? [[id, icon.name]] : [];
+      }),
+    );
+  }
+
+  return { search, getIcon, getFileByAssetId, getNames };
+}
+export type IconLibrary = ReturnType<typeof newIconLibrary>;
+
+/**
+ * IDs are generated by "build.ts" of "no-mans-folly-assets".
+ */
+export function isIconAssetId(assetId: string): boolean {
+  return /^s[\w-]{12}\.svg$/.test(assetId);
+}
+
+export function parseIconIndex(
+  set: IconSet,
+  index: IconIndex,
+  nicknames: { [fileName: string]: string[] } = {},
+): Icon[] {
+  const icons: Icon[] = [];
+  const primaryByName = new Map<string, boolean>();
+  function step(node: IconIndex, directories: string[]) {
+    Object.entries(node).forEach(([key, value]) => {
+      if (typeof value !== "string") {
+        step(value, [...directories, key]);
+        return;
+      }
+      if (!key.endsWith(".svg")) return;
+
+      const primary = set !== "aws" || key.startsWith("Arch_");
+      let name = `${set}/${getIconName(key)}`;
+      if (primaryByName.get(name) === !primary) name += primary ? "_Service" : "_Resource";
+      // Some services belong to two or more categories with the same icon.
+      const duplicated = primaryByName.has(name) || undefined;
+      primaryByName.set(name, primary);
+      icons.push({
+        name,
+        set,
+        assetId: value,
+        path: ["shapes", set, ...directories, key].join("/"),
+        nameWords: toWords(getIconName(key)),
+        nicknames: (nicknames[key] ?? []).flatMap(toWords),
+        directoryWords: directories.flatMap(toWords),
+        primary,
+        duplicated,
+      });
+    });
+  }
+  step(index, []);
+  return icons;
+}
+
+/**
+ * e.g. "Res_Amazon-EC2_Instance_48.svg" => "Amazon-EC2_Instance"
+ * AWS has two colors for some icons. The one for light backgrounds takes the plain name.
+ */
+function getIconName(fileName: string): string {
+  return fileName
+    .replace(/\.svg$/, "")
+    .replace(/^Arch-Category_(.+)$/, "$1_Category")
+    .replace(/^(Arch|Res)_/, "")
+    .replace(/_\d+(?=$|_Dark$|_Light$|_Category$)/, "")
+    .replace(/_Light$/, "");
+}
+
+function toWords(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((s) => s);
+}
+
+/**
+ * Icons matching all words come first. When there's no such icon, ones matching some of them are returned.
+ */
+export function searchIcons(icons: Icon[], query: string, limit: number): Icon[] {
+  const words = Array.from(new Set(toWords(query)));
+  const required = words.filter((w) => !OPTIONAL_WORDS.has(w));
+  const keys = required.length > 0 ? required : words;
+  const joined = keys.join("");
+  if (keys.length === 0) return [];
+
+  const hits = icons.flatMap((icon) => {
+    if (icon.duplicated) return [];
+    const scores = keys.map((w) => getWordScore(icon, w));
+    // e.g. "big query" for "bigquery"
+    const joinedScore = keys.length > 1 && getWordScore(icon, joined) >= 3 ? 4 : 0;
+    const count = joinedScore > 0 ? keys.length : scores.filter((s) => s > 0).length;
+    if (count === 0) return [];
+
+    const score = scores.reduce((a, b) => a + b, joinedScore) / keys.length;
+    const extra = icon.nameWords.filter((w) => !words.includes(w) && !OPTIONAL_WORDS.has(w)).length;
+    const exact = icon.nameWords.every((w) => words.includes(w) || w === icon.set || w === "amazon") ? 2 : 0;
+    const bonus = words.filter((w) => !keys.includes(w) && [icon.set, ...icon.nameWords].includes(w)).length * 0.1;
+    const dark = icon.name.endsWith("_Dark") && !words.includes("dark") ? 1 : 0;
+    return [{ icon, count, score: score + exact + bonus + (icon.primary ? 1 : 0) - extra * 0.3 - dark }];
+  });
+  const maxCount = Math.max(...hits.map((h) => h.count));
+  return hits
+    .filter((h) => h.count === maxCount)
+    .sort((a, b) => b.score - a.score || a.icon.name.localeCompare(b.icon.name))
+    .slice(0, limit)
+    .map((h) => h.icon);
+}
+
+function getWordScore(icon: Icon, word: string): number {
+  // The first nickname is the most common one. e.g. "s3"
+  if (icon.nicknames[0] === word) return 5;
+  if (icon.nameWords.includes(word)) return 4;
+  if (icon.nicknames.includes(word)) return 4;
+  const words = [...icon.nameWords, ...icon.nicknames];
+  // e.g. "function" and "functions"
+  if (words.some((w) => isSimilar(w, word) || (isSimilar(word, w) && word.length - w.length <= 2))) return 3;
+  if (icon.directoryWords.includes(word)) return 1;
+  return word.length >= 3 && words.some((w) => w.includes(word)) ? 1 : 0;
+}
+
+function isSimilar(word: string, prefix: string): boolean {
+  return prefix.length >= 3 && word.startsWith(prefix);
+}

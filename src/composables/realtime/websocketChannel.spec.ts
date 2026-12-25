@@ -11,8 +11,10 @@ const {
   initLocalMcpClient,
   initWSClient,
   newWSChannel,
+  requestAssetSync,
   watchLocalMcpRequests,
   watchLocalMcpSheetRequests,
+  websocketAssetCallback,
   WS_UPDATE_ORIGIN,
 } = await import("./websocketChannel");
 
@@ -209,5 +211,59 @@ describe("watchLocalMcpSheetRequests", () => {
     );
     expect(handlers.renameSheet).toHaveBeenCalledWith("s", "B");
     unwatch();
+  });
+});
+
+describe("assets", () => {
+  async function setup(saveAsset: (id: string, asset: Blob) => Promise<void>) {
+    const [diagramDoc, sheetDoc] = [new Y.Doc({ meta: { diagramId: "d" } }), new Y.Doc({ meta: { sheetId: "s" } })];
+    const channel = newWSChannel({ diagramDoc, sheetDoc, assetAPI: { saveAsset } } as any);
+    const promise = initLocalMcpClient(mcp);
+    const ws = FakeWebSocket.list[0];
+    ws.open();
+    await promise;
+    ws.receive({ type: "initial", id: "app" });
+    ws.sent = [];
+    const received: any[] = [];
+    const unbind = websocketAssetCallback.bind((data) => received.push(data));
+    const dispose = () => {
+      unbind();
+      channel.close();
+    };
+    return { ws, received, dispose };
+  }
+  const response = { type: "asset-res", id: "a.svg", asset: btoa("<svg/>"), fileType: "image/svg+xml" };
+
+  test("should save the received asset once before using it", async () => {
+    const saveAsset = vi.fn(async () => {});
+    const { ws, received, dispose } = await setup(saveAsset);
+    ws.receive(response);
+    await vi.waitFor(() => expect(received).toHaveLength(1));
+    expect(saveAsset).toHaveBeenCalledTimes(1);
+    expect(received[0]).toMatchObject({ id: "a.svg", saveError: undefined });
+    dispose();
+  });
+
+  test("should tell when the received asset can't be saved", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { ws, received, dispose } = await setup(() => Promise.reject(new Error("full")));
+    ws.receive(response);
+    await vi.waitFor(() => expect(received).toHaveLength(1));
+    expect(received[0].saveError.message).toBe("full");
+    dispose();
+  });
+
+  test("should not request the same asset repeatedly while waiting for it", async () => {
+    vi.useFakeTimers();
+    const { ws, dispose } = await setup(async () => {});
+    requestAssetSync("a.svg");
+    requestAssetSync("a.svg");
+    requestAssetSync("b.svg");
+    expect(ws.sent.map((d) => d.id)).toEqual(["a.svg", "b.svg"]);
+    vi.advanceTimersByTime(6000);
+    requestAssetSync("a.svg");
+    expect(ws.sent.map((d) => d.id)).toEqual(["a.svg", "b.svg", "a.svg"]);
+    vi.useRealTimers();
+    dispose();
   });
 });

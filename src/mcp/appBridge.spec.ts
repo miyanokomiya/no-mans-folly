@@ -26,9 +26,14 @@ async function getFreePort(): Promise<number> {
   });
 }
 
+async function loadAsset(id: string) {
+  if (id === "error") throw new Error("offline");
+  return id === "icon" ? { data: "PHN2Zy8+", type: "image/svg+xml" } : undefined;
+}
+
 async function startBridge(port?: number): Promise<{ bridge: AppBridge; port: number }> {
   const p = port ?? (await getFreePort());
-  const bridge = newAppBridge({ port: p, token: TOKEN, allowedOrigins: [ORIGIN], requestTimeout: 200 });
+  const bridge = newAppBridge({ port: p, token: TOKEN, allowedOrigins: [ORIGIN], requestTimeout: 200, loadAsset });
   cleanups.push(bridge.close);
   await bridge.listen();
   return { bridge, port: p };
@@ -150,6 +155,17 @@ describe("newAppBridge", () => {
     await expect(bridge.openSheet("s1")).resolves.toBe("s1");
     expect(bridge.getSheets().openSheetId).toBe("s1");
     await expect(bridge.renameSheet("x", "a")).rejects.toThrow("Sheet not found");
+  });
+
+  test("should provide assets that the app requests", async () => {
+    const { bridge, port } = await startBridge();
+    const app = await connectApp(port);
+    await expect.poll(() => bridge.isConnected() && bridge.getSheets().openSheetId).toBe("s0");
+    const received: RTMessageData[] = [];
+    app.ws.on("message", (raw) => received.push(JSON.parse(raw.toString())));
+    ["error", "unknown", "icon"].forEach((id) => app.send({ type: "asset-req", id }));
+    await expect.poll(() => received.length).toBe(1);
+    expect(received[0]).toEqual({ type: "asset-res", id: "icon", asset: "PHN2Zy8+", fileType: "image/svg+xml" });
   });
 
   test("should request text size to the app", async () => {

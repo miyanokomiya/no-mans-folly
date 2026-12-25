@@ -94,7 +94,8 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
 
     const res = await requestWrapper(async () => {
       const res = await gapi.client.request({
-        path: `${GOOGLE_API_URI}/files?q='${file.id}' in parents and trashed=false`,
+        // Assets that aren't in this list are regarded as missing, and the default size is only 100.
+        path: `${GOOGLE_API_URI}/files?q='${file.id}' in parents and trashed=false&pageSize=1000`,
       });
       return res;
     });

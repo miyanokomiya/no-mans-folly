@@ -44,6 +44,14 @@ import {
   placeLabel,
 } from "./connector";
 import {
+  createIcon,
+  getIconUnit,
+  getLabeledIcon,
+  getPatchToTransformLabeledIcon,
+  isIconShape,
+  type NewIconInput,
+} from "./icon";
+import {
   createLayout,
   getLayoutPatch,
   getPatchToJoinLayout,
@@ -203,6 +211,8 @@ export type ShapeSummary = {
   treeParentId?: string;
   treeDirection?: TreeDirectionName;
   textIssue?: TextIssue;
+  /** Only for icons. This has to be converted to the name for clients. */
+  assetId?: string;
 } & TextPartStyleInput &
   Partial<TableSummary>;
 
@@ -233,6 +243,7 @@ export function summarizeSheet(
         locked: s.locked,
         parentId: s.parentId,
         maxWidth: isTextShape(s) ? round(s.maxWidth) : undefined,
+        assetId: isIconShape(s) ? s.assetId : undefined,
         text: getPlainText(docMap[s.id]) || undefined,
         ...summarizeTextStyle(docMap[s.id]),
         fill: fill && !fill.disabled ? colorToHex(fill.color) : undefined,
@@ -312,7 +323,10 @@ function getConnectedTargets(
   const [from, to] = [line.pConnection, line.qConnection].map((c) => {
     const target = c && shapeComposite.shapeMap[c.id];
     const tableRow = target && isPlainCell(shapeComposite, target) && getTableRowOf(shapeComposite, target);
-    return tableRow ? { id: tableRow[0].id, row: tableRow[1] } : { id: c?.id, row: undefined };
+    if (tableRow) return { id: tableRow[0].id, row: tableRow[1] };
+    // Connectors can be attached to the label of the icon.
+    const icon = target && getLabeledIcon(shapeComposite, target.id);
+    return { id: icon ? icon.image.id : c?.id, row: undefined };
   });
   return { from: from.id, fromRow: from.row, to: to.id, toRow: to.row };
 }
@@ -327,6 +341,7 @@ export async function addShapesToSheet(
     shapes: shapeInputs = [],
     tables: tableInputs = [],
     texts: textInputs = [],
+    icons: iconInputs = [],
     treeNodes: treeNodeInputs = [],
     connectors: connectorInputs = [],
     groups: groupInputs = [],
@@ -336,6 +351,7 @@ export async function addShapesToSheet(
     shapes?: NewShapeInput[];
     tables?: NewTableInput[];
     texts?: NewTextInput[];
+    icons?: NewIconInput[];
     treeNodes?: NewTreeNodeInput[];
     connectors?: NewConnectorInput[];
     groups?: NewGroupInput[];
@@ -347,6 +363,8 @@ export async function addShapesToSheet(
   shapeIds: { [ref: string]: string };
   tableBounds: { [ref: string]: Bounds };
   textBounds: { [ref: string]: Bounds };
+  /** Bounds of icons including their label */
+  iconBounds?: { [ref: string]: Bounds };
   /** Bounds of shapes grown by "fitText" */
   fittedBounds?: { [ref: string]: Bounds };
   /** Bounds of new shapes placed by layouts and trees */
@@ -425,6 +443,14 @@ export async function addShapesToSheet(
       texts.push(shape);
     }
 
+    const icons: Shape[] = [];
+    for (const input of iconInputs) {
+      const icon = await createIcon(input, nextFindex, measureText);
+      register(input.ref, icon.image);
+      Object.assign(docs, icon.docs);
+      icons.push(...icon.shapes);
+    }
+
     const treeBuilder = newTreeBuilder(shapeComposite.shapes, measureText);
     const treeNodes: Shape[] = [];
     for (const input of treeNodeInputs) {
@@ -437,8 +463,13 @@ export async function addShapesToSheet(
       treeNodes.push(node);
     }
 
-    const baseShapes = [...shapes, ...tables, ...texts, ...treeNodes];
+    const baseShapes = [...shapes, ...tables, ...texts, ...icons, ...treeNodes];
     const baseComposite = getNextShapeComposite(shapeComposite, { add: baseShapes });
+    // Members have to be whole icons including their label.
+    const resolveMember = (key: string) => {
+      const target = targetMap.get(key);
+      return target && getIconUnit(baseComposite, target);
+    };
     const outerCells = createCellsToConnect(baseComposite, connectorInputs, nextFindex, (key) => targetMap.get(key));
     const connectableComposite = getNextShapeComposite(baseComposite, { add: outerCells });
     const connectors = connectorInputs.map((input) => {
@@ -451,7 +482,7 @@ export async function addShapesToSheet(
     const { groups, parentIds } = createGroups(
       getNextShapeComposite(connectableComposite, { add: connectors }),
       groupInputs,
-      (key) => targetMap.get(key),
+      resolveMember,
       register,
     );
     const connectedCells = filterConnectedShapes(outerCells, connectors);
@@ -470,11 +501,12 @@ export async function addShapesToSheet(
       layoutInputs,
       layoutAdditionInputs,
       nextFindex,
-      (key) => targetMap.get(key),
+      resolveMember,
       register,
     );
-    [...shapeInputs, ...tableInputs, ...textInputs, ...treeNodeInputs, ...layoutInputs].forEach((input) => {
-      const isPlaced = !!memberPatch[shapeIds[input.ref]] || ("parent" in input && input.parent !== undefined);
+    const positionedInputs = [...shapeInputs, ...tableInputs, ...textInputs, ...iconInputs, ...treeNodeInputs];
+    [...positionedInputs, ...layoutInputs].forEach((input) => {
+      const isPlaced = !!memberPatch[resolveMember(input.ref)!.id] || ("parent" in input && input.parent !== undefined);
       if (!isPlaced && (input.x === undefined || input.y === undefined)) {
         throw new Error(`x and y are required for shapes that aren't members of a layout: ${input.ref}`);
       }
@@ -522,16 +554,19 @@ export async function addShapesToSheet(
       return issue ? [{ ref, ...issue }] : [];
     });
     const getBoundsByRef = (inputs: { ref: string }[]) =>
-      Object.fromEntries(inputs.map(({ ref }) => [ref, getRoundedBounds(latest, latest.shapeMap[shapeIds[ref]])]));
+      Object.fromEntries(
+        inputs.map(({ ref }) => [ref, getRoundedBounds(latest, getIconUnit(latest, latest.shapeMap[shapeIds[ref]]))]),
+      );
     return {
       update: Y.encodeStateAsUpdate(ydoc, stateVector),
       shapeIds,
       tableBounds: getBoundsByRef(tableInputs),
       textBounds: getBoundsByRef(textInputs),
+      iconBounds: iconInputs.length > 0 ? getBoundsByRef(iconInputs) : undefined,
       fittedBounds: fittedInputs.length > 0 ? getBoundsByRef(fittedInputs) : undefined,
       layoutBounds: toOptionalMap(
         Object.entries(shapeIds)
-          .filter(([, id]) => isPlacedByLayout(latest, latest.shapeMap[id]))
+          .filter(([, id]) => isPlacedByLayout(latest, latest.shapeMap[id]) && !isIconShape(latest.shapeMap[id]))
           .map(([ref, id]) => [ref, getRoundedBounds(latest, latest.shapeMap[id])]),
       ),
       movedBounds: getMovedBounds(shapeComposite, latest),
@@ -552,13 +587,13 @@ export async function updateShapesInSheet(
   ydoc: Y.Doc,
   measureText: MeasureText,
   {
-    shapes: shapeInputs = [],
+    shapes: srcShapeInputs = [],
     connectors: connectorInputs = [],
-    layouts: layoutInputs = [],
+    layouts: srcLayoutInputs = [],
   }: { shapes?: ShapeUpdateInput[]; connectors?: ConnectorUpdateInput[]; layouts?: LayoutUpdateInput[] },
 ): Promise<{
   update: Uint8Array;
-  shapes: Pick<ShapeSummary, "id" | "bounds">[];
+  shapes: (Pick<ShapeSummary, "id" | "bounds"> & { boundsWithLabel?: Bounds })[];
   /** Bounds of other shapes moved by layouts and trees */
   movedBounds?: { [id: string]: Bounds };
   textIssues?: ({ id: string } & TextIssue)[];
@@ -569,6 +604,14 @@ export async function updateShapesInSheet(
   try {
     const original = shapeStore.shapeComposite;
     const docMap = documentStore.getDocMap();
+    const shapeInputs = srcShapeInputs.flatMap((input) => splitIconInput(original, input));
+    const layoutInputs = srcLayoutInputs.map((input) => ({
+      ...input,
+      members: input.members?.map((id) => {
+        const member = original.shapeMap[id];
+        return member ? getIconUnit(original, member).id : id;
+      }),
+    }));
     const ids = [...shapeInputs, ...connectorInputs].map((s) => s.id);
     if (new Set(ids).size !== ids.length) throw new Error("Each shape can be updated only once in a call.");
     const layoutIds = layoutInputs.map((l) => l.id);
@@ -604,7 +647,7 @@ export async function updateShapesInSheet(
       }
 
       if ([input.x, input.y, input.width, input.height].some((v) => v !== undefined)) {
-        assertBranchEditable(original, id);
+        assertBranchEditable(original, getIconUnit(original, original.shapeMap[id]).id);
       }
       // This has to be the last because the position can change along with the size of the text.
       applyPatch(getTransformPatch(current, input));
@@ -720,7 +763,15 @@ export async function updateShapesInSheet(
     return {
       update: Y.encodeStateAsUpdate(ydoc, stateVector),
       textIssues: issues.size > 0 ? Array.from(issues, ([id, issue]) => ({ id, ...issue })) : undefined,
-      shapes: shapeInputs.map(({ id }) => ({ id, bounds: getRoundedBounds(latest, latest.shapeMap[id]) })),
+      shapes: srcShapeInputs.map(({ id }) => {
+        const shape = latest.shapeMap[id];
+        const unit = getIconUnit(latest, shape);
+        return {
+          id,
+          bounds: getRoundedBounds(latest, shape),
+          boundsWithLabel: unit === shape ? undefined : getRoundedBounds(latest, unit),
+        };
+      }),
       movedBounds: getMovedBounds(original, latest, new Set(shapeInputs.map((s) => s.id))),
       connectors: updatedLineIds.map((id) => getConnectorSummary(latest, id)),
     };
@@ -861,6 +912,7 @@ export function deleteShapesFromSheet(
   try {
     const shapeComposite = shapeStore.shapeComposite;
     ids.forEach((id) => assertEditable(shapeComposite, id));
+    ids = ids.map((id) => getIconUnit(shapeComposite, shapeComposite.shapeMap[id]).id);
     // Descendants of tree nodes aren't their children as shapes.
     const targetIds = Array.from(
       new Set(
@@ -932,6 +984,9 @@ function getTransformPatch(
   const shape = shapeComposite.shapeMap[id];
   if ([x, y, width, height].every((v) => v === undefined)) return {};
 
+  const icon = isIconShape(shape) && getLabeledIcon(shapeComposite, id);
+  if (icon) return getPatchToTransformLabeledIcon(icon, { x, y, width, height });
+
   if (isLineShape(shape)) {
     throw new Error(
       `Lines can't be moved or resized. Update connected shapes, or from, to and points of the connector instead: ${id}`,
@@ -960,6 +1015,25 @@ function getTransformPatch(
       [1, 0, 0, 1, -src.x, -src.y],
     ]),
   );
+}
+
+/**
+ * Texts of icons belong to their label.
+ */
+function splitIconInput(shapeComposite: ShapeComposite, input: ShapeUpdateInput): ShapeUpdateInput[] {
+  const shape = shapeComposite.shapeMap[input.id];
+  if (!shape || !isIconShape(shape)) return [input];
+
+  const { id, x, y, width, height, fill, stroke, strokeWidth, lineStyle, ...textInput } = {
+    ...input,
+    fitText: undefined,
+  };
+  const imageInput = { id, x, y, width, height, fill, stroke, strokeWidth, lineStyle };
+  if (Object.values(textInput).every((v) => v === undefined)) return [imageInput];
+
+  const icon = getLabeledIcon(shapeComposite, id);
+  if (!icon) throw new Error(`This icon doesn't have a label. Delete it and add it again with a label: ${id}`);
+  return [imageInput, { ...textInput, id: icon.label.id }];
 }
 
 function getStylePatch(shape: Shape, input: Pick<ShapeUpdateInput, "fill" | keyof StrokeInput>): Partial<Shape> {

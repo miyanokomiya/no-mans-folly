@@ -1,4 +1,4 @@
-import { type IRectangle, type IVec2, getDistance, getRectCenter, isSame } from "okageo";
+import { type IRectangle, type IVec2, getDistance, getRectCenter, isCrossSegAndSeg, isSame } from "okageo";
 import type { ConnectionPoint, LineHead, Shape } from "../models";
 import type { ShapeComposite } from "../composables/shapeComposite";
 import { isLineSnappableShape } from "../composables/lineSnapping";
@@ -7,7 +7,9 @@ import { getRelativePointOn, isLineShape, type LineShape } from "../shapes/line"
 import { isTableShape, type TableShape } from "../shapes/table/table";
 import { patchPosition, type TextShape } from "../shapes/text";
 import { getLabelMargin } from "../shapes/utils/lineLabel";
+import { getRectPoints, type ISegment, isPointOnRectangle } from "../utils/geometry";
 import { createStrokeStyle } from "../utils/strokeStyle";
+import { getLabeledIcon } from "./icon";
 import { getStrokePatch, type StrokeInput } from "./style";
 import { getOuterCell, getTableRowOf, isPlainCell } from "./table";
 
@@ -62,7 +64,7 @@ export type ConnectorInput = StrokeInput & {
   endHead?: ConnectorHeadName;
 };
 
-type ConnectorEnd = { target: Shape; row?: number } | { point: IVec2 };
+type ConnectorEnd = { target: Shape; row?: number; /** Only for icons */ label?: Shape } | { point: IVec2 };
 
 export function createConnector(
   shapeComposite: ShapeComposite,
@@ -170,6 +172,8 @@ function getConnectorEnd(
     return { target: table, row };
   }
   if (currentRow) return { target: currentRow[0], row: currentRow[1] };
+  const icon = target && getLabeledIcon(shapeComposite, target.id);
+  if (icon) return { target: icon.image, label: icon.label };
   if (!input) return target ? { target } : { point: currentPoint };
   if (!target) throw new Error(`Connector target not found: ${input}`);
   if (isLineShape(target)) throw new Error(`Connectors can't be connected to lines: ${input}`);
@@ -207,7 +211,7 @@ function connect(
     return [end.point, undefined];
   }
 
-  const { target, row } = end;
+  const { target, row, label } = end;
   const rect = shapeComposite.getWrapperRect(target);
   const getOppositeRect = () =>
     "target" in opposite ? shapeComposite.getWrapperRect(opposite.target) : { ...opposite.point, width: 0, height: 0 };
@@ -224,12 +228,27 @@ function connect(
   }
 
   if (!side && position === undefined && !elbow) {
+    const path: ISegment = [getRectCenter(rect), getRectCenter(getOppositeRect())];
+    // Avoid crossing the label of the icon.
+    const shape = label && isCrossing(path, shapeComposite.getWrapperRect(label)) ? label : target;
+    const center = getRectCenter(shapeComposite.getWrapperRect(shape));
     // The layout logic optimizes this.
-    return [getRectCenter(rect), { id: target.id, rate: { x: 0.5, y: 0.5 }, optimized: true }];
+    return [center, { id: shape.id, rate: { x: 0.5, y: 0.5 }, optimized: true }];
   }
 
-  const p = getPointOnSide(target, rect, side ?? getFacingSide(rect, getOppositeRect()), position ?? 0.5);
-  return [p, { id: target.id, rate: shapeComposite.getLocationRateOnShape(target, p) }];
+  const attachedSide = side ?? getFacingSide(rect, getOppositeRect());
+  const shape = label && attachedSide === "bottom" ? label : target;
+  const p = getPointOnSide(shape, shapeComposite.getWrapperRect(shape), attachedSide, position ?? 0.5);
+  return [p, { id: shape.id, rate: shapeComposite.getLocationRateOnShape(shape, p) }];
+}
+
+function isCrossing([a, b]: ISegment, rect: IRectangle): boolean {
+  if (isPointOnRectangle(rect, a) || isPointOnRectangle(rect, b)) return true;
+  const [p0, p1, p2, p3] = getRectPoints(rect);
+  return [
+    [p0, p2],
+    [p1, p3],
+  ].some((diagonal) => isCrossSegAndSeg([a, b], diagonal as ISegment));
 }
 
 /**
