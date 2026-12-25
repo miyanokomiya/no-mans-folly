@@ -100,7 +100,7 @@ const en = {
         'It will be able to read the diagram in the tab where you turn on AI access. It can change the diagram as well while "Allow editing" is on there.',
       destination: "Access will be given to:",
       caution:
-        "Press Allow only if you have just started connecting from your own AI client. If someone sent you this page, press Deny. Otherwise, they could see your diagram.",
+        "Press Allow only if you have just started connecting from your own AI client. If someone sent you this page, press Deny. Otherwise, they could see or change your diagram.",
       allow: "Allow",
       deny: "Deny",
       no_secret:
@@ -414,7 +414,7 @@ const ja: TranslationResource = {
         "AIアクセスをオンにしたタブの図を読み取れるようになります。そのタブで「編集を許可」がオンの間は、図の変更もできます。",
       destination: "アクセスを許可する相手:",
       caution:
-        "自分のAIクライアントから接続を始めた直後の場合のみ「許可」を押してください。誰かから送られてきたページの場合は「拒否」を押してください。許可すると、その人に図を見られるおそれがあります。",
+        "自分のAIクライアントから接続を始めた直後の場合のみ「許可」を押してください。誰かから送られてきたページの場合は「拒否」を押してください。許可すると、その人に図を見られたり、変更されたりするおそれがあります。",
       allow: "許可",
       deny: "拒否",
       no_secret:
