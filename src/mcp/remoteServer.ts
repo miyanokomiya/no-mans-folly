@@ -211,8 +211,13 @@ function assertApplicable(sheetDoc: Y.Doc, update: Uint8Array) {
   if (!applicable) throw new Error("The sheet was replaced, so nothing was changed. Read it before trying again.");
 }
 
+/**
+ * Updates waiting for others that haven't arrived yet are left out. They stay in the original doc.
+ */
 function cloneDoc(src: Y.Doc): Y.Doc {
   const doc = new Y.Doc();
   Y.applyUpdate(doc, Y.encodeStateAsUpdate(src));
+  doc.store.pendingStructs = null;
+  doc.store.pendingDs = null;
   return doc;
 }

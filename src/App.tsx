@@ -372,9 +372,8 @@ function App() {
       <div
         className={"fixed top-0 bottom-0 left-full bg-white transition-transform"}
         style={{ width: rightPanelWidth, ...floatRightPanelStyle }}
-        inert={sheetLoadFailed}
       >
-        <AppRightPanel selected={rightPanel} onSelect={handleRightPanel} />
+        <AppRightPanel selected={rightPanel} onSelect={handleRightPanel} sheetLoadFailed={sheetLoadFailed} />
       </div>
       <div className="fixed top-10 flex">
         <SheetList />

@@ -192,6 +192,21 @@ describe("newRemoteMcpServer", () => {
     expect(state.sheetDoc.store.pendingDs).toBe(null);
   });
 
+  test("should edit sheets having updates that wait for others", async () => {
+    const { call, sheetDoc, getShapes } = await setup();
+    // The second update can't be applied without the first one.
+    const src = new Y.Doc();
+    src.getMap("a").set("a", 1);
+    const vector = Y.encodeStateVector(src);
+    src.getMap("a").set("b", 1);
+    Y.applyUpdate(sheetDoc, Y.encodeStateAsUpdate(src, vector));
+    expect(sheetDoc.store.pendingStructs).not.toBe(null);
+
+    expect((await call("add_shapes", { sheetId: "s", shapes: [rectangle] })).error).toBe(undefined);
+    expect(getShapes()).toHaveLength(1);
+    expect(sheetDoc.store.pendingStructs).not.toBe(null);
+  });
+
   test("should tell to reload the app when the relay is newer", async () => {
     const { call } = await setup();
     await expect(call("new_tool")).rejects.toThrow("reload the app");
