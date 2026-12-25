@@ -19,9 +19,6 @@ function getApiHost(command: string, mode: string): string {
   return "https://example.invalid/";
 }
 
-// Shown in the privacy policy as the date of the change for the remote MCP. Set the actual date when it's released.
-const REMOTE_MCP_RELEASE_DATE = "Not released yet";
-
 // The remote MCP feature is hidden when this is empty.
 function getRemoteMcpHost(mode: string): string {
   return process.env.REMOTE_MCP_HOST ?? (mode === "development" ? "http://localhost:8788/" : "");
@@ -58,7 +55,6 @@ export default defineConfig(({ command, mode }) => ({
       context: {
         title: "No-man's folly",
         remoteMcp: !!getRemoteMcpHost(mode),
-        remoteMcpReleaseDate: REMOTE_MCP_RELEASE_DATE,
       },
     }),
     VitePWA({
