@@ -203,7 +203,7 @@ function App() {
   );
 
   const handleRealtimeClick = useCallback(() => {
-    setRightPanel(websocketKind === "local-mcp" ? "MCP" : "Realtime");
+    setRightPanel(websocketKind === "local-mcp" ? "AI" : "Realtime");
   }, [setRightPanel, websocketKind]);
 
   const closeDialog = useCallback(() => {

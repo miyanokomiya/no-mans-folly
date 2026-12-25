@@ -61,7 +61,6 @@ export const LocalMcpPanel: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-1">
-      <h3 className="text-lg font-bold">{t("local_mcp.title")}</h3>
       <InlineField label="Status">
         <span>{getStatusLabel()}</span>
       </InlineField>

@@ -88,7 +88,7 @@ function assertEditable({ getTarget, canEdit, isBlocked, signal }: Option) {
   if (signal.aborted) throw new Error("The app was disconnected. Nothing was changed.");
   if (!canEdit()) {
     throw new Error(
-      'The user hasn\'t allowed editing, so nothing was changed. Ask them to turn on "Allow editing" under "AI access" in the "MCP" tab of the app, if they want you to change the diagram.',
+      'The user hasn\'t allowed editing, so nothing was changed. Ask them to turn on "Allow editing" under "AI access" in the "AI" tab of the app, if they want you to change the diagram.',
     );
   }
   if (isBlocked()) {
