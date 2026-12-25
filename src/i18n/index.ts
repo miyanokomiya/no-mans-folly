@@ -78,6 +78,7 @@ const en = {
         on: "On in this tab",
         replaced: "Turned on in another tab",
       },
+      privacy_notice: "Turning this on lets AI clients you allow receive data of this diagram via our server.",
       turn_on: "Turn on in this tab",
       turn_off: "Turn off",
       description:
@@ -384,6 +385,8 @@ const ja: TranslationResource = {
         on: "このタブでオン",
         replaced: "別のタブでオン",
       },
+      privacy_notice:
+        "オンにすると、許可したAIクライアントにこの図のデータがサーバーを経由して送信されるようになります。",
       turn_on: "このタブでオンにする",
       turn_off: "オフにする",
       description:

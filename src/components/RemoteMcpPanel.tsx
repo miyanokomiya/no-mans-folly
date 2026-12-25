@@ -32,6 +32,17 @@ export const RemoteMcpPanel: React.FC = () => {
       <InlineField label="Status">
         <span>{t(`remote_mcp.status.${status}`)}</span>
       </InlineField>
+      <p>
+        {t("remote_mcp.privacy_notice")}{" "}
+        <a
+          href="/terms/privacy-policy/#ai-access"
+          target="_blank"
+          rel="noopener"
+          className="text-blue-500 underline font-semibold"
+        >
+          {t("app.privacy_policy")}
+        </a>
+      </p>
       {active ? (
         <FormButton variant="delete" onClick={remoteMcpClient.turnOff}>
           {t("remote_mcp.turn_off")}
