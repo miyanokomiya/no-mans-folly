@@ -24,9 +24,9 @@ const index = {
     },
   },
 };
-const nicknames = {
-  "Arch_Amazon-Simple-Queue-Service_64.svg": ["sqs", "queue"],
-  "Arch_Amazon-Simple-Storage-Service_64.svg": ["s3", "object bucket"],
+const searchIndex = {
+  "Arch_Amazon-Simple-Queue-Service_64.svg": { aka: ["sqs"], tags: ["queue"] },
+  "Arch_Amazon-Simple-Storage-Service_64.svg": { tags: ["object bucket"], aka: ["simple storage", "s3"] },
 };
 const gcpIndex = { bigquery: { "bigquery.svg": "sbigquery---1.svg" }, "a b": { "a b.svg": "sspace------1.svg" } };
 
@@ -55,10 +55,10 @@ describe("parseIconIndex", () => {
 });
 
 describe("searchIcons", () => {
-  const icons = [...parseIconIndex("aws", index, nicknames), ...parseIconIndex("gcp", gcpIndex)];
+  const icons = [...parseIconIndex("aws", index, searchIndex), ...parseIconIndex("gcp", gcpIndex)];
   const search = (query: string) => searchIcons(icons, query, 3).icons.map((i) => i.name);
 
-  test("should prioritize services, exact names and nicknames", () => {
+  test("should prioritize services, exact names and other names", () => {
     expect(search("lambda")).toEqual(["aws/AWS-Lambda", "aws/AWS-Lambda_Lambda-Function"]);
     expect(search("S3")).toEqual(["aws/Amazon-Simple-Storage-Service", "aws/Amazon-S3-on-Outposts"]);
     expect(search("amazon sqs")).toEqual(["aws/Amazon-Simple-Queue-Service"]);
@@ -66,6 +66,8 @@ describe("searchIcons", () => {
     expect(search("database")[0]).toBe("aws/Database");
     expect(search("google big query")).toEqual(["gcp/bigquery"]);
     expect(search("gcp lambda")).toEqual([]);
+    expect(search("queue")).toEqual(["aws/Amazon-Simple-Queue-Service"]);
+    expect(search("simple storage")[0]).toBe("aws/Amazon-Simple-Storage-Service");
     expect(search("object bucket")).toEqual(["aws/Amazon-Simple-Storage-Service"]);
   });
 
@@ -99,7 +101,7 @@ describe("newIconLibrary", () => {
     };
   }
 
-  test("should find icons without nicknames, and keep the list for a while", async () => {
+  test("should find icons without search.json, and keep the list for a while", async () => {
     const { library, fetchFn, pass, disconnect } = setup();
     await Promise.all([library.search("lambda"), library.search("lambda", "aws")]);
     expect(fetchFn).toHaveBeenCalledTimes(4);

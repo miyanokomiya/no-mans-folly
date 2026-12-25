@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { TextInput } from "../atoms/inputs/TextInput";
 import { ImageWithSkeleton } from "../atoms/ImageWithSkeleton";
+import { AssetSearchIndex, getAssetSearchText } from "../../utils/assetSearch";
 import { getAssetSearchTag } from "../../utils/route";
 import { newKeywordFilter } from "../../composables/keywordFilter";
 import { ClickOrDragHandler } from "../atoms/ClickOrDragHandler";
@@ -102,28 +103,28 @@ const ShapeLibraryGroup: React.FC<ShapeLibraryGroupProps> = ({ name, type, size,
     fetchIndex();
   }, [fetchIndex]);
 
-  const [metaTags, setMetaTags] = useState<Record<string, string[]>>();
-  const fetchMeta = useCallback(async () => {
-    if (metaTags !== undefined) return;
+  const [searchIndex, setSearchIndex] = useState<AssetSearchIndex>();
+  const fetchSearchIndex = useCallback(async () => {
+    if (searchIndex !== undefined) return;
     try {
-      const res = await fetch(`${basePath}/meta.json`);
+      const res = await fetch(`${basePath}/search.json`);
       if (res.ok) {
-        setMetaTags(await res.json());
+        setSearchIndex(await res.json());
       } else {
-        setMetaTags({});
+        setSearchIndex({});
       }
     } catch {
-      setMetaTags({});
+      setSearchIndex({});
     }
-  }, [metaTags, basePath]);
+  }, [searchIndex, basePath]);
 
   const [keyword, setKeyword] = useState("");
   const handleKeywordChange = useCallback(
     (val: string) => {
-      if (val && metaTags === undefined) fetchMeta();
+      if (val && searchIndex === undefined) fetchSearchIndex();
       setKeyword(val);
     },
-    [metaTags, fetchMeta],
+    [searchIndex, fetchSearchIndex],
   );
 
   const sortedIndexData = useSortedObjectItems(indexData);
@@ -132,7 +133,7 @@ const ShapeLibraryGroup: React.FC<ShapeLibraryGroupProps> = ({ name, type, size,
     if (!indexData) return;
 
     const base = new Map<string, { url: string; tag: string; name: string }>();
-    makePathMap(base, basePath, indexData, metaTags);
+    makePathMap(base, basePath, indexData, searchIndex);
 
     const ret = new Map<string, { url: string; tag: string; name: string }>();
     Array.from(base.entries())
@@ -141,7 +142,7 @@ const ShapeLibraryGroup: React.FC<ShapeLibraryGroupProps> = ({ name, type, size,
         ret.set(key, value);
       });
     return ret;
-  }, [indexData, basePath, metaTags]);
+  }, [indexData, basePath, searchIndex]);
 
   const filteredIndexData = useMemo(() => {
     if (!keyword || !indexDataForSearch) return;
@@ -355,17 +356,16 @@ function makePathMap(
   ret: Map<string, { url: string; tag: string; name: string }>,
   currentPath: string,
   data: ListItemData,
-  metaTags?: Record<string, string[]>,
+  searchIndex?: AssetSearchIndex,
 ) {
   Object.entries(data).forEach(([key, obj]) => {
     if (typeof obj === "string") {
       const url = currentPath + "/" + key;
       const pathTag = getAssetSearchTag(url);
-      const sidecarTags = metaTags?.[key];
-      const tag = sidecarTags ? `${pathTag} ${sidecarTags.join(" ")}` : pathTag;
+      const tag = getAssetSearchText(pathTag, searchIndex?.[key]);
       ret.set(obj, { url, tag, name: key });
     } else {
-      makePathMap(ret, currentPath + "/" + key, obj, metaTags);
+      makePathMap(ret, currentPath + "/" + key, obj, searchIndex);
     }
   });
 }
