@@ -42,9 +42,16 @@ export const ConnectAi: React.FC<Props> = ({ request }) => {
       <>
         <p>{t("connect_ai.permission")}</p>
         <p>
-          {t("connect_ai.destination")} <strong>{details.redirectHost}</strong>
+          {t("connect_ai.destination")}{" "}
+          <strong>{details.isLocal ? t("connect_ai.local_app") : details.redirectHost}</strong>
         </p>
+        {details.isLocal ? (
+          <p>
+            {t("connect_ai.identity")} <strong>{details.clientDomain ?? t("connect_ai.unknown")}</strong>
+          </p>
+        ) : undefined}
         <p className="font-semibold">{t("connect_ai.caution")}</p>
+        {details.isLocal ? <p className="font-semibold">{t("connect_ai.local_caution")}</p> : undefined}
         <div className="mt-2 flex gap-4">
           <button type="button" className={buttonStyle} disabled={answering} onClick={() => answer(false)}>
             {t("connect_ai.deny")}

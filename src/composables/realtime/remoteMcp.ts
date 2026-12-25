@@ -31,7 +31,15 @@ export type RemoteMcpStatus = "off" | "connecting" | "on" | "replaced";
 export type RemoteMcpHandler = (name: string, args: unknown, signal: AbortSignal) => Promise<unknown>;
 type RemoteMcpRequest = { type: "request"; id: string; method: "call-tool"; name: string; args?: unknown };
 
-export type ApprovalDetails = { clientName: string; clientDomain?: string; redirectHost: string };
+export type ApprovalDetails = {
+  /** AI clients can use any name. */
+  clientName: string;
+  /** The domain that the AI client identifies itself with. Local apps can use any domain. */
+  clientDomain?: string;
+  redirectHost: string;
+  /** Set true when the access is given to an app on this device. */
+  isLocal?: boolean;
+};
 
 export function isRemoteMcpAvailable(): boolean {
   return !!REMOTE_MCP_HOST;
