@@ -1,5 +1,6 @@
 import { TabPanelItem, TabPanelV } from "./atoms/TabPanelV";
 import { FramePanel } from "./framePanel/FramePanel";
+import { McpPanel } from "./McpPanel";
 import { RealtimePanel } from "./RealtimePanel";
 import { ShapeInspectorPanel } from "./shapeInspectorPanel/ShapeInspectorPanel";
 import { ShapeLibraryPanel } from "./ShapeLibraryPanel";
@@ -22,6 +23,7 @@ export const AppRightPanel: React.FC<Props> = ({ selected, onSelect }) => {
     [{ name: "Icons", keepAlive: true }, <ShapeLibraryPanel />],
     [{ name: "Templates", keepAlive: true }, <ShapeTemplatePanel />],
     [{ name: "Realtime" }, <RealtimePanel />],
+    [{ name: "MCP" }, <McpPanel />],
     [{ name: "Settings" }, <UserSettingPanel />],
   ];
   return <TabPanelV name="app-right-panel" selected={selected} onSelect={onSelect} items={items} />;

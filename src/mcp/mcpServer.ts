@@ -198,7 +198,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
         connected: false,
         steps: [
           "Open No-man's folly in the browser and open a diagram.",
-          'Open the "Realtime" tab in the right panel and find "Local MCP server".',
+          'Open the "MCP" tab in the right panel and find "Local MCP server".',
           "Enter the port and the token below, then press Connect. Allow access to the local network if the browser asks.",
         ],
         port,

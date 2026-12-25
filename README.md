@@ -52,7 +52,7 @@ Changes made by AI have their own undo history: `src/composables/realtime/localM
 1. Run `pnpm build:mcp`. It creates an npm package in `dist-mcp`.
 2. Register it to an AI client. e.g. `claude mcp add no-mans-folly -- node /path/to/no-mans-folly/dist-mcp/server.mjs`
 3. Ask the AI client for the connection status of No-man's folly. It shows the port and the token.
-4. Open the "Realtime" tab in the app, and enter them into "Local MCP server".
+4. Open the "MCP" tab in the app, and enter them into "Local MCP server".
 
 See `src/mcp/package/README.md` for environment variables.
 

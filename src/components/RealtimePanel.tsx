@@ -7,7 +7,6 @@ import { GetAppStateContext } from "../contexts/AppContext";
 import { useTranslation } from "react-i18next";
 import { AppCanvasContext } from "../contexts/AppCanvasContext";
 import { useWebsocketClient } from "../hooks/realtimeHooks";
-import { LocalMcpPanel } from "./LocalMcpPanel";
 
 export const RealtimePanel: React.FC = () => {
   const { t } = useTranslation();
@@ -90,8 +89,6 @@ export const RealtimePanel: React.FC = () => {
         <h3 className="mt-2 text-lg font-bold">{t("realtime.about_dataflow.title")}</h3>
         <p>{t("realtime.about_dataflow.dataflow")}</p>
         <p>{t("realtime.about_dataflow.host")}</p>
-        <hr className="my-2" />
-        <LocalMcpPanel />
       </div>
     </div>
   );
