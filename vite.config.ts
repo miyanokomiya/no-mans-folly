@@ -54,7 +54,6 @@ export default defineConfig(({ command, mode }) => ({
       partialDirectory: resolve(dirname, "src", "partials"),
       context: {
         title: "No-man's folly",
-        remoteMcp: !!getRemoteMcpHost(mode),
       },
     }),
     VitePWA({
