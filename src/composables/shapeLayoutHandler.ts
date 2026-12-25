@@ -1,6 +1,6 @@
 import { EntityPatchInfo, Shape } from "../models";
 import { refreshShapeRelations } from "../shapes";
-import { isAlignBoxShape } from "../shapes/align/alignBox";
+import { AlignBoxShape, isAlignBoxShape } from "../shapes/align/alignBox";
 import { isLineShape, LineShape } from "../shapes/line";
 import { isTableShape } from "../shapes/table/table";
 import { isObjectEmpty, mapEach, mapFilter, mergeMap, patchPipe, toList } from "../utils/commons";
@@ -293,7 +293,7 @@ function getLayoutPatchList(shapeComposite: ShapeComposite, patchInfo: EntityPat
           if (isTableShape(s)) {
             return getNextTableLayout(latestShapeComposite, id);
           } else if (isAlignBoxShape(s)) {
-            return getNextAlignLayout(latestShapeComposite, id);
+            return getSettledAlignLayout(latestShapeComposite, id);
           } else {
             return {};
           }
@@ -303,6 +303,19 @@ function getLayoutPatchList(shapeComposite: ShapeComposite, patchInfo: EntityPat
     }),
     latestShapeComposite.shapeMap,
   ).patch;
+}
+
+/**
+ * Lines of an align box break based on its current size.
+ * When the box is resized by the layout, they have to be recalculated with the new size.
+ */
+function getSettledAlignLayout(shapeComposite: ShapeComposite, id: string): { [id: string]: Partial<Shape> } {
+  const patch = getNextAlignLayout(shapeComposite, id);
+  const boxPatch = patch[id] as Partial<AlignBoxShape> | undefined;
+  if (boxPatch?.width === undefined && boxPatch?.height === undefined) return patch;
+
+  const nextShapeComposite = getNextShapeComposite(shapeComposite, { update: patch });
+  return mergeMap(patch, getNextAlignLayout(nextShapeComposite, id));
 }
 
 /**

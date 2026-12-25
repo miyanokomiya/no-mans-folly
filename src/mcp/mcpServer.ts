@@ -372,7 +372,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
                 .enum(TREE_DIRECTION_NAMES)
                 .optional()
                 .describe(
-                  "Where children go from the root. right by default, and down is for org charts. indented is for file trees. Children of the root can override it. e.g. right and left for a mind map. Omit for other nodes, which follow their parent",
+                  "Where children go from the root. right by default, and down is for org charts. indented is for file trees. It applies only to children added in the same call. Children of the root can override it. e.g. left for one side of a mind map. Children added to an existing root follow the last one. Omit for other nodes, which follow their parent",
                 ),
               x: coordinateSchema.optional().describe("Left of the root box, not the tree. Only for the root"),
               y: coordinateSchema.optional().describe("Top of the root box, not the tree. Only for the root"),
@@ -399,7 +399,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
               from: z
                 .union([z.string(), pointSchema])
                 .describe(
-                  "ref of a new shape, table, text or tree node, ID of an existing one, or a point not attached to anything",
+                  "ref of a new shape, table, text or tree node, ID of an existing one, or a point not attached to anything. Layouts in this call are unavailable",
                 ),
               to: z.union([z.string(), pointSchema]),
               route: z
@@ -428,7 +428,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
           .max(200)
           .default([])
           .describe(
-            "Members of a group move together. e.g. parts of a card. The whole group is placed where its backmost member was, so it can go behind shapes that aren't in the group. Groups can't contain layouts",
+            "Members of a group move together. e.g. parts of a card. The whole group is placed where its backmost member was, so it can go behind shapes that aren't in the group. New layouts can't be members",
           ),
         layouts: z
           .array(
@@ -442,7 +442,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
                 .min(1)
                 .max(200)
                 .describe(
-                  "In order from left or top. ref in this call or ID of shapes, tables, texts, groups, roots of trees and preceding layouts. Connectors can't be members, but follow members",
+                  "In order from left or top. ref in this call or ID of shapes, tables, texts, groups, roots of trees and preceding layouts. Connectors can't be members, but follow members. Groups are available only when they have neither trees nor connectors to the outside of them",
                 ),
               padding: gapSchema.optional().describe("20 by default when the layout has fill or stroke, otherwise 0"),
               ...layoutSchema,
@@ -542,7 +542,9 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
           )
           .max(200)
           .default([])
-          .describe("Arrangement of layouts. Use shapes to change their position and color"),
+          .describe(
+            "Arrangement of layouts. Use shapes to change their position and color. Elbow connectors keep the sides they are attached to, so specify from and to of them again when the direction or the order changes",
+          ),
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -557,7 +559,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
     {
       title: "Update cells, rows and columns of a table",
       description:
-        "Update cells of a table, and insert or delete its rows and columns in the open sheet. All indexes start from 0, include the header rows, and refer to the table before this call. Rows and columns grow to fit their text, but don't shrink. Connectors attached to rows follow them, and are detached when the row is deleted. New cells take the text style of neighboring ones by default. Returns the table after the update, the paths of its connectors, and detachedConnectorIds. Use update_shapes to move the table or change its color.",
+        "Update cells of a table, and insert or delete its rows and columns in the open sheet. All indexes start from 0, include the header rows, and refer to the table before this call. Rows and columns grow to fit their text, but don't shrink. Connectors attached to rows follow them, and are detached when the row is deleted. New cells take the text style of neighboring ones by default. Returns the table after the update, the paths of its connectors, detachedConnectorIds, and movedBounds, which are bounds of other shapes moved by the layout having the table. Use update_shapes to move the table or change its color.",
       inputSchema: z.object({
         id: z.string(),
         cells: z
@@ -617,7 +619,7 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
     {
       title: "Delete shapes and connectors",
       description:
-        "Delete shapes and connectors from the open sheet. Children are deleted along with their parent, including members of layouts and descendants of tree nodes. To delete only a layout, remove its members by update_shapes first. Layouts and trees close the gap. Connectors aren't deleted along with connected shapes, so specify them as well when they are no longer necessary. Shapes locked by the user can't be deleted.",
+        "Delete shapes and connectors from the open sheet. Children are deleted along with their parent, including members of layouts and descendants of tree nodes. To delete only a layout, remove its members by update_shapes first. Layouts and trees close the gap, and movedBounds are bounds of shapes moved by them. Connectors aren't deleted along with connected shapes, so specify them as well when they are no longer necessary. Shapes locked by the user can't be deleted.",
       inputSchema: z.object({ ids: z.array(z.string()).min(1).max(500) }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },

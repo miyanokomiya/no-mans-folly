@@ -212,6 +212,73 @@ describe("layouts", () => {
   });
 });
 
+describe("layouts with existing shapes", () => {
+  test("should refuse to rearrange layouts having locked shapes", async () => {
+    const { add, update, doc } = setup();
+    const { shapeIds } = await add({
+      shapes: boxes,
+      layouts: [{ ref: "l", direction: "row", x: 0, y: 0, members: ["a", "b", "c"] }],
+    });
+    const store = newShapeStore({ ydoc: doc });
+    store.patchEntity(shapeIds.b, { locked: true });
+    await expect(update({ layouts: [{ id: shapeIds.l, gap: 50 }] })).rejects.toThrow("locked");
+    await expect(update({ layouts: [{ id: shapeIds.l, members: [shapeIds.a] }] })).rejects.toThrow("locked");
+  });
+
+  test("should refuse groups whose bounds are unstable", async () => {
+    const { add } = setup();
+    const shapes = boxes.map((b, i) => ({ ...b, x: i * 200, y: 0 }));
+    const layouts: AddInput["layouts"] = [{ ref: "l", direction: "row", x: 0, y: 0, members: ["g"] }];
+    await expect(
+      add({
+        shapes,
+        layouts,
+        connectors: [{ ref: "k", from: "b", to: "c" }],
+        groups: [{ ref: "g", members: ["a", "b", "k"] }],
+      }),
+    ).rejects.toThrow("outside the group");
+    await expect(
+      add({
+        shapes,
+        layouts,
+        treeNodes: [{ ref: "r", x: 0, y: 300 }],
+        groups: [{ ref: "g", members: ["a", "r"] }],
+      }),
+    ).rejects.toThrow("containing trees");
+    const { layoutBounds } = await add({
+      shapes,
+      layouts,
+      connectors: [{ ref: "k", from: "a", to: "b" }],
+      groups: [{ ref: "g", members: ["a", "b", "k"] }],
+    });
+    expect(layoutBounds!.g).toEqual({ x: 0, y: 0, width: 300, height: 50 });
+  });
+
+  test("should place new layouts behind connectors when members come from other layouts", async () => {
+    const { add, getIds } = setup();
+    const { shapeIds, connectors } = await add({
+      shapes: boxes,
+      connectors: [{ from: "a", to: "b" }],
+      layouts: [{ ref: "l", direction: "row", x: 0, y: 0, members: ["a", "b", "c"] }],
+    });
+    const { a, b, l } = shapeIds;
+    const res = await add({
+      layouts: [{ ref: "n", direction: "row", x: 0, y: 300, members: [a, b], fill: "#ffffff" }],
+    });
+    expect(getIds()).toEqual([l, res.shapeIds.n, connectors[0].id]);
+  });
+
+  test("should return bounds of members moved by deletion", async () => {
+    const { add, doc } = setup();
+    const { shapeIds } = await add({
+      shapes: boxes,
+      layouts: [{ ref: "l", direction: "row", x: 0, y: 0, members: ["a", "b", "c"] }],
+    });
+    const { movedBounds } = deleteShapesFromSheet(doc, [shapeIds.b]);
+    expect(movedBounds?.[shapeIds.c]).toMatchObject({ x: 120 });
+  });
+});
+
 describe("trees", () => {
   const nodes = [
     { ref: "root", x: 0, y: 0, text: "root" },
@@ -252,6 +319,17 @@ describe("trees", () => {
     ["c", "ab", "aba"].forEach((ref) => expect(getSummary(res.shapeIds[ref]).treeDirection).toBe("indented"));
     expect(res.movedBounds).toHaveProperty(shapeIds.b);
     expect(res.layoutBounds!.c.y).toBeGreaterThan(res.movedBounds![shapeIds.b].y);
+  });
+
+  test("should place children on the right by default even when others are on the left", async () => {
+    const { add } = setup();
+    const { shapeIds, layoutBounds } = await add({
+      treeNodes: [nodes[0], { ...nodes[1], direction: "left" }, nodes[2]],
+    });
+    expect(layoutBounds!.a.x).toBe(-170);
+    expect(layoutBounds!.b.x).toBe(170);
+    const res = await add({ treeNodes: [{ ref: "c", parent: shapeIds.root }] });
+    expect(res.layoutBounds!.c.x).toBe(170);
   });
 
   test("should let children of the root go to both sides", async () => {

@@ -426,6 +426,30 @@ describe("getPatchInfoByLayouts", () => {
     const res = getPatchInfoByLayouts(shapeComposite, { update: { [node0.id]: { height: 150 } as Partial<Shape> } });
     expect(getY(patchPipe([() => res.update!], shapeComposite.shapeMap).result)).toEqual([190, 100, 280]);
   });
+
+  test("should break lines of an align box based on the size expanded by its content", () => {
+    const align = createShape<AlignBoxShape>(getCommonStruct, "align_box", { id: "align", width: 260 });
+    const items = [300, 90, 90, 90].map((width, i) =>
+      createShape<RectangleShape>(getCommonStruct, "rectangle", {
+        id: `item${i}`,
+        findex: `a${i}`,
+        parentId: align.id,
+        width,
+      }),
+    );
+    const src = newShapeComposite({ shapes: [], getStruct: getCommonStruct });
+    const added = getPatchInfoByLayouts(src, { add: [align, ...items] }).add!;
+    expect(added.slice(1).map((s) => s.p)).toEqualPoints([
+      { x: 0, y: 0 },
+      { x: 0, y: 100 },
+      { x: 90, y: 100 },
+      { x: 180, y: 100 },
+    ]);
+
+    const shapeComposite = newShapeComposite({ shapes: added, getStruct: getCommonStruct });
+    const res = getPatchInfoByLayouts(shapeComposite, { update: { item1: { alpha: 0.5 } } });
+    expect(res.update).toEqual({ item1: { alpha: 0.5 } });
+  });
 });
 
 describe("getPatchAfterLayouts", () => {

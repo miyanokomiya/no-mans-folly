@@ -3,6 +3,9 @@ import type { ShapeComposite } from "../composables/shapeComposite";
 import { canJoinGeneralLayout } from "../composables/shapeHandlers/layoutHandler";
 import { createShape, getCommonStruct } from "../shapes";
 import { type AlignBoxShape, isAlignBoxShape, isAlignHorizontal } from "../shapes/align/alignBox";
+import { isGroupShape } from "../shapes/group";
+import { isLineShape } from "../shapes/line";
+import { isTreeRootShape } from "../shapes/tree/treeRoot";
 import { createFillStyle } from "../utils/fillStyle";
 import { generateUuid } from "../utils/random";
 import { createStrokeStyle } from "../utils/strokeStyle";
@@ -133,9 +136,30 @@ export function getPatchToJoinLayout(
           `This can't be a member of layouts: ${id} (${shape.type}). Connectors, frames, and contents of groups, tables and trees can't be members, but the whole group, table or tree can.`,
         );
       }
+      assertStableBounds(shapeComposite, id);
       return [id, { parentId: layoutId, findex: nextFindex() }];
     }),
   );
+}
+
+/**
+ * Bounds of some groups change whenever the layout moves them, or don't cover all of their contents.
+ */
+function assertStableBounds(shapeComposite: ShapeComposite, id: string) {
+  if (!isGroupShape(shapeComposite.shapeMap[id])) return;
+
+  const contents = shapeComposite.getAllBranchMergedShapes([id]);
+  const ids = new Set(contents.map((s) => s.id));
+  contents.forEach((s) => {
+    if (isTreeRootShape(s)) {
+      throw new Error(`Groups containing trees can't be members of layouts. Make the tree a member instead: ${id}`);
+    }
+    if (isLineShape(s) && [s.pConnection, s.qConnection].some((c) => c && !ids.has(c.id))) {
+      throw new Error(
+        `Groups containing connectors to shapes outside the group can't be members of layouts. Leave the connector out of the group: ${id}`,
+      );
+    }
+  });
 }
 
 export function isLayoutMember(shapeComposite: ShapeComposite, shape: Shape): boolean {

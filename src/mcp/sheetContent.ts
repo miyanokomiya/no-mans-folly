@@ -628,13 +628,13 @@ export async function updateShapesInSheet(
     for (const input of layoutInputs) {
       const layout = current.shapeMap[input.id];
       if (!isAlignBoxShape(layout)) throw new Error(`This shape isn't a layout: ${input.id}`);
+      assertBranchEditable(original, input.id);
       applyPatch({ [input.id]: getLayoutPatch(layout, input) });
       if (!input.members) continue;
 
       const members = new Set(input.members);
       const currentMemberIds = current.mergedShapeTreeMap[input.id].children.map((c) => c.id);
       const leavingIds = currentMemberIds.filter((id) => !members.has(id));
-      leavingIds.forEach((id) => assertBranchEditable(original, id));
       applyPatch(Object.fromEntries(leavingIds.map((id) => [id, { parentId: undefined, findex: nextFindex() }])));
       assertNewMembers(original, input.members, joinedIds);
       applyPatch(getPatchToJoinLayout(current, input.id, input.members, nextFindex));
@@ -740,6 +740,8 @@ export async function updateTableInSheet(
     bounds: Bounds;
     connectors: ConnectorSummary[];
     detachedConnectorIds?: string[];
+    /** Bounds of other shapes moved by layouts */
+    movedBounds?: { [id: string]: Bounds };
   } & TableSummary
 > {
   const shapeStore = newShapeStore({ ydoc });
@@ -805,6 +807,7 @@ export async function updateTableInSheet(
       ...getTableResult(latest, documentStore.getDocMap(), input.id)!,
       connectors: Array.from(new Set(connectorIds)).map((id) => getConnectorSummary(latest, id)),
       detachedConnectorIds: detachedConnectorIds.length > 0 ? detachedConnectorIds : undefined,
+      movedBounds: getMovedBounds(shapeComposite, latest, new Set([input.id])),
     };
   } finally {
     shapeStore.dispose();
@@ -845,7 +848,10 @@ export function hasSameTableSize(ydoc: Y.Doc, id: string, rows: TableSummary["ro
  * Deletes shapes from the doc, and returns the update to send to the app.
  * "deletedIds" includes shapes deleted along with the targets. e.g. children, groups getting empty.
  */
-export function deleteShapesFromSheet(ydoc: Y.Doc, ids: string[]): { update: Uint8Array; deletedIds: string[] } {
+export function deleteShapesFromSheet(
+  ydoc: Y.Doc,
+  ids: string[],
+): { update: Uint8Array; deletedIds: string[]; movedBounds?: { [id: string]: Bounds } } {
   const shapeStore = newShapeStore({ ydoc });
   const documentStore = newDocumentStore({ ydoc });
   try {
@@ -873,7 +879,11 @@ export function deleteShapesFromSheet(ydoc: Y.Doc, ids: string[]): { update: Uin
       shapeStore.deleteEntities(deletedIds);
       documentStore.deleteDocs(deletedIds);
     });
-    return { update: Y.encodeStateAsUpdate(ydoc, stateVector), deletedIds };
+    return {
+      update: Y.encodeStateAsUpdate(ydoc, stateVector),
+      deletedIds,
+      movedBounds: getMovedBounds(shapeComposite, shapeStore.shapeComposite),
+    };
   } finally {
     shapeStore.dispose();
     documentStore.dispose();
@@ -1169,8 +1179,7 @@ function createLayouts(
 
   inputs.forEach((input) => {
     const targets = resolveMembers(input.members);
-    // Adopt the backmost one for the same reason as groups.
-    const layout = createLayout(input, targets.reduce((a, b) => (a.findex < b.findex ? a : b)).findex);
+    const layout = createLayout(input, getFindexForLayout(current, targets));
     register(input.ref, layout);
     layouts.push(layout);
     current = getNextShapeComposite(current, { add: [layout] });
@@ -1197,6 +1206,20 @@ function createLayouts(
   });
 
   return { layouts, patch };
+}
+
+/**
+ * Adopts the backmost member for the same reason as groups.
+ * When it's in another layout, the new layout should be right in front of that layout, not in front of connectors.
+ */
+function getFindexForLayout(shapeComposite: ShapeComposite, members: Shape[]): string {
+  const roots = members.map((s) => shapeComposite.shapeMap[shapeComposite.getBranchPathTo(s.id)[0] ?? s.id]);
+  const backmost = roots.reduce((a, b) => (a.findex < b.findex ? a : b));
+  if (members.some((s) => s.id === backmost.id)) return backmost.findex;
+
+  const siblings = shapeComposite.mergedShapeTree;
+  const next = siblings[siblings.findIndex((t) => t.id === backmost.id) + 1];
+  return generateKeyBetweenAllowSame(backmost.findex, next ? shapeComposite.shapeMap[next.id].findex : null);
 }
 
 function assertNewMembers(shapeComposite: ShapeComposite, ids: string[], joinedIds: Set<string>) {

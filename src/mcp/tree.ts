@@ -80,6 +80,7 @@ export function newTreeBuilder(shapes: Shape[], measureText: MeasureText) {
     const sibling = Array.from(treeShapes.values()).findLast(
       (s): s is TreeNodeShape => isTreeNodeShape(s) && s.treeParentId === parent.id,
     );
+    // New roots always have their direction. Existing ones don't keep it, so follow their children.
     const name = direction ?? rootDirections.get(parent.id);
     const relation = name ? TREE_DIRECTIONS[name] : (sibling ?? TREE_DIRECTIONS.right);
     if (sibling && (sibling.dropdown === undefined) !== (relation.dropdown === undefined)) {
@@ -113,7 +114,7 @@ export function newTreeBuilder(shapes: Shape[], measureText: MeasureText) {
           siblingMargin: input.siblingGap,
           childMargin: input.childGap,
         });
-    if (!parent && input.direction) rootDirections.set(shape.id, input.direction);
+    if (!parent) rootDirections.set(shape.id, input.direction ?? "right");
 
     const doc = createDoc(input.text ?? "", getInlineAttributes(input), getBlockAttributes(input));
     const ret = { ...shape, ...(await getPatchToFitText(shape, doc, measureText)) } as TreeShapeBase;
