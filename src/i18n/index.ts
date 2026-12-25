@@ -83,7 +83,8 @@ const en = {
       turn_off: "Turn off",
       description:
         "While this is on, AI clients you allowed can read the names of the sheets of this diagram, and the number of shapes in the open sheet. Data is sent via our server only when they ask, and our server doesn't store it.",
-      setup: "Turn this on first, then add this address to Claude as a custom connector:",
+      setup:
+        'Turn this on first, then add this address to Claude as a custom connector named "No-man\'s folly". Claude may not find this app by another name.',
       disconnect: "Disconnect AI clients",
       disconnect_description: "They can't access any tab of this browser until you allow them again.",
       disconnected: "AI clients were disconnected.",
@@ -391,7 +392,8 @@ const ja: TranslationResource = {
       turn_off: "オフにする",
       description:
         "オンの間、許可したAIクライアントがこの図のシートの名前と、開いているシートの図形の数を読み取れます。データはAIクライアントが要求したときだけサーバーを経由して送信され、サーバーには保存されません。",
-      setup: "先にこの機能をオンにしてから、次のアドレスをカスタムコネクタとしてClaudeに追加してください。",
+      setup:
+        "先にこの機能をオンにしてから、次のアドレスをカスタムコネクタとしてClaudeに追加してください。コネクタの名前は「No-man's folly」にしてください。別の名前ではClaudeがこのアプリを見つけられないことがあります。",
       disconnect: "AIクライアントを切断",
       disconnect_description: "再び許可するまで、このブラウザのどのタブにもアクセスできなくなります。",
       disconnected: "AIクライアントを切断しました。",
