@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as Y from "yjs";
 import { newSheetUpdateMerger } from "./sheetUpdateMerger";
 import { newFileInMemoryAccess } from "./fileInMemoryAccess";
+import { newKeyedQueue } from "../utils/stateful/keyedQueue";
 
 const INTERVALS = [1000, 2000];
 
@@ -22,9 +23,7 @@ async function setup() {
   const merger = newSheetUpdateMerger({
     fileAccess,
     intervals: INTERVALS,
-    trackSave: async (save) => {
-      await save;
-    },
+    saveQueue: newKeyedQueue(),
   });
   const read = async () => {
     const doc = new Y.Doc();
@@ -90,13 +89,28 @@ describe("newSheetUpdateMerger", () => {
     expect(await read()).toEqual({ original: 1, x: 1, y: 1 });
   });
 
+  test("should read the file after other saves of the same sheet finish", async () => {
+    const { fileAccess, read } = await setup();
+    const saveQueue = newKeyedQueue();
+    const merger = newSheetUpdateMerger({ fileAccess, intervals: INTERVALS, saveQueue });
+    saveQueue.run("a", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      const doc = new Y.Doc();
+      doc.getMap("m").set("saved", 1);
+      await fileAccess.overwriteSheetDoc("a", doc);
+    });
+    merger.add("a", getUpdate("x"));
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(await read()).toEqual({ saved: 1, x: 1 });
+  });
+
   test("should skip malformed updates, and tell whether any update isn't saved yet", async () => {
     const { fileAccess } = await setup();
     const onPendingChange = vi.fn();
     const merger = newSheetUpdateMerger({
       fileAccess,
       intervals: INTERVALS,
-      trackSave: async (save) => void (await save),
+      saveQueue: newKeyedQueue(),
       onPendingChange,
     });
     merger.add("a", new Uint8Array([255, 255]));
@@ -122,7 +136,7 @@ describe("newSheetUpdateMerger", () => {
     expect(await read()).toEqual({ original: 1, x: 1 });
 
     merger.add("a", getUpdate("y"));
-    expect(merger.take("a")).toHaveLength(1);
+    merger.remove("a", merger.get("a"));
     await merger.flush();
     expect(await read()).toEqual({ original: 1, x: 1 });
   });
@@ -134,6 +148,6 @@ describe("newSheetUpdateMerger", () => {
     merger.add("a", getUpdate("x"));
     await merger.flush();
     expect(open).not.toHaveBeenCalled();
-    expect(merger.take("a")).toEqual([]);
+    expect(merger.get("a")).toEqual([]);
   });
 });

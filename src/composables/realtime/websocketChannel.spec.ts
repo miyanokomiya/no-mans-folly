@@ -152,7 +152,8 @@ describe("newWSChannel", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const [diagramDoc, sheetDoc] = [new Y.Doc({ meta: { diagramId: "d" } }), new Y.Doc({ meta: { sheetId: "s" } })];
     const loadSheet = () => Promise.reject(new Error("unreadable"));
-    const channel = newWSChannel({ diagramDoc, sheetDoc, sheetLoadFailed: true, loadSheet } as any);
+    const saveSheet = vi.fn();
+    const channel = newWSChannel({ diagramDoc, sheetDoc, sheetLoadFailed: true, loadSheet, saveSheet } as any);
     const promise = initLocalMcpClient(mcp);
     const [ws] = FakeWebSocket.list;
     ws.open();
@@ -162,8 +163,13 @@ describe("newWSChannel", () => {
     ws.receive({ type: "sheet-sync-req", id: "other", update: getUpdate(), sender: "x" });
     await new Promise((resolve) => setTimeout(resolve));
     expect(ws.sent.filter((d) => d.type === "sheet-sync-res")).toEqual([]);
-    // The update from the requester is still accepted.
-    expect(sheetDoc.getMap("a").toJSON()).toEqual({ b: 1 });
+
+    // Updates are saved as they are, since the doc can't take ones depending on its content.
+    ws.receive({ type: "sheet-update", id: "s", update: getUpdate(), sender: "x" });
+    expect(saveSheet.mock.calls).toEqual([
+      ["s", expect.any(Uint8Array)],
+      ["s", expect.any(Uint8Array)],
+    ]);
     channel.close();
   });
 });

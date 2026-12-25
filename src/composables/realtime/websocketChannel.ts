@@ -269,6 +269,12 @@ export const newWSChannel: RealtimeHandler = (props) => {
         if (!data.update) return;
 
         const isCurrentSheet = props.sheetDoc.meta.sheetId === data.id;
+        if (isCurrentSheet && props.sheetLoadFailed) {
+          // Don't respond, because the requester would regard the response as the whole content.
+          props.saveSheet(data.id, stringToUint8Array(data.update));
+          return;
+        }
+
         let sheet: Y.Doc;
         try {
           sheet = isCurrentSheet ? props.sheetDoc : await props.loadSheet(data.id);
@@ -285,9 +291,6 @@ export const newWSChannel: RealtimeHandler = (props) => {
 
         // Merge and return the sheet to the requester
         Y.applyUpdate(sheet, stringToUint8Array(data.update), WS_UPDATE_ORIGIN);
-        // The requester would regard the response as the whole content.
-        if (isCurrentSheet && props.sheetLoadFailed) return;
-
         postWSMessage({
           type: "sheet-sync-res",
           id: data.id,
@@ -304,7 +307,8 @@ export const newWSChannel: RealtimeHandler = (props) => {
       case "sheet-sync-res": {
         if (!data.update) return;
 
-        if (data.id === props.sheetDoc.meta.sheetId) {
+        // The doc that couldn't be loaded can't take updates depending on its content.
+        if (data.id === props.sheetDoc.meta.sheetId && !props.sheetLoadFailed) {
           Y.applyUpdate(
             props.sheetDoc,
             stringToUint8Array(data.update),

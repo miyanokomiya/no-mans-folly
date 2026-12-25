@@ -163,6 +163,25 @@ describe("usePersistence", () => {
     expect(await readIds("b")).toEqual(["b_original", "remote", "x"]);
   });
 
+  test("should keep merged updates until they're saved", async () => {
+    const { result, fileAccess, readIds, open, openWorkspace, setBroken, wait } = await setup();
+    await openWorkspace();
+    setBroken("b");
+    await open("b");
+    act(() => result.current.shapeStore.addEntity(newShape("remote")));
+    setBroken();
+    vi.spyOn(fileAccess, "overwriteSheetDoc").mockRejectedValueOnce(new Error("full"));
+    await act(async () => result.current.retryOpenSheet());
+    await wait();
+    expect(await readIds("b")).toEqual(["b_original"]);
+    expect(result.current.mergePending).toBe(true);
+
+    await open("a");
+    await wait();
+    expect(await readIds("b")).toEqual(["b_original", "remote"]);
+    expect(result.current.mergePending).toBe(false);
+  });
+
   test("should open a blank sheet after disconnecting the workspace that is unavailable", async () => {
     const { result, fileAccess, openWorkspace } = await setup();
     await openWorkspace();

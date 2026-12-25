@@ -7,6 +7,7 @@ import { LayerStore, newLayerStore } from "../stores/layers";
 import { ShapeStore, newShapeStore } from "../stores/shapes";
 import { DocumentStore, newDocumentStore } from "../stores/documents";
 import { FileAccess } from "../utils/fileAccess";
+import { newKeyedQueue } from "../utils/stateful/keyedQueue";
 import { newLeveledThrottle } from "../utils/stateful/throttle";
 import { COLORS } from "../utils/color";
 import { newFeatureFlags } from "../composables/featureFlags";
@@ -54,19 +55,8 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
   // The latest sheet requested to open. Older requests in progress should be discarded.
   const sheetRequestRef = useRef<{ sheetId: string } | undefined>(undefined);
-  const [runningSheetSaves] = useState(() => new Set<Promise<unknown>>());
-
-  const trackSheetSave = useCallback(
-    async (save: Promise<unknown>) => {
-      runningSheetSaves.add(save);
-      try {
-        await save;
-      } finally {
-        runningSheetSaves.delete(save);
-      }
-    },
-    [runningSheetSaves],
-  );
+  // Different processes can save the same sheet.
+  const [sheetSaveQueue] = useState(() => newKeyedQueue());
 
   const [fileInMemoryAccess, setFileInMemoryAccess] = useState(() => newFileInMemoryAccess());
   const activeFileAccess = useMemo(() => {
@@ -102,6 +92,19 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     }
   }, []);
 
+  const sheetUpdateMerger = useMemo(() => {
+    return newSheetUpdateMerger({
+      fileAccess: activeFileAccess,
+      intervals: SYNC_THROTTLE_INTERVALS,
+      saveQueue: sheetSaveQueue,
+      onSaved: saveIndexeddbPersistence,
+      onPendingChange: setMergePending,
+    });
+  }, [activeFileAccess, sheetSaveQueue]);
+
+  // Updates of the merger that were applied to the doc. They have to be kept in the merger until the doc is saved.
+  const [appliedUpdatesMap] = useState(() => new WeakMap<Y.Doc, Uint8Array[]>());
+
   const loadIndependentSheet = useCallback(
     async (sheetId: string) => {
       const nextSheetDoc = createSheetDoc(sheetId);
@@ -128,6 +131,8 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   const cleanCurrentSheet = useCallback(async () => {
     const sheetId = getSheetId(sheetDoc);
     if (!sheetId || sheetLoadFailed) return;
+    // The current doc already has these updates. They aren't compatible with the clean one.
+    sheetUpdateMerger.remove(sheetId, sheetUpdateMerger.get(sheetId));
 
     const nextSheetDoc = createSheetDoc(sheetId);
     const layerStore = newLayerStore({ ydoc: nextSheetDoc });
@@ -142,7 +147,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
     if (activeFileAccess.hasHandle()) {
       try {
-        await trackSheetSave(activeFileAccess.overwriteSheetDoc(sheetId, nextSheetDoc));
+        await sheetSaveQueue.run(sheetId, () => activeFileAccess.overwriteSheetDoc(sheetId, nextSheetDoc));
       } catch (e) {
         handleSyncError(e);
       }
@@ -164,7 +169,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     setDbProviderSheet(sheetProvider);
     setSheetDoc(nextSheetDoc);
     setSheetStores({ layerStore, shapeStore, documentStore });
-  }, [activeFileAccess, handleSyncError, sheetDoc, sheetLoadFailed, sheetStores, trackSheetSave]);
+  }, [activeFileAccess, handleSyncError, sheetDoc, sheetLoadFailed, sheetStores, sheetSaveQueue, sheetUpdateMerger]);
 
   const undoManager = useMemo(() => {
     return new Y.UndoManager(
@@ -222,7 +227,8 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     return newLeveledThrottle(async (sheetId: string) => {
       setSaving((v) => ({ ...v, sheet: true }));
       try {
-        await trackSheetSave(activeFileAccess.overwriteSheetDoc(sheetId, sheetDoc));
+        await sheetSaveQueue.run(sheetId, () => activeFileAccess.overwriteSheetDoc(sheetId, sheetDoc));
+        sheetUpdateMerger.remove(sheetId, appliedUpdatesMap.get(sheetDoc) ?? []);
         setSyncStatus("ok");
       } catch (e) {
         handleSyncError(e);
@@ -231,17 +237,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         setSaving((v) => ({ ...v, sheet: false }));
       }
     }, SYNC_THROTTLE_INTERVALS);
-  }, [activeFileAccess, handleSyncError, sheetDoc, trackSheetSave]);
-
-  const sheetUpdateMerger = useMemo(() => {
-    return newSheetUpdateMerger({
-      fileAccess: activeFileAccess,
-      intervals: SYNC_THROTTLE_INTERVALS,
-      trackSave: trackSheetSave,
-      onSaved: saveIndexeddbPersistence,
-      onPendingChange: setMergePending,
-    });
-  }, [activeFileAccess, trackSheetSave]);
+  }, [activeFileAccess, handleSyncError, sheetDoc, sheetSaveQueue, sheetUpdateMerger, appliedUpdatesMap]);
 
   useEffect(() => {
     return () => {
@@ -274,13 +270,19 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     sheetDoc.on("update", fn);
     if (!sheetLoadFailed) {
       // Updates can remain when the file couldn't be loaded before.
-      applyUpdates(sheetDoc, sheetUpdateMerger.take(getSheetId(sheetDoc)), HELD_UPDATE_ORIGIN);
+      const updates = sheetUpdateMerger.get(getSheetId(sheetDoc));
+      if (updates.length > 0) {
+        appliedUpdatesMap.set(sheetDoc, updates);
+        applyUpdates(sheetDoc, updates, HELD_UPDATE_ORIGIN);
+        // Save the doc even if they don't change it now. They may depend on others that haven't arrived.
+        saveSheetUpdateThrottle(getSheetId(sheetDoc));
+      }
     }
     return () => {
       sheetDoc.off("update", fn);
       saveSheetUpdateThrottle.flush();
     };
-  }, [saveSheetUpdateThrottle, sheetUpdateMerger, sheetDoc, sheetLoadFailed, activeFileAccess.name]);
+  }, [saveSheetUpdateThrottle, sheetUpdateMerger, sheetDoc, sheetLoadFailed, activeFileAccess.name, appliedUpdatesMap]);
 
   useEffect(() => {
     return () => {
@@ -336,12 +338,10 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   const flushSaveThrottles = useCallback(async () => {
     await saveDiagramUpdateThrottle.flush();
     await saveSheetUpdateThrottle.flush();
-    // The merger reads files, so that saves in progress have to finish first.
-    await Promise.allSettled(runningSheetSaves);
     await sheetUpdateMerger.flush();
     setSavePending({ diagram: false, sheet: false });
     setSaving({ diagram: false, sheet: false });
-  }, [saveDiagramUpdateThrottle, saveSheetUpdateThrottle, sheetUpdateMerger, runningSheetSaves]);
+  }, [saveDiagramUpdateThrottle, saveSheetUpdateThrottle, sheetUpdateMerger]);
 
   /**
    * Set "blank" true when the sheet has just been created and doesn't belong to the current workspace.
@@ -356,7 +356,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       // Flush save throttles on new sheet opens
       await flushSaveThrottles();
       // Saves that already started aren't covered by the flush. The sheet to open can be one of their targets.
-      await Promise.allSettled(runningSheetSaves);
+      await sheetSaveQueue.settle();
       if (!isLatest()) return;
 
       let nextSheetDoc = createSheetDoc(sheetId);
@@ -404,7 +404,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         documentStore: newDocumentStore({ ydoc: nextSheetDoc }),
       });
     },
-    [activeFileAccess, handleSyncError, flushSaveThrottles, workspaceType, runningSheetSaves, sheetUpdateMerger],
+    [activeFileAccess, handleSyncError, flushSaveThrottles, workspaceType, sheetSaveQueue, sheetUpdateMerger],
   );
 
   /**
