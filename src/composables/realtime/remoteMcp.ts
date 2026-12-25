@@ -15,7 +15,9 @@ const CLOSE_REPLACED = 4001;
 const SECRET_KEY = "remote_mcp_secret";
 const TAB_KEY = "remote_mcp_tab";
 const PING_INTERVAL = 1000 * 50;
-const MAX_RETRY_DELAY = 1000 * 60;
+const PONG_TIMEOUT = 1000 * 10;
+const MAX_RETRY_DELAY = 1000 * 30;
+const STABLE_DURATION = 1000 * 10;
 
 export type RemoteMcpStatus = "off" | "connecting" | "on" | "replaced";
 export type RemoteMcpMethod = "get-open-diagram";
@@ -58,7 +60,10 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
   let socket: WebSocket | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let pingTimer: ReturnType<typeof setInterval> | undefined;
+  let pongTimer: ReturnType<typeof setTimeout> | undefined;
   let retryCount = 0;
+  let retry: (() => void) | undefined;
+  let checkAlive: (() => void) | undefined;
 
   function setStatus(val: RemoteMcpStatus) {
     status = val;
@@ -73,17 +78,18 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
     const ws = getSocket(url, [TAB_PROTOCOL, `${SECRET_PROTOCOL_PREFIX}${getOrCreateRemoteMcpSecret()}`]);
     socket = ws;
 
-    let opened = false;
+    let openedAt: number | undefined;
     ws.addEventListener("open", () => {
       if (socket !== ws) return;
-      opened = true;
+      openedAt = Date.now();
       setStatus("on");
-      pingTimer = setInterval(() => ws.send("ping"), PING_INTERVAL);
+      pingTimer = setInterval(ping, PING_INTERVAL);
     });
     ws.addEventListener("message", (e) => {
-      if (socket !== ws || e.data === "pong") return;
-      // The relay accepts this tab only when it's the active one, so the connection is stable when a message arrives.
-      retryCount = 0;
+      if (socket !== ws) return;
+      // Any message proves that the connection is alive.
+      clearPongTimer();
+      if (e.data === "pong") return;
       ws.send(JSON.stringify(respond(e.data)));
     });
     ws.addEventListener("close", (e) => {
@@ -95,11 +101,36 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
         return;
       }
 
-      setStatus("connecting");
-      const delay = Math.min(1000 * 2 ** retryCount++, MAX_RETRY_DELAY);
       // The claim isn't necessary once the relay has accepted it.
-      retryTimer = setTimeout(() => connect(tabId, claim && !opened), delay);
+      reconnect(tabId, claim && openedAt === undefined, openedAt);
     });
+
+    function ping() {
+      if (pongTimer) return;
+      // Browsers can take minutes to notice that the connection is lost. e.g. after the device sleeps
+      pongTimer = setTimeout(() => {
+        dispose();
+        reconnect(tabId, false, openedAt);
+      }, PONG_TIMEOUT);
+      ws.send("ping");
+    }
+    checkAlive = () => {
+      if (openedAt !== undefined) ping();
+    };
+  }
+
+  function reconnect(tabId: string, claim: boolean, openedAt?: number) {
+    setStatus("connecting");
+    // Wait longer only when connections fail in a row.
+    if (openedAt !== undefined && Date.now() - openedAt >= STABLE_DURATION) retryCount = 0;
+    const delay = Math.min(1000 * 2 ** retryCount++, MAX_RETRY_DELAY);
+    retry = () => connect(tabId, claim);
+    retryTimer = setTimeout(retry, delay);
+  }
+
+  function clearPongTimer() {
+    clearTimeout(pongTimer);
+    pongTimer = undefined;
   }
 
   function respond(message: string) {
@@ -115,6 +146,9 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
   function dispose() {
     clearTimeout(retryTimer);
     clearInterval(pingTimer);
+    clearPongTimer();
+    retry = undefined;
+    checkAlive = undefined;
     const old = socket;
     socket = undefined;
     old?.close();
@@ -129,6 +163,18 @@ export function newRemoteMcpClient(getSocket: (url: string, protocols: string[])
       return () => {
         if (handler === val) handler = undefined;
       };
+    },
+
+    /**
+     * Checks the connection, or connects without waiting for the next retry.
+     * This should be called when the network or the tab comes back.
+     */
+    wakeUp() {
+      if (retry) {
+        retry();
+      } else {
+        checkAlive?.();
+      }
     },
 
     /**

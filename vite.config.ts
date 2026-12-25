@@ -9,8 +9,22 @@ const dirname = import.meta.dirname;
 const root = resolve(dirname, "src", "pages");
 const outDir = resolve(dirname, "dist");
 
+// Default values of these hosts are only for development, so that production builds never refer to localhost.
+function getApiHost(command: string, mode: string): string {
+  if (process.env.API_HOST) return process.env.API_HOST;
+  if (mode === "development") return "http://localhost:8787/";
+  // Without this, requests would go to the app itself and some of them could look successful.
+  if (command === "build") throw new Error("API_HOST is required to build the app. e.g. http://localhost:8787/");
+  return "";
+}
+
+// The remote MCP feature is hidden when this is empty.
+function getRemoteMcpHost(mode: string): string {
+  return process.env.REMOTE_MCP_HOST ?? (mode === "development" ? "http://localhost:8788/" : "");
+}
+
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ command, mode }) => ({
   root,
   build: {
     outDir,
@@ -39,6 +53,7 @@ export default defineConfig(({ mode }) => ({
       partialDirectory: resolve(dirname, "src", "partials"),
       context: {
         title: "No-man's folly",
+        remoteMcp: !!getRemoteMcpHost(mode),
       },
     }),
     VitePWA({
@@ -86,14 +101,8 @@ export default defineConfig(({ mode }) => ({
     "process.env.BUYMEACOFFEE_URL": JSON.stringify(process.env.BUYMEACOFFEE_URL ?? "example.com"),
     "process.env.ASSETS_PATH": JSON.stringify(process.env.ASSETS_PATH ?? "https://assets.no-mans-folly.com/"),
     "process.env.DOC_PATH": JSON.stringify(process.env.DOC_PATH ?? "https://doc.no-mans-folly.com/"),
-    // Default values of these hosts are only for development, so that production builds never refer to localhost.
-    "process.env.API_HOST": JSON.stringify(
-      process.env.API_HOST ?? (mode === "development" ? "http://localhost:8787/" : ""),
-    ),
-    // The remote MCP feature is hidden when this is empty.
-    "process.env.REMOTE_MCP_HOST": JSON.stringify(
-      process.env.REMOTE_MCP_HOST ?? (mode === "development" ? "http://localhost:8788/" : ""),
-    ),
+    "process.env.API_HOST": JSON.stringify(getApiHost(command, mode)),
+    "process.env.REMOTE_MCP_HOST": JSON.stringify(getRemoteMcpHost(mode)),
     // Dev project: https://console.cloud.google.com/apis/dashboard?project=test-no-mans-folly
     "process.env.GOOGLE_CLIENT_ID": JSON.stringify(
       process.env.GOOGLE_CLIENT_ID ?? "523071152184-qoep1r9m6erdtr75tc31faorivohrpok.apps.googleusercontent.com",

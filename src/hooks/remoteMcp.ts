@@ -36,6 +36,17 @@ export function useRemoteMcpHandler({
   }, [diagramStore, sheetStore, shapeStore]);
 
   useEffect(() => {
-    if (isRemoteMcpAvailable()) remoteMcpClient.resume();
+    if (!isRemoteMcpAvailable()) return;
+
+    remoteMcpClient.resume();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") remoteMcpClient.wakeUp();
+    };
+    window.addEventListener("online", remoteMcpClient.wakeUp);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("online", remoteMcpClient.wakeUp);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, []);
 }

@@ -91,6 +91,68 @@ describe("newRemoteMcpClient", () => {
     expect(sockets[1].url).toContain("claim=0");
   });
 
+  test("should reconnect when the relay doesn't reply to a ping", () => {
+    const { client, sockets } = setup();
+    client.turnOn();
+    sockets[0].open();
+    vi.advanceTimersByTime(1000 * 50);
+    expect(sockets[0].sent).toEqual(["ping"]);
+    sockets[0].dispatchEvent(new MessageEvent("message", { data: "pong" }));
+    vi.advanceTimersByTime(1000 * 49);
+    expect(client.getStatus()).toBe("on");
+
+    vi.advanceTimersByTime(1000);
+    expect(sockets[0].sent).toEqual(["ping", "ping"]);
+    vi.advanceTimersByTime(1000 * 10);
+    expect(client.getStatus()).toBe("connecting");
+    expect(sockets[0].closed).toBe(true);
+    vi.advanceTimersByTime(1000);
+    expect(sockets).toHaveLength(2);
+    expect(sockets[1].url).toContain("claim=0");
+  });
+
+  test("should wait longer only when connections fail in a row", () => {
+    const { client, sockets } = setup();
+    client.turnOn();
+    for (let i = 0; i < 5; i++) {
+      sockets[i].open();
+      vi.advanceTimersByTime(1000 * 10);
+      sockets[i].drop(1006);
+      vi.advanceTimersByTime(1000);
+      expect(sockets).toHaveLength(i + 2);
+    }
+
+    sockets[5].drop(1006);
+    vi.advanceTimersByTime(1000);
+    expect(sockets).toHaveLength(6);
+    vi.advanceTimersByTime(1000);
+    expect(sockets).toHaveLength(7);
+  });
+
+  test("wakeUp: should check the connection, or connect immediately while waiting", () => {
+    const { client, sockets } = setup();
+    client.wakeUp();
+    expect(sockets).toHaveLength(0);
+
+    client.turnOn();
+    client.wakeUp();
+    expect(sockets[0].sent).toEqual([]);
+    sockets[0].open();
+    client.wakeUp();
+    client.wakeUp();
+    expect(sockets[0].sent).toEqual(["ping"]);
+
+    sockets[0].drop(1006);
+    client.wakeUp();
+    expect(sockets).toHaveLength(2);
+    vi.advanceTimersByTime(1000 * 5);
+    expect(sockets).toHaveLength(2);
+
+    client.turnOff();
+    client.wakeUp();
+    expect(sockets).toHaveLength(2);
+  });
+
   test("should not reconnect when another tab gets the access", () => {
     const { client, sockets } = setup();
     client.turnOn();

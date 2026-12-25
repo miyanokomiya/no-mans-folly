@@ -42,6 +42,28 @@
       services.
     </p>
     <p>Our website uses “localStorage” to store page status. No personal information is stored in “localStorage”.</p>
+    {{#if remoteMcp}}
+    <h2>AI Access</h2>
+    <p>
+      You can let AI clients that you choose, such as Claude, access the diagram you have open. This feature is off
+      until you turn it on in a tab and allow the AI client.
+    </p>
+    <ul>
+      <li>
+        When the AI client asks for it, the content of your diagram is sent through our server to the AI client. We
+        don't store the content of your diagram on our server.
+      </li>
+      <li>
+        The provider of the AI client handles what it receives under its own privacy policy, which we don't control.
+      </li>
+      <li>
+        “localStorage” of your browser keeps a random identifier for this feature. Our server stores its hash and
+        records of the access you allowed. The access expires when it hasn't been used for 30 days.
+      </li>
+      <li>To prevent abuse, our server stores your IP address for up to a day when you allow an AI client.</li>
+    </ul>
+    <p>You can turn off this feature or disconnect all AI clients at any time in the “MCP” tab.</p>
+    {{/if}}
     <h2>Service Providers</h2>
     <p>We may employ third-party companies and individuals due to the following reasons:</p>
     <ul>
