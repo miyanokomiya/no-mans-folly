@@ -70,6 +70,40 @@ const en = {
       open_remote_diagram_confirm: "Opening the remote diagram will close the current one. Do you want to proceed?",
     },
 
+    remote_mcp: {
+      title: "AI access",
+      status: {
+        off: "Off",
+        connecting: "Connecting",
+        on: "On in this tab",
+        replaced: "Turned on in another tab",
+      },
+      privacy_notice: "Turning this on lets AI clients you allow receive data of this diagram via our server.",
+      turn_on: "Turn on in this tab",
+      turn_off: "Turn off",
+      description:
+        "While this is on, AI clients you allowed can read the names of the sheets of this diagram, and the number of shapes in the open sheet. Data is sent via our server only when they ask, and our server doesn't store it.",
+      setup:
+        'Turn this on first, then add this address to Claude as a custom connector named "No-man\'s folly". Claude may not find this app by another name.',
+      disconnect: "Disconnect AI clients",
+      disconnect_description: "They can't access any tab of this browser until you allow them again.",
+      disconnected: "AI clients were disconnected.",
+      disconnect_failed: "Failed to disconnect AI clients. They may still have access. Try again.",
+    },
+    connect_ai: {
+      title: "Allow {{name}} to access No-man's folly?",
+      loading: "Loading",
+      permission:
+        "It will be able to read the names of the sheets, and the number of shapes in the open sheet, in the tab where you turn on AI access.",
+      destination: "Access will be given to:",
+      caution:
+        "Press Allow only if you have just started connecting from your own AI client. If someone sent you this page, press Deny. Otherwise, they could see your diagram.",
+      allow: "Allow",
+      deny: "Deny",
+      no_secret:
+        "AI access has never been turned on in this browser. Open No-man's folly in the browser you draw in, turn on AI access in the MCP tab, then connect from the AI client again in the same browser.",
+    },
+
     local_mcp: {
       title: "Local MCP server",
       description:
@@ -343,6 +377,42 @@ const ja: TranslationResource = {
         host: "ルーム内の誰もがワークスペースのデータ配信者となる可能性があります。",
       },
       open_remote_diagram_confirm: "リモートの図を開くと、現在の図は閉じられます。続行しますか？",
+    },
+
+    remote_mcp: {
+      title: "AIアクセス",
+      status: {
+        off: "オフ",
+        connecting: "接続中",
+        on: "このタブでオン",
+        replaced: "別のタブでオン",
+      },
+      privacy_notice:
+        "オンにすると、許可したAIクライアントにこの図のデータがサーバーを経由して送信されるようになります。",
+      turn_on: "このタブでオンにする",
+      turn_off: "オフにする",
+      description:
+        "オンの間、許可したAIクライアントがこの図のシートの名前と、開いているシートの図形の数を読み取れます。データはAIクライアントが要求したときだけサーバーを経由して送信され、サーバーには保存されません。",
+      setup:
+        "先にこの機能をオンにしてから、次のアドレスをカスタムコネクタとしてClaudeに追加してください。コネクタの名前は「No-man's folly」にしてください。別の名前ではClaudeがこのアプリを見つけられないことがあります。",
+      disconnect: "AIクライアントを切断",
+      disconnect_description: "再び許可するまで、このブラウザのどのタブにもアクセスできなくなります。",
+      disconnected: "AIクライアントを切断しました。",
+      disconnect_failed:
+        "AIクライアントを切断できませんでした。まだアクセスできる可能性があります。もう一度お試しください。",
+    },
+    connect_ai: {
+      title: "{{name}}にNo-man's follyへのアクセスを許可しますか？",
+      loading: "読み込み中",
+      permission:
+        "AIアクセスをオンにしたタブで、シートの名前と、開いているシートの図形の数を読み取れるようになります。",
+      destination: "アクセスを許可する相手:",
+      caution:
+        "自分のAIクライアントから接続を始めた直後の場合のみ「許可」を押してください。誰かから送られてきたページの場合は「拒否」を押してください。許可すると、その人に図を見られるおそれがあります。",
+      allow: "許可",
+      deny: "拒否",
+      no_secret:
+        "このブラウザではAIアクセスがオンにされたことがありません。作図に使うブラウザでNo-man's follyを開き、「MCP」タブでAIアクセスをオンにしてから、同じブラウザでAIクライアントから接続し直してください。",
     },
 
     local_mcp: {

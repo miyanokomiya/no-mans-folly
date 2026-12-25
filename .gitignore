@@ -12,6 +12,7 @@ node_modules
 dist
 dist-ssr
 dist-mcp
+dist-remote-mcp
 no-mans-folly-mcp-*.tgz
 dev-dist
 test-results

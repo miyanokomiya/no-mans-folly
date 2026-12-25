@@ -33,6 +33,7 @@ import { createAppUndoManager } from "./hooks/undoManager";
 import { newThrottle } from "./utils/stateful/throttle";
 import { useWebsocketClient } from "./hooks/realtimeHooks";
 import { useLocalMcpSheetRequests } from "./hooks/localMcpSheets";
+import { useRemoteMcpHandler } from "./hooks/remoteMcp";
 
 const USER_SETTING_KEY = "userSetting";
 
@@ -71,6 +72,8 @@ function App() {
   useEffectOnce(() => {
     initDiagram();
   });
+
+  useRemoteMcpHandler({ sheetStore, shapeStore });
 
   useEffect(() => {
     return sheetStore.watchSelected(async () => {
