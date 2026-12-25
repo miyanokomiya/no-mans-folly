@@ -1,16 +1,30 @@
-import { useCallback, useContext, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { disconnectAiClients, getRemoteMcpURL, remoteMcpClient } from "../composables/realtime/remoteMcp";
+import {
+  disconnectAiClients,
+  getRemoteMcpURL,
+  isRemoteMcpEditable,
+  remoteMcpClient,
+  setRemoteMcpEditable,
+  watchRemoteMcpEditable,
+} from "../composables/realtime/remoteMcp";
 import { GetAppStateContext } from "../contexts/AppContext";
 import { useRemoteMcpStatus } from "../hooks/remoteMcp";
 import { FormButton } from "./atoms/buttons/FormButton";
 import { InlineField } from "./atoms/InlineField";
+import { ToggleInput } from "./atoms/inputs/ToggleInput";
 
 export const RemoteMcpPanel: React.FC = () => {
   const { t } = useTranslation();
   const getCtx = useContext(GetAppStateContext);
   const status = useRemoteMcpStatus();
   const [disconnecting, setDisconnecting] = useState(false);
+  const [editable, setEditable] = useState(isRemoteMcpEditable);
+  const handleEditableChange = useCallback((val: boolean) => {
+    setRemoteMcpEditable(val);
+    setEditable(val);
+  }, []);
+  useEffect(() => watchRemoteMcpEditable(() => setEditable(isRemoteMcpEditable())), []);
   const active = status === "on" || status === "connecting";
 
   const handleDisconnect = useCallback(async () => {
@@ -55,6 +69,10 @@ export const RemoteMcpPanel: React.FC = () => {
       <p>{t("remote_mcp.description")}</p>
       <p>{t("remote_mcp.setup")}</p>
       <p className="p-1 border rounded-xs bg-white break-all select-all">{getRemoteMcpURL()}</p>
+      <InlineField label={t("remote_mcp.editable")}>
+        <ToggleInput value={editable} onChange={handleEditableChange} />
+      </InlineField>
+      <p>{t("remote_mcp.editable_description")}</p>
       <FormButton variant="delete" onClick={handleDisconnect} disabled={disconnecting}>
         {t("remote_mcp.disconnect")}
       </FormButton>

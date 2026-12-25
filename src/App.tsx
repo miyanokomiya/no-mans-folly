@@ -73,7 +73,7 @@ function App() {
     initDiagram();
   });
 
-  useRemoteMcpHandler({ sheetStore, shapeStore });
+  useRemoteMcpHandler();
 
   useEffect(() => {
     return sheetStore.watchSelected(async () => {

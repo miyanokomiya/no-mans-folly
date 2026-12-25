@@ -21,6 +21,7 @@ import {
   requestSheetSync,
   WS_UPDATE_ORIGIN,
 } from "../composables/realtime/websocketChannel";
+import { setRemoteMcpTarget } from "../composables/realtime/remoteMcpTarget";
 import { newLocalMcpUndoManager } from "../composables/realtime/localMcpUndo";
 import { newFileInMemoryAccess } from "../composables/fileInMemoryAccess";
 import { applyUpdates, newSheetUpdateMerger } from "../composables/sheetUpdateMerger";
@@ -640,6 +641,10 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     sheetUpdateMerger,
     assetAPI,
   ]);
+
+  useEffect(() => {
+    return setRemoteMcpTarget({ diagramDoc, sheetDoc, loadSheet: loadIndependentSheet, assetAPI });
+  }, [diagramDoc, sheetDoc, loadIndependentSheet, assetAPI]);
 
   useEffect(() => {
     postConnectionInfo(!!workspaceType);

@@ -89,6 +89,9 @@ The workflow relies on the following settings.
 AI clients can reach the app via the relay in `remote-mcp` of https://github.com/miyanokomiya/no-mans-folly-workers.
 `REMOTE_MCP_HOST` is the URL of the relay. It's `http://localhost:8788/` by default in development. This feature is hidden in production builds unless it's set. See `remote-mcp/README.md` there.
 
+The tools in `src/mcp/mcpServer.ts` are shared by the local MCP server and the remote one, which runs in the tab (`src/mcp/remoteServer.ts`).
+The relay has a copy of `src/mcp/remoteTools.json`. When a test fails because the tools were changed, run `pnpm vitest run src/mcp/remoteServer.spec.ts -u`, then update the relay as well.
+
 ### Terminology hint
 Terminologies are defined in `src/utils/terminology.ts`.  
 `<AppText>` creates hints for terminologies when the text contains `[[KEYWORD]]` format.

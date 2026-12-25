@@ -1,6 +1,32 @@
 import { useEffect, useState } from "react";
-import { isRemoteMcpAvailable, remoteMcpClient, RemoteMcpStatus } from "../composables/realtime/remoteMcp";
-import { IAppCanvasContext } from "../contexts/AppCanvasContext";
+import {
+  isRemoteMcpAvailable,
+  isRemoteMcpEditable,
+  remoteMcpClient,
+  RemoteMcpStatus,
+} from "../composables/realtime/remoteMcp";
+import { getRemoteMcpTarget } from "../composables/realtime/remoteMcpTarget";
+import { handleMcpRequest } from "../composables/realtime/websocketChannel";
+import type { RemoteMcpServer } from "../mcp/remoteServer";
+
+let server: Promise<RemoteMcpServer> | undefined;
+
+/**
+ * Most users don't need this server, so load it on demand.
+ */
+function getServer(): Promise<RemoteMcpServer> {
+  if (!server) {
+    server = import("../mcp/remoteServer").then(({ newRemoteMcpServer }) =>
+      newRemoteMcpServer({
+        getTarget: getRemoteMcpTarget,
+        requestApp: handleMcpRequest,
+        canEdit: () => remoteMcpClient.getStatus() === "on" && isRemoteMcpEditable(),
+      }),
+    );
+    server.catch(() => (server = undefined));
+  }
+  return server;
+}
 
 export function useRemoteMcpStatus(): RemoteMcpStatus {
   const [state, setState] = useState(() => remoteMcpClient.getStatus());
@@ -11,24 +37,12 @@ export function useRemoteMcpStatus(): RemoteMcpStatus {
 /**
  * Responds to AI clients while the AI access is on in this tab.
  */
-export function useRemoteMcpHandler({ sheetStore, shapeStore }: Pick<IAppCanvasContext, "sheetStore" | "shapeStore">) {
+export function useRemoteMcpHandler() {
   useEffect(() => {
     if (!isRemoteMcpAvailable()) return;
 
-    return remoteMcpClient.setHandler((method) => {
-      switch (method) {
-        case "get-open-diagram": {
-          const openSheetId = sheetStore.getSelectedSheet()?.id;
-          return {
-            sheets: sheetStore.getEntities().map((s) => ({ name: s.name, isOpen: s.id === openSheetId || undefined })),
-            shapeCountInOpenSheet: shapeStore.getEntities().length,
-          };
-        }
-        default:
-          throw new Error("This request isn't supported. Reload the app to update it.");
-      }
-    });
-  }, [sheetStore, shapeStore]);
+    return remoteMcpClient.setHandler(async (name, args) => (await getServer()).callTool(name, args));
+  }, []);
 
   useEffect(() => {
     if (!isRemoteMcpAvailable()) return;

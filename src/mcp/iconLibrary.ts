@@ -1,4 +1,5 @@
 import type { AssetSearchIndex } from "../utils/assetSearch";
+import { uint8ArrayToString } from "../utils/yjs";
 
 export const DEFAULT_ASSETS_URL = "https://assets.no-mans-folly.com/";
 export const ICON_SETS = ["aws", "gcp"] as const;
@@ -131,7 +132,7 @@ export function newIconLibrary(option: Option = {}) {
       file = request(icon.path).then(async (res) => {
         const text = res.ok ? await res.text() : "";
         if (!text.includes("<svg")) throw new Error(`Couldn't get the file of the icon: ${icon.name} (${res.status})`);
-        return { data: Buffer.from(text).toString("base64"), type: "image/svg+xml" };
+        return { data: uint8ArrayToString(new TextEncoder().encode(text)), type: "image/svg+xml" };
       });
       file.catch(() => files.delete(icon.assetId));
       files.set(icon.assetId, file);
