@@ -27,6 +27,11 @@ async function setup() {
       if (target.shapeIds?.includes("x")) throw new Error("Shape not found: x");
       return { data: "aa", mimeType: "image/png", area: target.area, scale: 1, shapeIds: target.shapeIds };
     },
+    addSheet: async (name: string) => {
+      await wait();
+      if (name === "slow") throw new Error("Still loading");
+      return `new ${name}`;
+    },
     sendSheetUpdate: (_: string, update: Uint8Array) => Y.applyUpdate(sheet, update),
   } as unknown as AppBridge;
   const server = newMcpServer({ bridge, port: 1, token: "token", exportDir: "", version: "0.0.0" });
@@ -109,5 +114,17 @@ describe("newMcpServer", () => {
     expect(res).toEqual({ sheetId: "s", area, scale: 1, image: { type: "image", data: "aa", mimeType: "image/png" } });
     expect((await call("view_sheet", { shapeIds: ["x"] })).error).toContain("Shape not found");
     expect((await call("view_sheet", { sheetId: "t" })).error).toContain("sheetId");
+  });
+
+  test("should cancel waiting edits when the preceding call fails to open the sheet", async () => {
+    const call = await setup();
+    const add = () => call("add_shapes", { texts: [{ ref: "a", x: 0, y: 0, text: "a" }] });
+    expect(await call("add_sheet", { name: " a " })).toEqual({ sheetId: "new a", name: "a", isOpen: true });
+    const [first, slow, ...waiting] = await Promise.all([add(), call("add_sheet", { name: "slow" }), add(), add()]);
+    expect(first.error).toBe(undefined);
+    expect(slow.error).toBe("Still loading");
+    waiting.forEach((res) => expect(res.error).toContain("Nothing was changed"));
+    expect((await add()).error).toBe(undefined);
+    expect((await call("read_sheet", {})).total).toBe(2);
   });
 });

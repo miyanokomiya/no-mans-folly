@@ -177,6 +177,9 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
   // Clients can call tools in parallel, but each edit has to be based on the result of the previous one.
   const queue = newTaskQueue();
   const editOpenSheet: typeof editSheet = (...args) => queue(() => editSheet(...args));
+  // Following calls that are already waiting are likely to be intended for the sheet to open.
+  const switchSheet = <T>(task: () => Promise<T>) =>
+    queue(task, "Nothing was changed because the preceding call failed to open the sheet.");
 
   const server = new McpServer({ name: "no-mans-folly", version }, { instructions: INSTRUCTIONS });
 
@@ -230,10 +233,11 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
       inputSchema: z.strictObject({ name: sheetNameSchema }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ name }) => {
-      await bridge.listen();
-      return queue(async () => toResult({ sheetId: await bridge.addSheet(name), name, isOpen: true }));
-    },
+    async ({ name }) =>
+      switchSheet(async () => {
+        await bridge.listen();
+        return toResult({ sheetId: await bridge.addSheet(name), name, isOpen: true });
+      }),
   );
 
   server.registerTool(
@@ -247,15 +251,14 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    async ({ sheetId, name }) => {
-      await bridge.listen();
-      return queue(async () => {
+    async ({ sheetId, name }) =>
+      queue(async () => {
+        await bridge.listen();
         const { sheets, openSheetId } = bridge.getSheets();
         const target = sheets.find((s) => s.id === (sheetId ?? openSheetId));
         if (!target) throw new Error(`Sheet not found: ${sheetId}`);
         return toResult({ sheetId: await bridge.renameSheet(target.id, name), name, previousName: target.name });
-      });
-    },
+      }),
   );
 
   server.registerTool(
@@ -267,14 +270,13 @@ export function newMcpServer({ bridge, port, token, exportDir, version }: Option
       inputSchema: z.strictObject({ sheetId: z.string() }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ sheetId }) => {
-      await bridge.listen();
-      return queue(async () => {
+    async ({ sheetId }) =>
+      switchSheet(async () => {
+        await bridge.listen();
         const sheet = bridge.getSheets().sheets.find((s) => s.id === sheetId);
         if (!sheet) throw new Error(`Sheet not found: ${sheetId}`);
         return toResult({ sheetId: await bridge.openSheet(sheetId), name: sheet.name, isOpen: true });
-      });
-    },
+      }),
   );
 
   server.registerTool(
@@ -749,8 +751,23 @@ async function editSheet<T extends { update: Uint8Array }>(
 
 function newTaskQueue() {
   let last: Promise<unknown> = Promise.resolve();
-  return function <T>(task: () => Promise<T>): Promise<T> {
-    const ret = last.then(task);
+  let count = 0;
+  let canceled: { until: number; reason: string } | undefined;
+  /**
+   * When "cancelReason" is specified and the task fails, tasks waiting at that time are canceled for the reason.
+   */
+  return function <T>(task: () => Promise<T>, cancelReason?: string): Promise<T> {
+    count++;
+    const id = count;
+    const ret = last.then(async () => {
+      if (canceled && id <= canceled.until) throw new Error(canceled.reason);
+      try {
+        return await task();
+      } catch (e) {
+        if (cancelReason) canceled = { until: count, reason: cancelReason };
+        throw e;
+      }
+    });
     // Failed tasks shouldn't block following ones.
     last = ret.catch(() => undefined);
     return ret;

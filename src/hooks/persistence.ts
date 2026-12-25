@@ -43,9 +43,26 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   const [sheetDoc, setSheetDoc] = useState(() => new Y.Doc());
   const [dbProviderSheet, setDbProviderSheet] = useState<IndexeddbPersistence | undefined>();
   const [ready, setReady] = useState(false);
+  const [sheetLoadFailed, setSheetLoadFailed] = useState(false);
   const [savePending, setSavePending] = useState({ diagram: false, sheet: false });
   const [syncStatus, setSyncStatus] = useState<"ok" | "autherror" | "unknownerror">("ok");
   const [saving, setSaving] = useState({ diagram: false, sheet: false });
+
+  // The latest sheet requested to open. Older requests in progress should be discarded.
+  const sheetRequestRef = useRef<{ sheetId: string } | undefined>(undefined);
+  const [runningSheetSaves] = useState(() => new Set<Promise<unknown>>());
+
+  const trackSheetSave = useCallback(
+    async (save: Promise<unknown>) => {
+      runningSheetSaves.add(save);
+      try {
+        await save;
+      } finally {
+        runningSheetSaves.delete(save);
+      }
+    },
+    [runningSheetSaves],
+  );
 
   const [fileInMemoryAccess, setFileInMemoryAccess] = useState(() => newFileInMemoryAccess());
   const activeFileAccess = useMemo(() => {
@@ -119,7 +136,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
     if (activeFileAccess.hasHandle()) {
       try {
-        await activeFileAccess.overwriteSheetDoc(sheetId, nextSheetDoc);
+        await trackSheetSave(activeFileAccess.overwriteSheetDoc(sheetId, nextSheetDoc));
       } catch (e) {
         handleSyncError(e);
       }
@@ -128,10 +145,20 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     const sheetProvider = newIndexeddbPersistence(sheetId, nextSheetDoc);
     await sheetProvider?.whenSynced;
 
+    // Another sheet may have been requested while saving the clean one.
+    if (sheetRequestRef.current?.sheetId !== sheetId) {
+      await sheetProvider?.destroy();
+      layerStore.dispose();
+      shapeStore.dispose();
+      documentStore.dispose();
+      nextSheetDoc.destroy();
+      return;
+    }
+
     setDbProviderSheet(sheetProvider);
     setSheetDoc(nextSheetDoc);
     setSheetStores({ layerStore, shapeStore, documentStore });
-  }, [activeFileAccess, handleSyncError, sheetDoc, sheetStores]);
+  }, [activeFileAccess, handleSyncError, sheetDoc, sheetStores, trackSheetSave]);
 
   const undoManager = useMemo(() => {
     return new Y.UndoManager(
@@ -189,7 +216,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     return newLeveledThrottle(async (sheetId: string) => {
       setSaving((v) => ({ ...v, sheet: true }));
       try {
-        await activeFileAccess.overwriteSheetDoc(sheetId, sheetDoc);
+        await trackSheetSave(activeFileAccess.overwriteSheetDoc(sheetId, sheetDoc));
         setSyncStatus("ok");
       } catch (e) {
         handleSyncError(e);
@@ -198,7 +225,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         setSaving((v) => ({ ...v, sheet: false }));
       }
     }, SYNC_THROTTLE_INTERVALS);
-  }, [activeFileAccess, handleSyncError, sheetDoc]);
+  }, [activeFileAccess, handleSyncError, sheetDoc, trackSheetSave]);
 
   const saveSheetUpdateThrottleMap = useRef(new Map<string, ReturnType<typeof newLeveledThrottle>>());
 
@@ -321,10 +348,18 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
   const initSheet = useCallback(
     async (sheetId: string) => {
+      const request = { sheetId };
+      sheetRequestRef.current = request;
+      const isLatest = () => sheetRequestRef.current === request;
+
       // Flush save throttles on new sheet opens
       await flushSaveThrottles();
+      // Saves that already started aren't covered by the flush. The sheet to open can be one of their targets.
+      await Promise.allSettled(runningSheetSaves);
+      if (!isLatest()) return;
 
       const nextSheetDoc = createSheetDoc(sheetId);
+      let failed = false;
 
       if (activeFileAccess.hasHandle()) {
         setReady(false);
@@ -335,6 +370,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
             await clearIndexeddbPersistence(sheetId);
           }
         } catch (e) {
+          failed = true;
           handleSyncError(e);
           console.error("Failed to load local sheet: ", sheetId, e);
         }
@@ -343,7 +379,15 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
       const sheetProvider = newIndexeddbPersistence(sheetId, nextSheetDoc);
       await sheetProvider?.whenSynced;
+      if (!isLatest()) {
+        await sheetProvider?.destroy();
+        nextSheetDoc.destroy();
+        return;
+      }
 
+      // Let the user try to open it again.
+      if (failed) sheetRequestRef.current = undefined;
+      setSheetLoadFailed(failed);
       requestSheetSync(sheetId, Y.encodeStateAsUpdate(nextSheetDoc));
       setDbProviderSheet(sheetProvider);
       setSheetDoc(nextSheetDoc);
@@ -353,7 +397,19 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         documentStore: newDocumentStore({ ydoc: nextSheetDoc }),
       });
     },
-    [activeFileAccess, handleSyncError, flushSaveThrottles, workspaceType],
+    [activeFileAccess, handleSyncError, flushSaveThrottles, workspaceType, runningSheetSaves],
+  );
+
+  /**
+   * Unlike "initSheet", this does nothing when the sheet is already open or being opened.
+   * Loading the open sheet again could discard changes made in the meantime.
+   */
+  const openSheet = useCallback(
+    async (sheetId: string) => {
+      if (sheetRequestRef.current?.sheetId === sheetId) return;
+      await initSheet(sheetId);
+    },
+    [initSheet],
   );
 
   const initDiagram = useCallback(
@@ -510,7 +566,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     // Merge and save all sheets
     try {
       for (const sheet of diagramStores.sheetStore.getEntities()) {
-        if (sheet.id === diagramStores.sheetStore.getSelectedSheet()?.id) {
+        if (sheet.id === getSheetId(sheetDoc)) {
           await fileAccess.overwriteSheetDoc(sheet.id, sheetDoc);
         } else {
           const doc = new Y.Doc();
@@ -581,7 +637,8 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   return {
     workspaceType,
     setWorkspaceType,
-    initSheet,
+    openSheet,
+    sheetLoadFailed,
     cleanCurrentSheet,
     initDiagram,
     openDiagramFromWorkspace,

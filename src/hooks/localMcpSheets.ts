@@ -1,81 +1,124 @@
 import { useEffect, useRef } from "react";
 import { addSheetNextToSelected } from "../composables/sheets";
-import { watchLocalMcpSheetRequests } from "../composables/realtime/websocketChannel";
+import { getWebsocketClient, watchLocalMcpSheetRequests } from "../composables/realtime/websocketChannel";
 import { SheetStore } from "../stores/sheets";
 import { ShapeStore } from "../stores/shapes";
 import { generateUuid } from "../utils/random";
 
-const OPEN_TIMEOUT = 25000;
+// This has to be shorter than the timeout of the server, so that the server can tell what happened.
+const TIMEOUT = 20000;
 
-type Option = { sheetStore: SheetStore; shapeStore: ShapeStore; ready: boolean };
+type Option = {
+  sheetStore: SheetStore;
+  shapeStore: ShapeStore;
+  ready: boolean;
+  /** Set true when the storage failed to load the open sheet. */
+  loadFailed: boolean;
+  /** Set true when sheets shouldn't be changed. e.g. while opening or saving a workspace */
+  blocked: boolean;
+};
 
 /**
  * Lets the local MCP server add, rename and open sheets in the same way as the user does.
  */
-export function useLocalMcpSheetRequests({ sheetStore, shapeStore, ready }: Option) {
-  const optionRef = useRef<Option>({ sheetStore, shapeStore, ready });
+export function useLocalMcpSheetRequests(option: Option) {
+  const { sheetStore, shapeStore, ready, loadFailed, blocked } = option;
+  const optionRef = useRef<Option>(option);
   const listenersRef = useRef(new Set<() => void>());
 
   useEffect(() => {
-    optionRef.current = { sheetStore, shapeStore, ready };
+    optionRef.current = { sheetStore, shapeStore, ready, loadFailed, blocked };
     // Other effects such as ones for the realtime channel have to be refreshed as well.
     const timer = setTimeout(() => listenersRef.current.forEach((fn) => fn()));
     return () => clearTimeout(timer);
-  }, [sheetStore, shapeStore, ready]);
+  }, [sheetStore, shapeStore, ready, loadFailed, blocked]);
 
   useEffect(() => {
-    const isSettled = () => {
-      const { sheetStore, shapeStore, ready } = optionRef.current;
-      return ready && getLoadedSheetId(shapeStore) === sheetStore.getSelectedSheet()?.id;
-    };
-
     /**
-     * Sheets are loaded asynchronously, and can't be switched until the previous one is loaded.
+     * Each request is valid only for the diagram and the connection that it was made for.
      */
-    function waitForSheet(): Promise<void> {
-      if (isSettled()) return Promise.resolve();
+    function newRequest() {
+      const { sheetStore } = optionRef.current;
+      const client = getWebsocketClient()?.client;
+      const deadline = Date.now() + TIMEOUT;
 
-      return new Promise((resolve, reject) => {
+      function assertAvailable() {
+        if (optionRef.current.blocked) {
+          throw new Error("The user is opening or saving a workspace. Ask them to finish it before trying again.");
+        }
+        if (optionRef.current.sheetStore !== sheetStore || getWebsocketClient()?.client !== client) {
+          throw new Error("The user opened another diagram.");
+        }
+      }
+
+      /**
+       * Sheets are loaded asynchronously, and can't be switched until the previous one is loaded.
+       */
+      async function waitForSheet(): Promise<void> {
+        while (true) {
+          assertAvailable();
+          const { shapeStore, ready } = optionRef.current;
+          if (ready && getLoadedSheetId(shapeStore) === sheetStore.getSelectedSheet()?.id) return;
+          if (Date.now() >= deadline) throw new Error("The app is still loading a sheet.");
+          await waitForChange(deadline - Date.now());
+        }
+      }
+
+      async function openSheet(id: string) {
+        const previousId = sheetStore.getSelectedSheet()?.id;
+        if (previousId === id) return;
+
+        sheetStore.selectSheet(id);
+        await waitForSheet();
+        if (sheetStore.getSelectedSheet()?.id !== id) throw new Error("The user switched sheets.");
+        if (optionRef.current.loadFailed) {
+          // Changes on the sheet that wasn't loaded would overwrite its content.
+          if (previousId) sheetStore.selectSheet(previousId);
+          await waitForSheet();
+          throw new Error("The app couldn't load this sheet from the storage, so the previous one is open again.");
+        }
+      }
+
+      function assertSheet(id: string) {
+        if (!sheetStore.getEntity(id)) throw new Error(`Sheet not found: ${id}`);
+      }
+
+      return { sheetStore, assertAvailable, waitForSheet, openSheet, assertSheet };
+    }
+
+    function waitForChange(timeout: number): Promise<void> {
+      return new Promise((resolve) => {
         const finish = () => {
           clearTimeout(timer);
-          listenersRef.current.delete(listener);
-        };
-        const listener = () => {
-          if (!isSettled()) return;
-          finish();
+          listenersRef.current.delete(finish);
           resolve();
         };
-        const timer = setTimeout(() => {
-          finish();
-          reject(new Error("The app is still loading the sheet."));
-        }, OPEN_TIMEOUT);
-        listenersRef.current.add(listener);
+        const timer = setTimeout(finish, timeout);
+        listenersRef.current.add(finish);
       });
-    }
-
-    async function openSheet(id: string) {
-      optionRef.current.sheetStore.selectSheet(id);
-      await waitForSheet();
-      if (optionRef.current.sheetStore.getSelectedSheet()?.id !== id) throw new Error("The user switched sheets.");
-    }
-
-    function assertSheet(id: string) {
-      if (!optionRef.current.sheetStore.getEntity(id)) throw new Error(`Sheet not found: ${id}`);
     }
 
     return watchLocalMcpSheetRequests({
       addSheet: async (name) => {
+        const { sheetStore, waitForSheet, openSheet } = newRequest();
         await waitForSheet();
         const id = generateUuid();
-        addSheetNextToSelected(optionRef.current.sheetStore, id, name);
-        await openSheet(id);
+        addSheetNextToSelected(sheetStore, id, name);
+        try {
+          await openSheet(id);
+        } catch (e: any) {
+          throw new Error(`The sheet was added as ${id}, but it isn't open: ${e?.message}`, { cause: e });
+        }
         return id;
       },
       renameSheet: async (id, name) => {
+        const { sheetStore, assertAvailable, assertSheet } = newRequest();
+        assertAvailable();
         assertSheet(id);
-        optionRef.current.sheetStore.patchEntity(id, { name });
+        sheetStore.patchEntity(id, { name });
       },
       openSheet: async (id) => {
+        const { waitForSheet, openSheet, assertSheet } = newRequest();
         await waitForSheet();
         assertSheet(id);
         await openSheet(id);

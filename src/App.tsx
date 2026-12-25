@@ -53,7 +53,8 @@ function App() {
     ready,
     savePending,
     saving,
-    initSheet,
+    openSheet,
+    sheetLoadFailed,
     cleanCurrentSheet,
     initDiagram,
     openDiagramFromWorkspace,
@@ -64,8 +65,6 @@ function App() {
     flushSaveThrottles,
   } = usePersistence({ generateUuid, fileAccess });
 
-  useLocalMcpSheetRequests({ sheetStore, shapeStore, ready });
-
   useEffectOnce(() => {
     initDiagram();
   });
@@ -75,10 +74,10 @@ function App() {
       const sheet = sheetStore.getSelectedSheet();
       if (!ready || !sheet) return;
 
-      await initSheet(sheet.id);
+      await openSheet(sheet.id);
       history.replaceState(null, "", getSheetURL(sheet.id));
     });
-  }, [initSheet, sheetStore, ready]);
+  }, [openSheet, sheetStore, ready]);
 
   const userSetting = useMemo(() => {
     const userSettingStr = localStorage.getItem(USER_SETTING_KEY);
@@ -136,6 +135,9 @@ function App() {
   const [openDialog, setOpenDialog] = useState<undefined | "entrance" | "workspace">(
     !indexedDBMode ? "entrance" : undefined,
   );
+
+  // Sheets shouldn't be switched while the workspace is being switched, and dialogs are open during that.
+  useLocalMcpSheetRequests({ sheetStore, shapeStore, ready, loadFailed: sheetLoadFailed, blocked: !!openDialog });
 
   const handleNoWorkspace = useCallback(() => {
     setOpenDialog(undefined);

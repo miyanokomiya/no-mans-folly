@@ -7,7 +7,10 @@ import { generateKeyBetween } from "../utils/findex";
 import { useLocalMcpSheetRequests } from "./localMcpSheets";
 import { watchLocalMcpSheetRequests } from "../composables/realtime/websocketChannel";
 
-vi.mock("../composables/realtime/websocketChannel", () => ({ watchLocalMcpSheetRequests: vi.fn(() => () => {}) }));
+vi.mock("../composables/realtime/websocketChannel", () => ({
+  watchLocalMcpSheetRequests: vi.fn(() => () => {}),
+  getWebsocketClient: () => undefined,
+}));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -19,6 +22,8 @@ afterEach(() => {
 
 const getShapeStore = (sheetId: string) => newShapeStore({ ydoc: new Y.Doc({ meta: { sheetId } }) });
 
+const base = { ready: true, loadFailed: false, blocked: false };
+
 function setup() {
   const sheetStore = newSheetStore({ ydoc: new Y.Doc() });
   const findex = generateKeyBetween(null, null);
@@ -26,11 +31,11 @@ function setup() {
   sheetStore.addEntity({ id: "b", findex: generateKeyBetween(findex, null), name: "B" });
   sheetStore.selectSheet("a");
   const hook = renderHook(useLocalMcpSheetRequests, {
-    initialProps: { sheetStore, shapeStore: getShapeStore("a"), ready: true },
+    initialProps: { ...base, sheetStore, shapeStore: getShapeStore("a") },
   });
   const handlers = vi.mocked(watchLocalMcpSheetRequests).mock.calls[0][0];
-  const load = async (sheetId: string, ready = true) => {
-    hook.rerender({ sheetStore, shapeStore: getShapeStore(sheetId), ready });
+  const load = async (sheetId: string, option: Partial<Parameters<typeof useLocalMcpSheetRequests>[0]> = {}) => {
+    hook.rerender({ ...base, sheetStore, shapeStore: getShapeStore(sheetId), ...option });
     await act(() => vi.advanceTimersByTimeAsync(1));
   };
   return { sheetStore, handlers, load };
@@ -63,7 +68,7 @@ describe("useLocalMcpSheetRequests", () => {
 
   test("should not switch sheets until the current one is loaded", async () => {
     const { sheetStore, handlers, load } = setup();
-    await load("a", false);
+    await load("a", { ready: false });
     const result = track(handlers.openSheet("b"));
     await vi.advanceTimersByTimeAsync(1);
     expect(sheetStore.getSelectedSheet()?.id).toBe("a");
@@ -85,6 +90,44 @@ describe("useLocalMcpSheetRequests", () => {
     const late = track(handlers.openSheet("b"));
     await vi.advanceTimersByTimeAsync(30000);
     expect(late.error).toContain("still loading");
+  });
+
+  test("should do nothing when the sheet is already open", async () => {
+    const { sheetStore, handlers } = setup();
+    const fn = vi.fn();
+    sheetStore.watchSelected(fn);
+    await handlers.openSheet("a");
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  test("should return to the previous sheet when loading failed", async () => {
+    const { sheetStore, handlers, load } = setup();
+    const result = track(handlers.openSheet("b"));
+    await vi.advanceTimersByTimeAsync(1);
+    await load("b", { loadFailed: true });
+    expect(sheetStore.getSelectedSheet()?.id).toBe("a");
+    expect(result.done).toBe(false);
+    await load("a");
+    expect(result.error).toContain("couldn't load");
+  });
+
+  test("should not touch the diagram opened after the request", async () => {
+    const { sheetStore, handlers, load } = setup();
+    await load("a", { ready: false });
+    const result = track(handlers.addSheet("C"));
+    const another = newSheetStore({ ydoc: new Y.Doc() });
+    another.addEntity({ id: "x", findex: generateKeyBetween(null, null), name: "X" });
+    await load("x", { sheetStore: another });
+    expect(result.error).toContain("another diagram");
+    expect([...sheetStore.getEntities(), ...another.getEntities()].map((s) => s.name)).toEqual(["A", "B", "X"]);
+  });
+
+  test("should reject requests while the workspace is being switched", async () => {
+    const { handlers, load } = setup();
+    await load("a", { blocked: true });
+    await expect(handlers.openSheet("b")).rejects.toThrow("workspace");
+    await expect(handlers.addSheet("C")).rejects.toThrow("workspace");
+    await expect(handlers.renameSheet("b", "C")).rejects.toThrow("workspace");
   });
 
   test("should rename sheets and reject unknown ones", async () => {
