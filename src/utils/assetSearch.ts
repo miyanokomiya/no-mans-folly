@@ -11,8 +11,8 @@ export type AssetSearchIndex = {
 };
 
 /**
- * Returns the text that keywords are searched in.
+ * Returns the text that keywords are searched in. Keywords are supposed to be in lowercase.
  */
 export function getAssetSearchText(pathTag: string, words?: AssetSearchIndex[string]): string {
-  return [pathTag, ...(words?.aka ?? []), ...(words?.tags ?? [])].join(" ");
+  return [pathTag, ...(words?.aka ?? []), ...(words?.tags ?? [])].join(" ").toLowerCase();
 }

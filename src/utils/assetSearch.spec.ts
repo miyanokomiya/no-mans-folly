@@ -6,6 +6,6 @@ describe("getAssetSearchText", () => {
     expect(getAssetSearchText("dir a")).toBe("dir a");
     expect(getAssetSearchText("dir a", {})).toBe("dir a");
     expect(getAssetSearchText("dir a", { tags: ["b", "c d"] })).toBe("dir a b c d");
-    expect(getAssetSearchText("dir a", { tags: ["b"], aka: ["x"] })).toBe("dir a x b");
+    expect(getAssetSearchText("dir a", { tags: ["b"], aka: ["X"] })).toBe("dir a x b");
   });
 });
