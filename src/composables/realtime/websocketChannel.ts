@@ -298,10 +298,10 @@ export const newWSChannel: RealtimeHandler = (props) => {
         // Merge and return the sheet to the requester
         const update = stringToUint8Array(data.update);
         let changed = false;
-        sheet.once("update", () => (changed = true));
+        if (!isCurrentSheet) sheet.once("update", () => (changed = true));
         Y.applyUpdate(sheet, update, WS_UPDATE_ORIGIN);
         // The requester may have changed it while being disconnected.
-        if (changed && !isCurrentSheet) props.saveSheet(data.id, update);
+        if (changed) props.saveSheet(data.id, update);
         postWSMessage({
           type: "sheet-sync-res",
           id: data.id,

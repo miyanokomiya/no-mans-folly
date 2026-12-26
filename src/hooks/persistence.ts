@@ -58,6 +58,8 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
   // The latest sheet requested to open. Older requests in progress should be discarded.
   const sheetRequestRef = useRef<{ sheetId: string } | undefined>(undefined);
+  // The doc that hasn't been synchronized with the room since it was opened.
+  const sheetToSyncRef = useRef<Y.Doc | undefined>(undefined);
   // Updates of sheets that aren't open, received while the diagram is being saved to a workspace.
   const updatesDuringSaveRef = useRef<{ sheetId: string; update: Uint8Array }[] | undefined>(undefined);
   // Different processes can save the same sheet.
@@ -461,7 +463,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         sheetUpdateMerger.hold(undefined);
       }
       setSheetLoadFailed(failed);
-      requestSheetSync(sheetId, Y.encodeStateAsUpdate(nextSheetDoc));
+      sheetToSyncRef.current = nextSheetDoc;
       setDbProviderSheet(sheetProvider);
       setSheetDoc(nextSheetDoc);
       setSheetStores({
@@ -835,6 +837,14 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     saveReceivedSheetUpdate,
     assetAPI,
   ]);
+
+  // This has to be after binding the channel to the doc. Otherwise, the response could arrive before that and be lost.
+  useEffect(() => {
+    if (sheetToSyncRef.current !== sheetDoc) return;
+
+    sheetToSyncRef.current = undefined;
+    requestSheetSync(getSheetId(sheetDoc), Y.encodeStateAsUpdate(sheetDoc));
+  }, [sheetDoc]);
 
   useEffect(() => {
     return setRemoteMcpTarget({

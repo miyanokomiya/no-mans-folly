@@ -32,6 +32,20 @@ function newShape(id: string): Shape {
   return createShape(getCommonStruct, "rectangle", { id, findex: id });
 }
 
+/** Joins the room with a fake connection. */
+async function connect(onSend: (data: any) => void) {
+  const ws = Object.assign(new EventTarget(), { send: (data: string) => onSend(JSON.parse(data)), close: () => {} });
+  vi.stubGlobal(
+    "WebSocket",
+    vi.fn(function () {
+      return ws;
+    }),
+  );
+  const connecting = websocketChannel.initWSClient({ canHost: true, roomId: "room" });
+  ws.dispatchEvent(new Event("open"));
+  await connecting;
+}
+
 /** Prepares a workspace having 2 sheets. Each of them has a shape. */
 async function setup() {
   const fileAccess = newFileInMemoryAccess();
@@ -283,6 +297,7 @@ describe("usePersistence", () => {
       };
       return {
         ...context,
+        newWSChannel,
         encode,
         receive: (src: string | Uint8Array) =>
           act(() =>
@@ -490,19 +505,36 @@ describe("usePersistence", () => {
       expect(await readIds("b")).toEqual(["b_original", "remote"]);
     });
 
+    test("should request the content of the opened sheet after being able to receive it", async () => {
+      const { result, newWSChannel, open, openRemoteDiagram } = await setupRoom();
+      const requests: [requested: string, bound: string][] = [];
+      await connect((data) => {
+        if (data.type === "sheet-sync-req") {
+          requests.push([data.id, newWSChannel.mock.lastCall![0].sheetDoc.meta.sheetId]);
+        }
+      });
+      await open("b");
+      expect(requests).toEqual([["b", "b"]]);
+
+      // The clean sheet must not receive the previous content.
+      await act(async () => result.current.cleanCurrentSheet());
+      expect(requests).toHaveLength(1);
+
+      const remote = new Y.Doc();
+      newSheetStore({ ydoc: remote }).addEntity({ id: "z", findex: "z", name: "z" });
+      vi.stubGlobal("confirm", () => true);
+      await openRemoteDiagram(Y.encodeStateAsUpdate(remote));
+      expect(requests).toEqual([
+        ["b", "b"],
+        ["z", "z"],
+      ]);
+      websocketChannel.closeWSClient();
+    });
+
     test("should leave the room when the user declines its diagram", async () => {
       const { result, openRemoteDiagram, readSheets, wait } = await setupRoom();
       vi.stubGlobal("confirm", () => false);
-      const ws = Object.assign(new EventTarget(), { send: () => {}, close: () => {} });
-      vi.stubGlobal(
-        "WebSocket",
-        vi.fn(function () {
-          return ws;
-        }),
-      );
-      const connecting = websocketChannel.initWSClient({ canHost: true, roomId: "room" });
-      ws.dispatchEvent(new Event("open"));
-      await connecting;
+      await connect(() => {});
       expect(websocketChannel.getWebsocketClient()).toBeTruthy();
       const remote = new Y.Doc();
       newSheetStore({ ydoc: remote }).addEntity({ id: "z", findex: "z", name: "z" });
