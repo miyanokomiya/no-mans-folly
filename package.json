@@ -5,6 +5,7 @@
   "packageManager": "pnpm@10.24.0+sha512.01ff8ae71b4419903b65c60fb2dc9d34cf8bb6e06d03bde112ef38f7a34d6904c424ba66bea5cdcf12890230bf39f9580473140ed9c946fef328b6e5238a345a",
   "scripts": {
     "dev": "vite --host",
+    "dev:fake": "FAKE_SERVICES=on vite",
     "build": "tsc && vite build --emptyOutDir",
     "build:mcp": "vite build -c vite.mcp.config.ts",
     "pack:mcp": "pnpm build:mcp && npm pack ./dist-mcp",
@@ -13,7 +14,7 @@
     "test:e2e": "playwright test",
     "bench": "vitest bench",
     "type": "pnpm tsc --noEmit",
-    "lint": "eslint --ext ts,tsx ./*.ts ./src ./e2e",
+    "lint": "eslint --ext ts,tsx ./*.ts ./src ./e2e ./fakes",
     "lint-json": "prettier -c ./*.json",
     "lint-style": "prettier -c ./src/**/*.css ./src/**/*.html",
     "lint:fix": "pnpm lint --fix && pnpm lint-json -w && pnpm lint-style -w"

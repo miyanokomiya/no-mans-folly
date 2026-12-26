@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import handlebars from "vite-plugin-handlebars";
 import { VitePWA } from "vite-plugin-pwa";
 import { reactCompiler } from "./reactCompiler.ts";
+import { fakeServices } from "./fakes/vitePlugin.ts";
 
 const dirname = import.meta.dirname;
 const root = resolve(dirname, "src", "pages");
@@ -50,6 +51,7 @@ export default defineConfig(({ command, mode }) => ({
   plugins: [
     react(),
     reactCompiler(),
+    fakeServices(),
     handlebars({
       partialDirectory: resolve(dirname, "src", "partials"),
       context: {

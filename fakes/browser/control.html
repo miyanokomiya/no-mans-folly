@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fake Google Drive</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        max-width: 720px;
+        margin: 24px auto;
+        padding: 0 16px;
+      }
+      fieldset {
+        margin-bottom: 16px;
+        display: grid;
+        gap: 8px;
+        justify-items: start;
+      }
+      li {
+        margin: 4px 0;
+      }
+      small {
+        color: #555;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Fake Google Drive</h1>
+    <p><a href="/" target="_blank">Open the app</a></p>
+    <fieldset>
+      <legend>This browser</legend>
+      <label><input type="checkbox" id="offline" /> Offline (Google Drive and rooms)</label>
+      <label><input type="checkbox" id="signed-in" /> Signed in with Google</label>
+      <small>A private window counts as another browser.</small>
+    </fieldset>
+    <fieldset>
+      <legend>All browsers</legend>
+      <label>
+        Fail to
+        <select id="failure-target">
+          <option value="">do nothing</option>
+          <option value="save">save files</option>
+          <option value="load">load files</option>
+        </select>
+        with status
+        <select id="failure-status">
+          <option>500</option>
+          <option>429</option>
+          <option>403</option>
+          <option>404</option>
+        </select>
+      </label>
+      <label>Delay each request by <input type="number" id="latency" min="0" step="100" /> ms</label>
+      <button type="button" id="expire">Expire access tokens</button>
+    </fieldset>
+    <fieldset>
+      <legend>Files</legend>
+      <small>They're kept until the dev server stops. Add folders in the folder picker of the app.</small>
+      <ul id="files"></ul>
+      <button type="button" id="clear">Delete everything</button>
+    </fieldset>
+    <script>
+      const byId = (id) => document.getElementById(id);
+      // The app sets this as well.
+      if (!/(^|; )fake_client=/.test(document.cookie)) {
+        document.cookie = `fake_client=${Math.random().toString(36).slice(2)}; path=/`;
+      }
+
+      function toItem(file, top) {
+        const li = document.createElement("li");
+        const info = document.createElement("small");
+        info.textContent = file.children
+          ? ""
+          : ` ${file.size} bytes, ${new Date(file.modifiedAt).toLocaleTimeString()} `;
+        li.append(file.name, info);
+        if (top) {
+          const button = (label, data) => {
+            const elm = Object.assign(document.createElement("button"), { type: "button", textContent: label });
+            elm.onclick = () => send(data);
+            li.append(" ", elm);
+          };
+          button("Copy", { action: "copy", id: file.id, name: `${file.name} copy` });
+          button("Delete permanently", { action: "delete", id: file.id });
+        }
+        if (file.children) {
+          const ul = document.createElement("ul");
+          ul.append(...file.children.map((child) => toItem(child, false)));
+          li.append(ul);
+        }
+        return li;
+      }
+
+      let filesKey;
+      function render(state) {
+        byId("offline").checked = state.offline;
+        byId("signed-in").checked = state.signedIn;
+        byId("failure-target").value = state.failure.target;
+        byId("failure-status").value = state.failure.status;
+        if (document.activeElement !== byId("latency")) byId("latency").value = state.latency;
+        // Keep buttons as they are unless files change, otherwise clicks could be missed.
+        const key = JSON.stringify(state.files);
+        if (key === filesKey) return;
+        filesKey = key;
+        byId("files").replaceChildren(...state.files.map((file) => toItem(file, true)));
+      }
+
+      async function load(init) {
+        const res = await fetch(init ? "control" : "state", init);
+        render(await res.json());
+      }
+      const send = (data) => load({ method: "POST", body: JSON.stringify(data) });
+
+      byId("offline").onchange = (e) => send({ action: "client", offline: e.target.checked });
+      byId("signed-in").onchange = (e) => send({ action: "client", signedIn: e.target.checked });
+      byId("latency").onchange = (e) => send({ action: "latency", latency: Number(e.target.value) || 0 });
+      byId("expire").onclick = () => send({ action: "expire" });
+      byId("clear").onclick = () => send({ action: "clear" });
+      const sendFailure = () =>
+        send({
+          action: "failure",
+          failure: { target: byId("failure-target").value, status: Number(byId("failure-status").value) },
+        });
+      byId("failure-target").onchange = sendFailure;
+      byId("failure-status").onchange = sendFailure;
+
+      load();
+      setInterval(() => load(), 1000);
+    </script>
+  </body>
+</html>

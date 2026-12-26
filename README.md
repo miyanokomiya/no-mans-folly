@@ -40,6 +40,20 @@ pnpm playwright install chromium # Only for the first time
 pnpm test:e2e
 ```
 
+### Fake Google Drive and rooms
+`pnpm dev:fake` runs the app with fake Google Drive and realtime rooms, so that neither a Google account nor the API server is necessary.
+
+- Open `/__fake__/` of the dev server to go offline, make requests fail or slow, sign out, and copy or delete folders.
+- Open a private window to use two browsers. They share files and rooms.
+- Files are kept in memory until the dev server stops.
+
+Browser tests use the same ones via `e2e/support/fakeServices.ts`.
+They are in `fakes`, and never included in builds. The app doesn't know about them, because they replace Google's scripts and respond to requests to Google and `API_HOST`.
+`fakes/drive.ts` supports only what the app uses in Drive API. Extend it when the app starts using something else.
+`fakes/room.ts` has to behave in the same way as the server in https://github.com/miyanokomiya/no-mans-folly-workers.
+
+They can't tell whether the app works with the actual sign-in, permissions, folder picker and rate limits of Google.
+
 ### React Compiler
 [React Compiler](https://react.dev/learn/react-compiler) is prepared but turned off. Set `REACT_COMPILER=on` to try it.
 

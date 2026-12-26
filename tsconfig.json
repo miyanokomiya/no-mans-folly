@@ -19,6 +19,5 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["node", "gapi", "react", "react-dom"]
   },
-  "include": ["src", "src/vitest.d.ts", "e2e", "playwright.config.ts"],
-  "references": [{ "path": "./tsconfig.node.json" }]
+  "include": ["src", "src/vitest.d.ts", "e2e", "fakes", "playwright.config.ts", "vite.config.ts", "reactCompiler.ts"]
 }
