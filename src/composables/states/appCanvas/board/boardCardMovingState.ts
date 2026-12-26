@@ -98,7 +98,7 @@ export function newBoardCardMovingState(option: { boardId: string }): AppCanvasS
             }, {});
 
             const layoutPatch = getPatchByLayouts(shapeComposite, {
-              update: patch,
+              update: { ...boardCardMovingHandler?.findexPatch, ...patch },
             });
             ctx.patchShapes(layoutPatch);
           }

@@ -1,11 +1,15 @@
-import { describe, test, expect } from "vitest";
+import { describe, test, expect, vi } from "vitest";
 import { newBoardEntitySelectedState } from "./boardEntitySelectedState";
 import { createInitialAppCanvasStateContext } from "../../../../contexts/AppCanvasContext";
 import { generateUuid } from "../../../../utils/random";
 import { createStyleScheme } from "../../../../models/factories";
-import { newShapeComposite } from "../../../shapeComposite";
+import { getNextShapeComposite, newShapeComposite } from "../../../shapeComposite";
 import { createShape, getCommonStruct } from "../../../../shapes";
 import { BoardCardShape } from "../../../../shapes/board/boardCard";
+import { BoardColumnShape } from "../../../../shapes/board/boardColumn";
+import { BoardRootShape } from "../../../../shapes/board/boardRoot";
+import { duplicateShapes } from "../../../../shapes/utils/duplicator";
+import { BoardHandler, generateBoardTemplate, newBoardHandler } from "../../../boardHandler";
 import { newSingleSelectedState } from "../singleSelectedState";
 
 describe("newBoardEntitySelectedState", () => {
@@ -110,6 +114,64 @@ describe("newBoardEntitySelectedState", () => {
       const target = newBoardEntitySelectedState();
       const result = target.onStart?.(ctx);
       expect(result).toEqual(undefined);
+    });
+  });
+
+  describe("handleEvent: pointerdown on anchors of a duplicated board", () => {
+    // Duplicated shapes are always put in front of others in the sheet.
+    function getDuplicatedBoard() {
+      let count = 0;
+      const template = generateBoardTemplate({
+        getShapeStruct: getCommonStruct,
+        generateUuid: () => `src_${count++}`,
+        createLastIndex: () => "a5",
+      });
+      const { shapes } = duplicateShapes(
+        getCommonStruct,
+        template.shapes,
+        [],
+        () => `dup_${count++}`,
+        template.shapes[0].findex,
+        new Set(),
+      );
+      return newShapeComposite({ shapes, getStruct: getCommonStruct });
+    }
+
+    test.each(["add_card", "add_column", "add_lane"] as const)("should add new entity at the end: %s", (type) => {
+      const srcComposite = getDuplicatedBoard();
+      const [root, column] = srcComposite.shapes as [BoardRootShape, BoardColumnShape];
+      const point = {
+        add_card: { x: column.p.x + column.width / 2, y: column.p.y + column.height },
+        add_column: { x: root.p.x + root.width, y: root.p.y + root.titleHeight + 20 },
+        add_lane: { x: root.p.x, y: column.p.y + column.titleHeight + 20 },
+      }[type];
+
+      const ctx = getCtx();
+      ctx.getShapeComposite = () => srcComposite;
+      ctx.getLastSelectedShapeId = () => root.id;
+      const addShapes = vi.fn();
+      ctx.addShapes = addShapes;
+      const target = newBoardEntitySelectedState();
+      target.onStart?.(ctx);
+      target.handleEvent(ctx, {
+        type: "pointerdown",
+        data: { point, options: { button: 0, ctrl: false } },
+      });
+
+      expect(addShapes).toHaveBeenCalledTimes(1);
+      const [added, , update] = addShapes.mock.calls[0];
+      const nextComposite = getNextShapeComposite(srcComposite, { add: added, update });
+      const next = newBoardHandler({ getShapeComposite: () => nextComposite, boardId: root.id });
+      const src = newBoardHandler({ getShapeComposite: () => srcComposite, boardId: root.id });
+      const getIds = (handler: BoardHandler) => ({
+        add_column: Array.from(handler.columnMap.keys()),
+        add_lane: Array.from(handler.laneMap.keys()),
+        add_card: Array.from(handler.cardMap.keys()),
+      });
+      const expected = getIds(src);
+      expected[type].push(added[0].id);
+      expect(getIds(next)).toEqual(expected);
+      expect(next.findexPatch).toEqual({});
     });
   });
 });

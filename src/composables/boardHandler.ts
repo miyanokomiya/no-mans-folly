@@ -19,7 +19,7 @@ import { getFirstItemOfMap, getlastItemOfMap, pickMinItem } from "../utils/commo
 import { DocOutput } from "../models/document";
 import { getInitialOutput } from "../utils/texts/textEditor";
 import { getShapeDetransform, getShapeTransform, getRectShapeRect } from "../shapes/rectPolygon";
-import { generateKeyBetween } from "../utils/findex";
+import { generateKeyBetween, generateNKeysBetween } from "../utils/findex";
 import { CanvasCTX } from "../utils/types";
 
 // Never change these values to avoid messing up findex between different type entities.
@@ -34,6 +34,39 @@ export const BOARD_FINDEX_RANGES = {
   lane: [LANE_FINDEXF_FROM, CARD_FINDEX_FROM],
   card: [CARD_FINDEX_FROM, CARD_FINDEX_TO],
 } as const;
+
+/**
+ * Duplicated or pasted entities have "findex" out of the ranges, and nothing can be inserted properly along with them.
+ * This assigns proper values in the same order.
+ * "children" have to be in order. Returned entities are the ones to which "patch" has been applied.
+ * Every value of "patch" has to be saved together with new values derived from returned entities.
+ */
+export function settleBoardFindex(children: Shape[]): {
+  columns: BoardColumnShape[];
+  lanes: BoardLaneShape[];
+  cards: BoardCardShape[];
+  patch: { [id: string]: { findex: string } };
+} {
+  const patch: { [id: string]: { findex: string } } = {};
+
+  function settle<T extends Shape>(type: keyof typeof BOARD_FINDEX_RANGES, shapes: T[]): T[] {
+    const [from, to] = BOARD_FINDEX_RANGES[type];
+    if (shapes.every((s) => from < s.findex && s.findex < to)) return shapes;
+
+    const findexes = generateNKeysBetween(from, to, shapes.length);
+    return shapes.map((s, i) => {
+      patch[s.id] = { findex: findexes[i] };
+      return { ...s, ...patch[s.id] };
+    });
+  }
+
+  return {
+    columns: settle("column", children.filter(isBoardColumnShape)),
+    lanes: settle("lane", children.filter(isBoardLaneShape)),
+    cards: settle("card", children.filter(isBoardCardShape)),
+    patch,
+  };
+}
 
 const ANCHOR_SIZE = 10;
 const ANCHOR_MARGIN = 20;
@@ -62,20 +95,12 @@ interface Option {
 export function newBoardHandler(option: Option) {
   const shapeComposite = option.getShapeComposite();
   const root = shapeComposite.shapeMap[option.boardId] as BoardRootShape;
-  const childIds = shapeComposite.mergedShapeTreeMap[root.id].children.map((c) => c.id);
-  const columnMap = new Map<string, BoardColumnShape>();
-  const laneMap = new Map<string, BoardLaneShape>();
-  const cardMap = new Map<string, BoardCardShape>();
-  childIds.forEach((id) => {
-    const s = shapeComposite.shapeMap[id];
-    if (isBoardColumnShape(s)) {
-      columnMap.set(s.id, s);
-    } else if (isBoardLaneShape(s)) {
-      laneMap.set(s.id, s);
-    } else if (isBoardCardShape(s)) {
-      cardMap.set(s.id, s);
-    }
-  });
+  const settled = settleBoardFindex(
+    shapeComposite.mergedShapeTreeMap[root.id].children.map((c) => shapeComposite.shapeMap[c.id]),
+  );
+  const columnMap = new Map(settled.columns.map((s) => [s.id, s]));
+  const laneMap = new Map(settled.lanes.map((s) => [s.id, s]));
+  const cardMap = new Map(settled.cards.map((s) => [s.id, s]));
   const cardByLaneByColumnMap = new Map<string, Map<string, BoardCardShape[]>>(
     Array.from(columnMap).map(([id]) => {
       const l = new Map(Array.from(laneMap).map(([id]) => [id, []]));
@@ -224,6 +249,8 @@ export function newBoardHandler(option: Option) {
     generateNewLaneFindex,
     generateNewCardFindex,
     isBoardChanged,
+    /** This has to be saved together with any "findex" derived from this handler. */
+    findexPatch: settled.patch,
     root,
     columnMap,
     laneMap,
@@ -661,7 +688,12 @@ export function newBoardCardMovingHandler(option: BoardCardMovingOption) {
     }
   }
 
-  return { hitTest, render, isBoardChanged: boardHandler.isBoardChanged };
+  return {
+    hitTest,
+    render,
+    isBoardChanged: boardHandler.isBoardChanged,
+    findexPatch: boardHandler.findexPatch,
+  };
 }
 export type BoardCardMovingHandler = ReturnType<typeof newBoardCardMovingHandler>;
 
@@ -779,7 +811,12 @@ export function newBoardColumnMovingHandler(option: BoardColumnMovingOption) {
     ctx.restore();
   }
 
-  return { hitTest, render, isBoardChanged: boardHandler.isBoardChanged };
+  return {
+    hitTest,
+    render,
+    isBoardChanged: boardHandler.isBoardChanged,
+    findexPatch: boardHandler.findexPatch,
+  };
 }
 export type BoardColumnMovingHandler = ReturnType<typeof newBoardColumnMovingHandler>;
 
@@ -897,6 +934,11 @@ export function newBoardLaneMovingHandler(option: BoardLaneMovingOption) {
     ctx.restore();
   }
 
-  return { hitTest, render, isBoardChanged: boardHandler.isBoardChanged };
+  return {
+    hitTest,
+    render,
+    isBoardChanged: boardHandler.isBoardChanged,
+    findexPatch: boardHandler.findexPatch,
+  };
 }
 export type BoardLaneMovingHandler = ReturnType<typeof newBoardLaneMovingHandler>;

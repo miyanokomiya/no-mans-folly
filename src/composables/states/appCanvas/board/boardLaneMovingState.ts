@@ -60,7 +60,9 @@ export function newBoardLaneMovingState(): AppCanvasState {
             }, {});
 
             const shapeComposite = ctx.getShapeComposite();
-            ctx.patchShapes(getPatchByLayouts(shapeComposite, { update: patch }));
+            ctx.patchShapes(
+              getPatchByLayouts(shapeComposite, { update: { ...boardLaneMovingHandler.findexPatch, ...patch } }),
+            );
           }
           return ctx.states.newSelectionHubState;
         }

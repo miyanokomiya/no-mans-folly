@@ -134,6 +134,7 @@ export const newBoardEntitySelectedState = defineIntransientState(() => {
                 if (newShape) {
                   const patch = getPatchByLayouts(shapeComposite, {
                     add: [newShape],
+                    update: boardHandler.findexPatch,
                   });
                   newShape = { ...newShape, ...patch[newShape.id] };
                   delete patch[newShape.id];

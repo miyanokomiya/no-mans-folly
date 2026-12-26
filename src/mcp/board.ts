@@ -1,4 +1,4 @@
-import { BOARD_FINDEX_RANGES, getNextBoardLayout } from "../composables/boardHandler";
+import { BOARD_FINDEX_RANGES, getNextBoardLayout, settleBoardFindex } from "../composables/boardHandler";
 import { getNextShapeComposite, newShapeComposite, type ShapeComposite } from "../composables/shapeComposite";
 import type { Shape } from "../models";
 import type { DocOutput } from "../models/document";
@@ -150,10 +150,11 @@ export function getBoardUpdateInfo(
   const shapeIds: { [ref: string]: string } = {};
   // These are always in the order of the arrangement.
   const children = shapeComposite.mergedShapeTreeMap[root.id].children.map((c) => shapeComposite.shapeMap[c.id]);
-  const [columns, columnPatch] = settleFindex<Shape>("column", children.filter(isBoardColumnShape));
-  const [lanes, lanePatch] = settleFindex<Shape>("lane", children.filter(isBoardLaneShape));
-  const [cards, cardPatch] = settleFindex("card", children.filter(isBoardCardShape));
-  const update: { [id: string]: Partial<BoardCardShape> } = { ...columnPatch, ...lanePatch, ...cardPatch };
+  const settled = settleBoardFindex(children);
+  const columns: Shape[] = settled.columns;
+  const lanes: Shape[] = settled.lanes;
+  const cards = settled.cards;
+  const update: { [id: string]: Partial<BoardCardShape> } = settled.patch;
 
   function find<T extends Shape>(list: T[], key: string, label: string): T {
     const id = Object.hasOwn(shapeIds, key) ? shapeIds[key] : key;
@@ -242,24 +243,6 @@ export function getBoardUpdateInfo(
   });
 
   return { add, update, docs, shapeIds };
-}
-
-/**
- * Boards duplicated or pasted in the app have "findex" out of the ranges, and nothing can be inserted properly.
- * This assigns proper values in the same order.
- */
-function settleFindex<T extends Shape>(
-  type: keyof typeof BOARD_FINDEX_RANGES,
-  shapes: T[],
-): [shapes: T[], patch: { [id: string]: { findex: string } }] {
-  const [from, to] = BOARD_FINDEX_RANGES[type];
-  if (shapes.every((s) => from < s.findex && s.findex < to)) return [shapes, {}];
-
-  const findexes = generateNKeysBetween(from, to, shapes.length);
-  return [
-    shapes.map((s, i) => ({ ...s, findex: findexes[i] })),
-    Object.fromEntries(shapes.map((s, i) => [s.id, { findex: findexes[i] }])),
-  ];
 }
 
 /**

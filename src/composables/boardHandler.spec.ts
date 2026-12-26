@@ -15,6 +15,7 @@ import { getNextShapeComposite, newShapeComposite } from "./shapeComposite";
 import { BoardLaneShape } from "../shapes/board/boardLane";
 import { add } from "okageo";
 import { generateKeyBetween } from "../utils/findex";
+import { duplicateShapes } from "../shapes/utils/duplicator";
 
 const root = createShape<BoardRootShape>(getCommonStruct, "board_root", {
   id: "root",
@@ -167,6 +168,50 @@ describe("newBoardHandler", () => {
       const result = handler.generateNewLaneFindex();
       expect(lane0.findex < result).toBe(true);
       expect(result < card0.findex).toBe(true);
+    });
+  });
+
+  describe("findexPatch", () => {
+    test("should be empty when every findex is in its range", () => {
+      const handler = newBoardHandler({ getShapeComposite: () => shapeComposite, boardId: root.id });
+      expect(handler.findexPatch).toEqual({});
+    });
+
+    test("should settle findex of duplicated boards in the same order so that new entities can be inserted", () => {
+      const src = [root, column0, column1, lane0, lane1, card0, card1];
+      let count = 0;
+      const duplicated = duplicateShapes(getCommonStruct, src, [], () => `id_${count++}`, "a5", new Set()).shapes;
+      const composite = newShapeComposite({ shapes: duplicated, getStruct: getCommonStruct });
+      const handler = newBoardHandler({ getShapeComposite: () => composite, boardId: duplicated[0].id });
+
+      const settled = getNextShapeComposite(composite, { update: handler.findexPatch });
+      const [, c0, c1, l0, l1, d0, d1] = duplicated.map((s) => settled.shapeMap[s.id].findex);
+      const list = [
+        "a0",
+        c0,
+        c1,
+        handler.generateNewColumnFindex(),
+        "a1",
+        l0,
+        l1,
+        handler.generateNewLaneFindex(),
+        "a2",
+        d0,
+        d1,
+        handler.generateNewCardFindex(),
+        "a3",
+      ];
+      expect(list).toEqual(list.toSorted());
+      expect(new Set(list).size).toBe(list.length);
+    });
+
+    test("should settle only entities of the type having invalid findex", () => {
+      const composite = newShapeComposite({
+        shapes: [root, column0, lane0, card0, { ...card1, findex: "a5" }],
+        getStruct: getCommonStruct,
+      });
+      const handler = newBoardHandler({ getShapeComposite: () => composite, boardId: root.id });
+      expect(Object.keys(handler.findexPatch)).toEqual([card0.id, card1.id]);
     });
   });
 

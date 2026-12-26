@@ -64,7 +64,9 @@ export function newBoardColumnMovingState(): AppCanvasState {
             }, {});
 
             const shapeComposite = ctx.getShapeComposite();
-            ctx.patchShapes(getPatchByLayouts(shapeComposite, { update: patch }));
+            ctx.patchShapes(
+              getPatchByLayouts(shapeComposite, { update: { ...boardColumnMovingHandler.findexPatch, ...patch } }),
+            );
           }
           return ctx.states.newSelectionHubState;
         }

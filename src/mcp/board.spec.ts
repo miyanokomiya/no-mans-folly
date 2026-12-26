@@ -370,7 +370,7 @@ describe("updating boards", () => {
     const ids = ["todo", "doing", "done", "lane", "card0", "card1", "card2"];
     shapeStore.patchEntities(Object.fromEntries(ids.map((id, i) => [id, { findex: `a${i + 3}` }])));
     const getHandler = () => newBoardHandler({ getShapeComposite: () => shapeStore.shapeComposite, boardId: "board" });
-    expect(() => getHandler().generateNewCardFindex()).toThrow();
+    expect(Object.keys(getHandler().findexPatch).toSorted()).toEqual(ids.toSorted());
 
     const { shapeIds, boardBounds } = await updateBoard({
       addColumns: [{ ref: "last", title: "Last" }],
@@ -385,6 +385,7 @@ describe("updating boards", () => {
     expect(getCell("todo", "lane")).toEqual(["card0"]);
     expect(getCell("done")).toEqual(["card2"]);
     // The app can add entities as well.
+    expect(getHandler().findexPatch).toEqual({});
     expect(getHandler().generateNewColumnFindex() < "a1").toBe(true);
     expect(getHandler().generateNewLaneFindex() < "a2").toBe(true);
     expect(getHandler().generateNewCardFindex() < "a3").toBe(true);
