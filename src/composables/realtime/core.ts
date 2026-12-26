@@ -161,8 +161,6 @@ export type RealtimeHandler = (props: {
   sheetDoc: Y.Doc;
   /** Set true when "sheetDoc" lacks its content because its file couldn't be loaded. */
   sheetLoadFailed?: boolean;
-  skipDiagramSave: () => void;
-  skipSheetSave: () => void;
   loadSheet: (sheetId: string) => Promise<Y.Doc>;
   openDiagram: (diagramUpdate: Uint8Array) => Promise<void>;
   saveSheet: (sheetId: string, update: Uint8Array) => void;

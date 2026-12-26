@@ -9,11 +9,11 @@ import { ShapeStore, newShapeStore } from "../stores/shapes";
 import { DocumentStore, newDocumentStore } from "../stores/documents";
 import { DIAGRAM_FILE_NAME, FileAccess } from "../utils/fileAccess";
 import { newKeyedQueue } from "../utils/stateful/keyedQueue";
-import { newLeveledThrottle } from "../utils/stateful/throttle";
 import { COLORS } from "../utils/color";
 import { newFeatureFlags } from "../composables/featureFlags";
 import { getSheetIdFromQuery } from "../utils/route";
 import { generateKeyBetween } from "../utils/findex";
+import { mergeAndSave, newDocSaver } from "../composables/docSaver";
 import { AssetAPI, newFileAssetAPI } from "../composables/assetAPI";
 import {
   closeWSClient,
@@ -123,8 +123,6 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   const [detachedDocs] = useState(() => new WeakSet<Y.Doc>());
   // Updates of the merger that were applied to the doc. They have to be kept in the merger until the doc is saved.
   const [appliedUpdatesMap] = useState(() => new WeakMap<Y.Doc, Uint8Array[]>());
-  // Throttles for the current docs and workspace. Others shouldn't be scheduled again.
-  const [activeThrottles] = useState(() => new WeakSet<object>());
 
   const loadIndependentSheet = useCallback(
     async (sheetId: string) => {
@@ -163,74 +161,52 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     return newLocalMcpUndoManager(Object.values(sheetStores).map((s) => s.getScope()));
   }, [sheetStores]);
 
-  const saveDiagramUpdateThrottle = useMemo(() => {
-    const throttle = newLeveledThrottle(async () => {
-      setSaving((v) => ({ ...v, diagram: true }));
-      try {
-        if (detachedDocs.has(diagramDoc)) return;
-        if (workspaceType) {
-          await mergeAndSave(
-            diagramDoc,
-            (doc) => activeFileAccess.openDoc(DIAGRAM_FILE_NAME, doc),
-            (doc) => activeFileAccess.overwriteDiagramDoc(doc),
-          );
-        } else {
-          await activeFileAccess.overwriteDiagramDoc(diagramDoc);
-        }
-        setSyncStatus("ok");
-      } catch (e) {
+  const diagramSaver = useMemo(() => {
+    return newDocSaver({
+      doc: diagramDoc,
+      intervals: SYNC_THROTTLE_INTERVALS,
+      load: workspaceType ? (doc) => activeFileAccess.openDoc(DIAGRAM_FILE_NAME, doc) : undefined,
+      save: (doc) => activeFileAccess.overwriteDiagramDoc(doc),
+      isDetached: () => detachedDocs.has(diagramDoc),
+      onSavingChange: (saving) => setSaving((v) => ({ ...v, diagram: saving })),
+      onSaved: () => setSyncStatus("ok"),
+      onFailed: (e) => {
         handleSyncError(e);
         console.error("Failed to sync diagram", e);
-        // Try again even if nothing changes after this.
-        if (activeThrottles.has(throttle)) throttle();
-      } finally {
-        setSaving((v) => ({ ...v, diagram: false }));
-      }
-    }, SYNC_THROTTLE_INTERVALS);
-    return throttle;
-  }, [activeFileAccess, workspaceType, handleSyncError, diagramDoc, detachedDocs, activeThrottles]);
+      },
+    });
+  }, [activeFileAccess, workspaceType, handleSyncError, diagramDoc, detachedDocs]);
 
   useEffect(() => {
-    activeThrottles.add(saveDiagramUpdateThrottle);
-    const unwatch = saveDiagramUpdateThrottle.watch((pending) => {
-      setSavePending((val) => ({ ...val, diagram: pending }));
-    });
-    return () => {
-      activeThrottles.delete(saveDiagramUpdateThrottle);
-      saveDiagramUpdateThrottle.flush();
-      unwatch();
-      setSavePending((val) => ({ ...val, diagram: false }));
-    };
-  }, [saveDiagramUpdateThrottle, diagramDoc, activeThrottles]);
+    return diagramSaver.start((pending) => setSavePending((val) => ({ ...val, diagram: pending })));
+  }, [diagramSaver]);
 
   useEffect(() => {
     // Updates from the room have to be saved as well, because others may not have access to this workspace.
-    const fn = () => saveDiagramUpdateThrottle();
+    const fn = () => diagramSaver.schedule();
 
     diagramDoc.on("update", fn);
     return () => {
       diagramDoc.off("update", fn);
-      saveDiagramUpdateThrottle.flush();
+      diagramSaver.flush();
     };
-  }, [saveDiagramUpdateThrottle, diagramDoc]);
+  }, [diagramSaver, diagramDoc]);
 
-  const saveSheetUpdateThrottle = useMemo(() => {
-    const throttle = newLeveledThrottle(async (sheetId: string) => {
-      setSaving((v) => ({ ...v, sheet: true }));
-      try {
-        if (detachedDocs.has(sheetDoc)) return;
-        await sheetSaveQueue.run(sheetId, () =>
-          workspaceType
-            ? mergeAndSave(
-                sheetDoc,
-                (doc) => activeFileAccess.openSheet(sheetId, doc),
-                (doc) => activeFileAccess.overwriteSheetDoc(sheetId, doc),
-              )
-            : activeFileAccess.overwriteSheetDoc(sheetId, sheetDoc),
-        );
+  const sheetSaver = useMemo(() => {
+    const sheetId = getSheetId(sheetDoc);
+    return newDocSaver({
+      doc: sheetDoc,
+      intervals: SYNC_THROTTLE_INTERVALS,
+      load: workspaceType ? (doc) => activeFileAccess.openSheet(sheetId, doc) : undefined,
+      save: (doc) => activeFileAccess.overwriteSheetDoc(sheetId, doc),
+      run: (fn) => sheetSaveQueue.run(sheetId, fn),
+      isDetached: () => detachedDocs.has(sheetDoc),
+      onSavingChange: (saving) => setSaving((v) => ({ ...v, sheet: saving })),
+      onSaved: () => {
         sheetUpdateMerger.remove(sheetId, appliedUpdatesMap.get(sheetDoc) ?? []);
         setSyncStatus("ok");
-      } catch (e) {
+      },
+      onFailed: (e, active) => {
         console.error("Failed to sync sheet: ", sheetId, e);
         // The clean sheet is replacing this doc. The content must not be merged into it.
         if (detachedDocs.has(sheetDoc)) return;
@@ -242,16 +218,9 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         sheetUpdateMerger.add(sheetId, content);
         sheetUpdateMerger.remove(sheetId, previous);
         // The status is about the open sheet. The merger tells that others have pending changes.
-        if (activeThrottles.has(throttle)) {
-          handleSyncError(e);
-          // Try again even if nothing changes after this.
-          throttle(sheetId);
-        }
-      } finally {
-        setSaving((v) => ({ ...v, sheet: false }));
-      }
-    }, SYNC_THROTTLE_INTERVALS);
-    return throttle;
+        if (active) handleSyncError(e);
+      },
+    });
   }, [
     activeFileAccess,
     workspaceType,
@@ -261,7 +230,6 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     sheetUpdateMerger,
     appliedUpdatesMap,
     detachedDocs,
-    activeThrottles,
   ]);
 
   const cleanSheet = useCallback(async () => {
@@ -294,7 +262,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         console.error("Failed to save the clean sheet", e);
         // Keep the current doc, because the file still has its content.
         detachedDocs.delete(sheetDoc);
-        saveSheetUpdateThrottle(sheetId);
+        sheetSaver.schedule();
         layerStore.dispose();
         shapeStore.dispose();
         documentStore.dispose();
@@ -328,7 +296,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     sheetSaveQueue,
     sheetUpdateMerger,
     detachedDocs,
-    saveSheetUpdateThrottle,
+    sheetSaver,
   ]);
 
   // Changes made by AI clients during this would be lost along with the previous doc.
@@ -350,17 +318,8 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   }, [sheetUpdateMerger]);
 
   useEffect(() => {
-    activeThrottles.add(saveSheetUpdateThrottle);
-    const unwatch = saveSheetUpdateThrottle.watch((pending) => {
-      setSavePending((val) => ({ ...val, sheet: pending }));
-    });
-    return () => {
-      activeThrottles.delete(saveSheetUpdateThrottle);
-      saveSheetUpdateThrottle.flush();
-      unwatch();
-      setSavePending((val) => ({ ...val, sheet: false }));
-    };
-  }, [saveSheetUpdateThrottle, sheetDoc, activeThrottles]);
+    return sheetSaver.start((pending) => setSavePending((val) => ({ ...val, sheet: pending })));
+  }, [sheetSaver]);
 
   useEffect(() => {
     const fn = (update: Uint8Array) => {
@@ -369,7 +328,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         sheetUpdateMerger.add(getSheetId(sheetDoc), update);
         return;
       }
-      saveSheetUpdateThrottle(getSheetId(sheetDoc));
+      sheetSaver.schedule();
     };
 
     sheetDoc.on("update", fn);
@@ -380,14 +339,14 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         appliedUpdatesMap.set(sheetDoc, updates);
         applyUpdates(sheetDoc, updates, HELD_UPDATE_ORIGIN);
         // Save the doc even if they don't change it now. They may depend on others that haven't arrived.
-        saveSheetUpdateThrottle(getSheetId(sheetDoc));
+        sheetSaver.schedule();
       }
     }
     return () => {
       sheetDoc.off("update", fn);
-      saveSheetUpdateThrottle.flush();
+      sheetSaver.flush();
     };
-  }, [saveSheetUpdateThrottle, sheetUpdateMerger, sheetDoc, sheetLoadFailed, appliedUpdatesMap]);
+  }, [sheetSaver, sheetUpdateMerger, sheetDoc, sheetLoadFailed, appliedUpdatesMap]);
 
   useEffect(() => {
     return () => {
@@ -441,12 +400,12 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   }, [sheetStores]);
 
   const flushSaveThrottles = useCallback(async () => {
-    await saveDiagramUpdateThrottle.flush();
-    await saveSheetUpdateThrottle.flush();
+    await diagramSaver.flush();
+    await sheetSaver.flush();
     await sheetUpdateMerger.flush();
-    setSavePending({ diagram: saveDiagramUpdateThrottle.isPending(), sheet: saveSheetUpdateThrottle.isPending() });
+    setSavePending({ diagram: diagramSaver.isPending(), sheet: sheetSaver.isPending() });
     setSaving({ diagram: false, sheet: false });
-  }, [saveDiagramUpdateThrottle, saveSheetUpdateThrottle, sheetUpdateMerger]);
+  }, [diagramSaver, sheetSaver, sheetUpdateMerger]);
 
   /**
    * Set "blank" true when the sheet has just been created and doesn't belong to the current workspace.
@@ -573,8 +532,8 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     detachedDocs.add(diagramDoc).add(sheetDoc);
     const reattach = async () => {
       // Pending saves would target the workspace that couldn't be opened.
-      saveDiagramUpdateThrottle.clear();
-      saveSheetUpdateThrottle.clear();
+      diagramSaver.clear();
+      sheetSaver.clear();
       detachedDocs.delete(diagramDoc);
       detachedDocs.delete(sheetDoc);
       // Keep updates that arrived in the meantime, because the app goes back to having no workspace.
@@ -649,8 +608,8 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     sheetLoadFailed,
     detachedDocs,
     fileInMemoryAccess,
-    saveDiagramUpdateThrottle,
-    saveSheetUpdateThrottle,
+    diagramSaver,
+    sheetSaver,
   ]);
 
   const clearDiagram = useCallback(async () => {
@@ -835,9 +794,9 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
     updatesDuringSaveRef.current = undefined;
     updates.forEach(({ sheetId, update }) => sheetUpdateMerger.add(sheetId, update));
-    saveSheetUpdateThrottle(getSheetId(sheetDoc));
-    saveDiagramUpdateThrottle();
-  }, [workspaceType, sheetUpdateMerger, saveSheetUpdateThrottle, saveDiagramUpdateThrottle, sheetDoc]);
+    sheetSaver.schedule();
+    diagramSaver.schedule();
+  }, [workspaceType, sheetUpdateMerger, sheetSaver, diagramSaver, sheetDoc]);
 
   const saveReceivedSheetUpdate = useCallback(
     (sheetId: string, update: Uint8Array) => {
@@ -856,8 +815,6 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       diagramDoc,
       sheetDoc,
       sheetLoadFailed,
-      skipDiagramSave: () => saveDiagramUpdateThrottle.clear(true),
-      skipSheetSave: () => saveSheetUpdateThrottle.clear(true),
       loadSheet: loadIndependentSheet,
       openDiagram: openRemoteDiagram,
       saveSheet: saveReceivedSheetUpdate,
@@ -870,8 +827,6 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     diagramDoc,
     sheetDoc,
     sheetLoadFailed,
-    saveDiagramUpdateThrottle,
-    saveSheetUpdateThrottle,
     loadIndependentSheet,
     openRemoteDiagram,
     saveReceivedSheetUpdate,
@@ -984,30 +939,6 @@ function createSheetDoc(sheetId: string): Y.Doc {
 
 function getSheetId(sheetDoc: Y.Doc): string {
   return sheetDoc.meta?.sheetId;
-}
-
-/**
- * Keeps the content of the file that the doc doesn't have, such as changes saved by others.
- * When the file can't be loaded, this throws an error without saving it.
- */
-async function mergeAndSave(
-  srcDoc: Y.Doc,
-  load: (doc: Y.Doc) => Promise<true | undefined>,
-  save: (doc: Y.Doc) => Promise<true | undefined>,
-): Promise<true> {
-  const doc = new Y.Doc();
-  try {
-    if (!(await load(doc))) throw new Error("The workspace isn't available.");
-    const current = Y.encodeStateAsUpdate(doc);
-    Y.applyUpdate(doc, Y.encodeStateAsUpdate(srcDoc));
-    const merged = Y.encodeStateAsUpdate(doc);
-    // Someone else may have already saved the same content.
-    if (merged.length === current.length && merged.every((v, i) => v === current[i])) return true;
-    if (!(await save(doc))) throw new Error("The workspace isn't available.");
-    return true;
-  } finally {
-    doc.destroy();
-  }
 }
 
 // Delay certain seconds until disconnecting.
