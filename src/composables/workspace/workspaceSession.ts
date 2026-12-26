@@ -111,12 +111,14 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
    */
   function patchState(patch: Partial<Omit<WorkspaceSessionState, "diagram" | "sheet" | "workspaceType">>) {
     const previous = state;
+    const keys = Object.keys(patch) as (keyof typeof patch)[];
+    if (keys.every((key) => previous[key] === patch[key])) return;
+
     state = { ...state, ...patch };
     if (previous.ready !== state.ready || previous.cleaning !== state.cleaning) connectRemoteMcp();
     callback.dispatch();
   }
 
-  /** This is called at every change of docs, so that it should skip needless updates. */
   function setProgress(key: "savePending" | "saving", target: "diagram" | "sheet", value: boolean) {
     if (state[key][target] === value) return;
     patchState({ [key]: { ...state[key], [target]: value } });
@@ -405,10 +407,10 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     await diagram.flush();
     await sheet.flush();
     await merger.flush();
-    patchState({
-      savePending: { diagram: diagramSaver.isPending(), sheet: sheetSaver.isPending() },
-      saving: { diagram: false, sheet: false },
-    });
+    setProgress("savePending", "diagram", diagramSaver.isPending());
+    setProgress("savePending", "sheet", sheetSaver.isPending());
+    setProgress("saving", "diagram", false);
+    setProgress("saving", "sheet", false);
   }
 
   /**
@@ -739,8 +741,15 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
    * The workspace opens only after everything is saved there.
    * When this throws an error, current diagram stays as it is and files in the workspace don't lose their content.
    * Returns false when no workspace is chosen.
+   *
+   * "commit" has to make everyone watching the state move to the new workspace before it returns.
+   * Otherwise, they would look for assets of the merged content in the previous one.
    */
-  async function saveToWorkspace(workspaceType: string, fileAccess: FileAccess): Promise<boolean> {
+  async function saveToWorkspace(
+    workspaceType: string,
+    fileAccess: FileAccess,
+    commit: (fn: () => void) => void = (fn) => fn(),
+  ): Promise<boolean> {
     if (!(await fileAccess.openDirectory())) return false;
 
     const request = sheetRequest;
@@ -762,7 +771,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     // The workspace has to be active before the docs change.
     // Merging the diagram can select another sheet, and it should be loaded from the workspace.
     fileInMemoryAccess = newFileInMemoryAccess();
-    replace({ storage: { workspaceType, fileAccess } }, { syncStatus: "ok" });
+    commit(() => replace({ storage: { workspaceType, fileAccess } }, { syncStatus: "ok" }));
 
     // Changes made while saving to the workspace may not be in its files yet.
     updates?.forEach(({ sheetId, update }) => sheetUpdateMerger.add(sheetId, update));

@@ -9,6 +9,7 @@ import { newShapeStore } from "../stores/shapes";
 import { createShape, getCommonStruct } from "../shapes";
 import { newDiagramStore } from "../stores/diagram";
 import { Shape } from "../models";
+import { AssetAPI } from "../composables/assetAPI";
 
 // The endpoint is derived from this when the module is loaded.
 vi.stubEnv("API_HOST", "http://localhost/");
@@ -72,9 +73,14 @@ async function setup() {
       .map((s) => s.id);
   };
 
+  // What components use to load assets when shapes change.
+  const assetAPIsOnShapeChange: AssetAPI[] = [];
   const { result } = renderHook(() => {
     const persistence = usePersistence({ generateUuid: () => "new", fileAccess });
-    const { sheetStore, openSheet, ready } = persistence;
+    const { sheetStore, openSheet, ready, shapeStore, assetAPI } = persistence;
+    useEffect(() => {
+      return shapeStore.watch(() => assetAPIsOnShapeChange.push(assetAPI));
+    }, [shapeStore, assetAPI]);
     // The app opens the selected sheet in this way.
     useEffect(() => {
       return sheetStore.watchSelected(() => {
@@ -89,6 +95,7 @@ async function setup() {
   return {
     result,
     fileAccess,
+    assetAPIsOnShapeChange,
     readIds,
     open,
     openWorkspace: () => act(async () => void (await result.current.openDiagramFromWorkspace())),
@@ -824,6 +831,14 @@ describe("usePersistence", () => {
       expect(await readIds("a")).toEqual(["a_original", "y"]);
       await open("b");
       expect(getIds()).toEqual(["b_original"]);
+    });
+
+    test("should let components move to the workspace before merging its content", async () => {
+      const { result, assetAPIsOnShapeChange, save } = await setupCopy();
+      assetAPIsOnShapeChange.length = 0;
+      await save();
+      expect(assetAPIsOnShapeChange.length).toBeGreaterThan(0);
+      expect(assetAPIsOnShapeChange.every((api) => api === result.current.assetAPI)).toBe(true);
     });
 
     // Which ID remains after merging depends on client IDs unless it's specified.

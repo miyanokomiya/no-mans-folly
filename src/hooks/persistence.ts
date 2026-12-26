@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { newWorkspaceSession } from "../composables/workspace/workspaceSession";
 import { FileAccess } from "../utils/fileAccess";
 
@@ -25,7 +26,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   );
 
   const saveToWorkspace = useCallback(
-    (workspaceType: string) => session.saveToWorkspace(workspaceType, fileAccess),
+    (workspaceType: string) => session.saveToWorkspace(workspaceType, fileAccess, flushSync),
     [session, fileAccess],
   );
 
