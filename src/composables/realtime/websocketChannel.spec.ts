@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as Y from "yjs";
-import { uint8ArrayToString } from "../../utils/yjs";
+import { stringToUint8Array, uint8ArrayToString } from "../../utils/yjs";
 import { LOCAL_MCP_UPDATE_ORIGIN } from "./localMcp";
 
 // The endpoint is derived from this when the module is loaded.
@@ -167,6 +167,29 @@ describe("newWSChannel", () => {
     resolveSheet(new Y.Doc());
     await new Promise((resolve) => setTimeout(resolve));
     expect(ws1.sent.filter((d) => d.type === "sheet-sync-res")).toEqual([]);
+    channel.close();
+  });
+
+  test("should save the requested sheet only when the requester has changed it", async () => {
+    const [diagramDoc, sheetDoc] = [new Y.Doc({ meta: { diagramId: "d" } }), new Y.Doc({ meta: { sheetId: "s" } })];
+    const saveSheet = vi.fn();
+    const update = getUpdate();
+    const loadSheet = async (id: string) => {
+      const doc = new Y.Doc();
+      if (id === "same") Y.applyUpdate(doc, stringToUint8Array(update));
+      return doc;
+    };
+    const channel = newWSChannel({ diagramDoc, sheetDoc, loadSheet, saveSheet } as any);
+    const promise = initWSClient(room);
+    const [ws] = FakeWebSocket.list;
+    ws.open();
+    await promise;
+    ws.receive({ type: "initial", id: "me" });
+    ws.receive({ type: "sheet-sync-req", id: "same", update, sender: "x" });
+    ws.receive({ type: "sheet-sync-req", id: "changed", update, sender: "x" });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(ws.sent.filter((d) => d.type === "sheet-sync-res").map((d) => d.id)).toEqual(["same", "changed"]);
+    expect(saveSheet.mock.calls).toEqual([["changed", stringToUint8Array(update)]]);
     channel.close();
   });
 

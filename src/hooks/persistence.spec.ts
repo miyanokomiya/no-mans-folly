@@ -268,6 +268,8 @@ describe("usePersistence", () => {
       const context = await setup();
       const newWSChannel = vi.spyOn(websocketChannel, "newWSChannel");
       const { result, fileAccess } = context;
+      // It's disconnected in the same way as actual workspaces.
+      fileAccess.name = "file-system";
       await context.openWorkspace();
       const encode = (id: string) => {
         const doc = new Y.Doc();
@@ -440,6 +442,43 @@ describe("usePersistence", () => {
       expect(getIds()).toEqual(["a_original", "remote"]);
     });
 
+    test("should have the same diagram ID as others opening the same workspace, even if the file has no ID", async () => {
+      const { result, readDiagram } = await setupRoom();
+      expect(result.current.diagramStore.getEntity().id).toBe("a");
+      expect(newDiagramStore({ ydoc: await readDiagram() }).getEntity().id).toBe("a");
+    });
+
+    test("should not change the received diagram having no ID", async () => {
+      const { result, openRemoteDiagram } = await setupRoom();
+      const remote = new Y.Doc();
+      newSheetStore({ ydoc: remote }).addEntity({ id: "z", findex: "z", name: "z" });
+      vi.stubGlobal("confirm", () => true);
+      await openRemoteDiagram(Y.encodeStateAsUpdate(remote));
+      const doc = result.current.sheetStore.getScope().doc!;
+      expect(Y.encodeStateVector(doc)).toEqual(Y.encodeStateVector(remote));
+    });
+
+    test("should save changes made while closing the workspace for the remote diagram", async () => {
+      const { result, fileAccess, readIds, openRemoteDiagram, wait } = await setupRoom();
+      const save = fileAccess.overwriteSheetDoc.bind(fileAccess);
+      vi.spyOn(fileAccess, "overwriteSheetDoc").mockImplementation(async (id, doc) => {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        return save(id, doc);
+      });
+      vi.stubGlobal("confirm", () => true);
+      act(() => result.current.shapeStore.addEntity(newShape("before")));
+      const remote = new Y.Doc();
+      newSheetStore({ ydoc: remote }).addEntity({ id: "z", findex: "z", name: "z" });
+      const { shapeStore } = result.current;
+      const opening = openRemoteDiagram(Y.encodeStateAsUpdate(remote));
+      await vi.advanceTimersByTimeAsync(1000);
+      shapeStore.addEntity(newShape("during"));
+      await vi.advanceTimersByTimeAsync(10000);
+      await opening;
+      await wait();
+      expect(await readIds("a")).toEqual(["a_original", "before", "during"]);
+    });
+
     test("should not be saved when the sheet isn't in the diagram", async () => {
       const { readIds, encode, saveSheet, wait } = await setupRoom();
       act(() => {
@@ -578,6 +617,21 @@ describe("usePersistence", () => {
       expect(await readIds("a")).toEqual(["a_original", "y"]);
       await open("b");
       expect(getIds()).toEqual(["b_original"]);
+    });
+
+    // Which ID remains after merging depends on client IDs unless it's specified.
+    test.each([1, 2 ** 31])("should keep the ID of the current diagram: %s", async (clientID) => {
+      const { result, fileAccess, save } = await setupCopy();
+      const saved = new Y.Doc();
+      saved.clientID = clientID;
+      newDiagramStore({ ydoc: saved }).patchEntity({ id: "other" });
+      await fileAccess.overwriteDiagramDoc(saved);
+      act(() => result.current.diagramStore.patchEntity({ id: "current" }));
+      expect(await save()).toBe(true);
+      expect(result.current.diagramStore.getEntity().id).toBe("current");
+      const doc = new Y.Doc();
+      await fileAccess.openDoc(DIAGRAM_FILE_NAME, doc);
+      expect(newDiagramStore({ ydoc: doc }).getEntity().id).toBe("current");
     });
 
     test("should merge changes of a sheet that isn't open now", async () => {

@@ -499,7 +499,8 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       const provider = newIndexeddbPersistence(INDEXEDDB_DIAGRAM_KEY, nextDiagramDoc);
       await provider?.whenSynced;
 
-      if (!diagramStore.getEntity().id) {
+      // Received one should stay as it is. Others would never get this change, and couldn't apply later ones depending on it.
+      if (!diagramStore.getEntity().id && !diagramUpdate) {
         createInitialDiagram(diagramStore, generateUuid);
       }
 
@@ -566,15 +567,22 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     const diagramStore = newDiagramStore({ ydoc: nextDiagramDoc });
 
     const sheetStore = newSheetStore({ ydoc: nextDiagramDoc });
-    if (sheetStore.getEntities().length === 0) {
-      createInitialSheet(sheetStore, generateUuid);
-      if (!diagramStore.getEntity().id) {
+    const noSheet = sheetStore.getEntities().length === 0;
+    const noId = !diagramStore.getEntity().id;
+    if (noSheet || noId) {
+      if (noSheet) createInitialSheet(sheetStore, generateUuid);
+      if (noId) {
         // Diagrams without IDs can't be told from each other in the room.
-        createInitialDiagram(diagramStore, generateUuid);
+        // Derive it from the sheet, so that everyone opening the same workspace gets the same one.
+        createInitialDiagram(diagramStore, () => sheetStore.getEntities()[0].id);
       }
       try {
-        // Need to save the diagram having new sheet.
-        await activeFileAccess.overwriteDiagramDoc(nextDiagramDoc);
+        // Need to save the diagram having new sheet or ID.
+        await mergeAndSave(
+          nextDiagramDoc,
+          (doc) => activeFileAccess.openDoc(DIAGRAM_FILE_NAME, doc),
+          (doc) => activeFileAccess.overwriteDiagramDoc(doc),
+        );
         setSyncStatus("ok");
       } catch (e) {
         handleSyncError(e);
@@ -655,6 +663,9 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         }
       }
 
+      // Saving can take a while. Changes made in the meantime have to be saved as well.
+      setReady(false);
+      await flushSaveThrottles();
       await flushSaveThrottles();
       detachedDocs.add(diagramDoc).add(sheetDoc);
       disconnectFileAccessGracefully(activeFileAccess);
@@ -732,6 +743,13 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
         // Merge and save the diagram
         Y.applyUpdate(savedDiagram, Y.encodeStateAsUpdate(diagramDoc));
+        // Keep the current ID, because others in the room refer to it.
+        const diagramId = diagramDoc.meta?.diagramId;
+        const savedDiagramStore = newDiagramStore({ ydoc: savedDiagram });
+        if (diagramId && savedDiagramStore.getEntity().id !== diagramId) {
+          savedDiagramStore.patchEntity({ id: diagramId });
+        }
+        savedDiagramStore.dispose();
         assertSaved(await fileAccess.overwriteDiagramDoc(savedDiagram));
 
         // Merge and save all assets
