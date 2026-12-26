@@ -24,7 +24,7 @@ export async function connectFakeServices(page: Page, services: FakeServices, cl
       ...response,
       headers: {
         ...response.headers,
-        "access-control-allow-origin": (await route.request().headerValue("origin")) ?? "*",
+        "access-control-allow-origin": route.request().headers().origin ?? "*",
         "access-control-allow-credentials": "true",
       },
     });

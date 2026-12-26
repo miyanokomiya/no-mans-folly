@@ -31,6 +31,12 @@ test("newFakeRoom: should deliver messages in the same way as the actual server"
   b.send({ type: "asset-req", id: "d" });
   expect([a, b, c].map((v) => v.take())).toEqual([[{ type: "asset-req", id: "d", sender: b.id }], [], []]);
 
+  // This has no effect until the server wakes up from hibernation.
+  a.send({ type: "connection", canHost: true });
+  b.send({ type: "connection", canHost: false });
+  c.send({ type: "asset-req", id: "d" });
+  expect([a, b, c].map((v) => v.take())).toEqual([[], [{ type: "asset-req", id: "d", sender: c.id }], []]);
+
   // Only the author gets it.
   b.send({ type: "diagram-sync-res", id: "d", author: c.id });
   expect([a, b, c].map((v) => v.take())).toEqual([[], [], [{ type: "diagram-sync-res", id: "d", author: c.id }]]);

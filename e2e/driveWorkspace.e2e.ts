@@ -37,7 +37,15 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("should save sheets and assets to Google Drive", async ({ page }) => {
+  const statuses: number[] = [];
+  page.on("response", (res) => {
+    if (res.url().startsWith("https://www.googleapis.com/")) statuses.push(res.status());
+  });
   await openDriveWorkspace(page, FOLDER);
+  // The app retries with a new token, so that using a wrong one wouldn't be noticed otherwise.
+  expect(statuses).toContain(200);
+  expect(statuses).not.toContain(401);
+
   await addRectangle(page, A);
   await addSheet(page);
   await addRectangle(page, B);
@@ -159,9 +167,11 @@ test("should merge the diagram into the folder that has another version of it", 
 test("should open the workspace after signing in", async ({ page }) => {
   services.patchClient("user", { signedIn: false });
   await page.goto("/");
+  const cameBack = page.waitForEvent("load");
   await page.getByRole("button", { name: "Google Drive" }).click();
-  // The page comes back after signing in.
-  await expect.poll(() => services.getClient("user").signedIn).toBe(true);
+  await cameBack;
+  await expect(page.getByRole("button", { name: "Google Drive" })).toBeVisible();
+  expect(services.getClient("user").signedIn).toBe(true);
   await openDriveWorkspace(page, FOLDER);
 });
 

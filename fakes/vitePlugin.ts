@@ -90,7 +90,7 @@ export function fakeServices(): Plugin | undefined {
     const [, host, rest] = path.match(/^google\/([^/]+)\/(.*)$/) ?? [];
     if (host === "www.googleapis.com") {
       const response = await drive.handle({ ...request, url: `https://${host}/${rest}` });
-      // It can go offline while waiting for the response.
+      // It can go offline while waiting for the response. The file has changed in that case, as if only the response were lost.
       return services.getClient(clientId).offline ? "offline" : response;
     }
     if (host) return { status: 200, headers: { "content-type": "text/javascript" }, body: readAsset("googleApis.js") };
@@ -148,9 +148,17 @@ export function fakeServices(): Plugin | undefined {
             send: (message) => ws.send(message),
             close: () => ws.terminate(),
           });
-          ws.on("message", (data) => receive(data.toString()));
+          const logError = (e: unknown) => server.config.logger.error(`Fake room failed: ${(e as Error).message}`);
+          ws.on("message", (data) => {
+            // An error thrown here would stop the dev server.
+            try {
+              receive(data.toString());
+            } catch (e) {
+              logError(e);
+            }
+          });
           ws.on("close", leave);
-          ws.on("error", (e) => server.config.logger.error(`Fake room failed: ${e.message}`));
+          ws.on("error", logError);
         });
       });
 

@@ -81,6 +81,7 @@ describe("newFakeDrive", () => {
     const drive = newFakeDrive();
     const request = getClient(drive);
     expect((await request({ path: "/drive/v3/files/unknown?alt=media" })).status).toBe(404);
+    expect((await request({ path: getListPath("unknown") })).status).toBe(404);
     expect((await request({ path: getListPath(ROOT_ID, "&corpora=user") })).status, "unsupported").toBe(400);
     expect((await request({ path: "/drive/v3/files?q=name='a'" })).status, "unsupported").toBe(400);
 
