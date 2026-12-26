@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { useEffect } from "react";
 import * as Y from "yjs";
 import { newFileInMemoryAccess } from "../composables/fileInMemoryAccess";
 import { DIAGRAM_FILE_NAME } from "../utils/fileAccess";
@@ -56,7 +57,18 @@ async function setup() {
       .map((s) => s.id);
   };
 
-  const { result } = renderHook(() => usePersistence({ generateUuid: () => "new", fileAccess }));
+  const { result } = renderHook(() => {
+    const persistence = usePersistence({ generateUuid: () => "new", fileAccess });
+    const { sheetStore, openSheet, ready } = persistence;
+    // The app opens the selected sheet in this way.
+    useEffect(() => {
+      return sheetStore.watchSelected(() => {
+        const sheet = sheetStore.getSelectedSheet();
+        if (ready && sheet) openSheet(sheet.id);
+      });
+    }, [sheetStore, openSheet, ready]);
+    return persistence;
+  });
   await act(async () => result.current.setWorkspaceType("local"));
   const open = (id: string) => act(async () => result.current.openSheet(id));
   return {
@@ -284,6 +296,21 @@ describe("usePersistence", () => {
       expect(newSheetStore({ ydoc: diagramDoc }).getEntities()).toEqual(result.current.sheetStore.getEntities());
     });
 
+    test("should load another sheet from the workspace when the open one has been deleted there", async () => {
+      const { result, fileAccess, readIds, wait, getIds, add, save } = await setupCopy();
+      const diagramDoc = new Y.Doc();
+      await fileAccess.openDoc(DIAGRAM_FILE_NAME, diagramDoc);
+      newSheetStore({ ydoc: diagramDoc }).deleteEntities(["a"]);
+      await fileAccess.overwriteDiagramDoc(diagramDoc);
+
+      expect(await save()).toBe(true);
+      expect(result.current.sheetStore.getSelectedSheet()?.id).toBe("b");
+      expect(getIds()).toEqual(["b_original"]);
+      add("x");
+      await wait();
+      expect(await readIds("b")).toEqual(["b_original", "x"]);
+    });
+
     test("should change no file and keep current diagram when a file can't be loaded", async () => {
       const { result, fileAccess, readIds, open, setBroken, wait, getIds, add, save } = await setupCopy();
       const saveSheet = vi.spyOn(fileAccess, "overwriteSheetDoc");
@@ -353,11 +380,13 @@ describe("usePersistence", () => {
       const remote = new Y.Doc();
       newShapeStore({ ydoc: remote }).addEntity(newShape("remote"));
       act(() => receive("b", Y.encodeStateAsUpdate(remote)));
+      await result.current.assetAPI.saveAsset("asset", new Blob(["asset"]));
       await act(async () => {
         finish();
         await saving;
       });
       expect(getIds()).toEqual(["a_original", "x"]);
+      expect(await fileAccess.loadAsset("asset")).toBeTruthy();
       await wait();
       expect(await readIds("a")).toEqual(["a_original", "x"]);
       expect(await readIds("b")).toEqual(["b_original", "remote"]);

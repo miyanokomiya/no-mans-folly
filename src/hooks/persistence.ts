@@ -1,6 +1,7 @@
 import * as Y from "yjs";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { DiagramStore, newDiagramStore } from "../stores/diagram";
 import { SheetStore, newSheetStore } from "../stores/sheets";
 import { LayerStore, newLayerStore } from "../stores/layers";
@@ -595,12 +596,14 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         if (!result) throw new Error("Failed to save the file");
       };
 
+      let sheetUpdate: Uint8Array | undefined;
+      let diagramUpdate: Uint8Array;
       updatesDuringSaveRef.current = [];
       try {
         await flushSaveThrottles();
         await sheetSaveQueue.settle();
 
-        // Load all files before saving any of them, so that nothing changes when some of them are unavailable.
+        // Load all files before saving any of them, so that no content changes when some of them are unavailable.
         const savedDiagram = await loadFile((doc) => fileAccess.openDoc(DIAGRAM_FILE_NAME, doc));
         const savedSheets = new Map<string, Y.Doc>();
         for (const { id } of diagramStores.sheetStore.getEntities()) {
@@ -617,21 +620,22 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
           assertSaved(await fileAccess.overwriteSheetDoc(id, doc));
         }
 
-        // Merge and save all assets
-        for (const [name, data] of fileInMemoryAccess.assetMap) {
-          await fileAccess.saveAsset(name, data);
-        }
-
         // Merge and save the diagram
         Y.applyUpdate(savedDiagram, Y.encodeStateAsUpdate(diagramDoc));
         assertSaved(await fileAccess.overwriteDiagramDoc(savedDiagram));
+
+        // Merge and save all assets
+        // This is the last step because assets received in the meantime should be saved as well.
+        for (const [name, data] of fileInMemoryAccess.assetMap) {
+          await fileAccess.saveAsset(name, data);
+        }
 
         // Docs in this scope are no longer open. The ones open now haven't been merged.
         if (sheetRequestRef.current !== sheetRequest) throw new Error("Another sheet has opened");
 
         const savedSheet = savedSheets.get(getSheetId(sheetDoc));
-        if (savedSheet) Y.applyUpdate(sheetDoc, Y.encodeStateAsUpdate(savedSheet), WORKSPACE_MERGE_ORIGIN);
-        Y.applyUpdate(diagramDoc, Y.encodeStateAsUpdate(savedDiagram), WORKSPACE_MERGE_ORIGIN);
+        sheetUpdate = savedSheet && Y.encodeStateAsUpdate(savedSheet);
+        diagramUpdate = Y.encodeStateAsUpdate(savedDiagram);
       } catch (e) {
         updatesDuringSaveRef.current = undefined;
         throw e;
@@ -639,9 +643,15 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         docs.forEach((doc) => doc.destroy());
       }
 
-      setSyncStatus("ok");
-      setFileInMemoryAccess(newFileInMemoryAccess());
-      setWorkspaceType(nextWorkspaceType);
+      // The workspace has to be active before the docs change.
+      // Merging the diagram can select another sheet, and it should be loaded from the workspace.
+      flushSync(() => {
+        setSyncStatus("ok");
+        setFileInMemoryAccess(newFileInMemoryAccess());
+        setWorkspaceType(nextWorkspaceType);
+      });
+      if (sheetUpdate) Y.applyUpdate(sheetDoc, sheetUpdate, WORKSPACE_MERGE_ORIGIN);
+      Y.applyUpdate(diagramDoc, diagramUpdate, WORKSPACE_MERGE_ORIGIN);
       return true;
     },
     [flushSaveThrottles, sheetSaveQueue, fileInMemoryAccess, fileAccess, diagramDoc, sheetDoc, diagramStores],
