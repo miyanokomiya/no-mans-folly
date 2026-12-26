@@ -290,11 +290,12 @@ function App() {
     if (workspaceActionType === "export") {
       setExportAccess(newFileAccess());
     } else {
-      setFileAccess(newFileAccess());
+      const nextFileAccess = newFileAccess();
+      setFileAccess(nextFileAccess);
       if (workspaceActionType === "save") {
         setSavingWorkspaceType("local");
       } else {
-        setWorkspaceType("local");
+        setWorkspaceType("local", nextFileAccess);
       }
     }
 
@@ -308,11 +309,12 @@ function App() {
       if (workspaceActionType === "export") {
         setExportAccess(newDriveAccess({ folderId: folder.id, token }));
       } else {
-        setFileAccess(newDriveAccess({ folderId: folder.id, token }));
+        const nextFileAccess = newDriveAccess({ folderId: folder.id, token });
+        setFileAccess(nextFileAccess);
         if (workspaceActionType === "save") {
           setSavingWorkspaceType("google");
         } else {
-          setWorkspaceType("google");
+          setWorkspaceType("google", nextFileAccess);
         }
       }
 
