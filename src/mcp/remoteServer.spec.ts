@@ -82,6 +82,16 @@ describe("newRemoteMcpServer", () => {
     await expect(call("export_svg")).rejects.toThrow("export_svg");
   });
 
+  test("should suggest reloading the app when the tab doesn't know a field", async () => {
+    const { server, getShapes } = await setup();
+    const args = { sheetId: "s", shapes: [rectangle], unknown: [] };
+    const { content, isError } = await server.callTool("add_shapes", args);
+    expect(isError).toBe(true);
+    expect(JSON.stringify(content[0])).toContain("Unrecognized key");
+    expect(JSON.stringify(content[1])).toContain("reload the app");
+    expect(getShapes()).toEqual([]);
+  });
+
   test("should edit the open sheet so that AI changes can be undone separately", async () => {
     const { call, sheetDoc, getShapes } = await setup();
     const origins: unknown[] = [];

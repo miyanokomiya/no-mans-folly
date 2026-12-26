@@ -8,7 +8,8 @@
       "inputSchema": {
         "type": "object",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "properties": {}
+        "properties": {},
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -124,7 +125,8 @@
             "minimum": 1,
             "maximum": 500
           }
-        }
+        },
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -169,7 +171,8 @@
               "y",
               "width",
               "height"
-            ]
+            ],
+            "additionalProperties": false
           },
           "shapeIds": {
             "description": "Show the area around these shapes, including other shapes in it. Ignored when area is specified",
@@ -445,7 +448,8 @@
                 "type",
                 "width",
                 "height"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "tables": {
@@ -623,7 +627,8 @@
                               "pattern": "^(none|#[0-9a-fA-F]{6})$",
                               "description": "Color as \"#rrggbb\", or \"none\""
                             }
-                          }
+                          },
+                          "additionalProperties": false
                         },
                         {
                           "type": "null"
@@ -702,7 +707,8 @@
               "required": [
                 "ref",
                 "rows"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "texts": {
@@ -857,7 +863,8 @@
               "required": [
                 "ref",
                 "text"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "icons": {
@@ -1230,7 +1237,8 @@
               },
               "required": [
                 "ref"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "boards": {
@@ -1536,7 +1544,8 @@
                       "required": [
                         "x",
                         "y"
-                      ]
+                      ],
+                      "additionalProperties": false
                     }
                   ],
                   "description": "ref of a new shape, table, text, icon, tree node, board or card, ID of an existing one, or a point not attached to anything. Layouts in this call are unavailable"
@@ -1563,7 +1572,8 @@
                       "required": [
                         "x",
                         "y"
-                      ]
+                      ],
+                      "additionalProperties": false
                     }
                   ]
                 },
@@ -1676,7 +1686,8 @@
                     "required": [
                       "x",
                       "y"
-                    ]
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "labels": {
@@ -1824,7 +1835,8 @@
                     },
                     "required": [
                       "text"
-                    ]
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "stroke": {
@@ -1851,7 +1863,8 @@
               "required": [
                 "from",
                 "to"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "groups": {
@@ -1878,7 +1891,8 @@
               "required": [
                 "ref",
                 "members"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "layouts": {
@@ -2058,7 +2072,8 @@
         },
         "required": [
           "sheetId"
-        ]
+        ],
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -2266,7 +2281,8 @@
               },
               "required": [
                 "id"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "connectors": {
@@ -2302,7 +2318,8 @@
                       "required": [
                         "x",
                         "y"
-                      ]
+                      ],
+                      "additionalProperties": false
                     }
                   ]
                 },
@@ -2328,7 +2345,8 @@
                       "required": [
                         "x",
                         "y"
-                      ]
+                      ],
+                      "additionalProperties": false
                     }
                   ]
                 },
@@ -2437,7 +2455,8 @@
                     "required": [
                       "x",
                       "y"
-                    ]
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "labels": {
@@ -2585,7 +2604,8 @@
                     },
                     "required": [
                       "text"
-                    ]
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "stroke": {
@@ -2611,7 +2631,8 @@
               },
               "required": [
                 "id"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "layouts": {
@@ -2716,7 +2737,8 @@
         },
         "required": [
           "sheetId"
-        ]
+        ],
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -2882,7 +2904,8 @@
               "required": [
                 "row",
                 "column"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "columnWidths": {
@@ -2905,7 +2928,8 @@
               "required": [
                 "column",
                 "width"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "insertRows": {
@@ -3054,7 +3078,8 @@
                             "pattern": "^(none|#[0-9a-fA-F]{6})$",
                             "description": "Color as \"#rrggbb\", or \"none\""
                           }
-                        }
+                        },
+                        "additionalProperties": false
                       },
                       {
                         "type": "null"
@@ -3066,7 +3091,8 @@
               },
               "required": [
                 "cells"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "insertColumns": {
@@ -3214,7 +3240,8 @@
                             "pattern": "^(none|#[0-9a-fA-F]{6})$",
                             "description": "Color as \"#rrggbb\", or \"none\""
                           }
-                        }
+                        },
+                        "additionalProperties": false
                       },
                       {
                         "type": "null"
@@ -3226,7 +3253,8 @@
               },
               "required": [
                 "cells"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "deleteRows": {
@@ -3251,7 +3279,8 @@
         "required": [
           "sheetId",
           "id"
-        ]
+        ],
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -3284,7 +3313,8 @@
         "required": [
           "sheetId",
           "ids"
-        ]
+        ],
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,

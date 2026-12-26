@@ -119,14 +119,14 @@ const strokeSchema = {
     .optional()
     .describe("solid by default"),
 };
-const pointSchema = z.object({ x: coordinateSchema, y: coordinateSchema });
+const pointSchema = z.strictObject({ x: coordinateSchema, y: coordinateSchema });
 const sideSchema = z.enum(SIDES);
 const positionSchema = z.number().min(0).max(1);
 const tableIndexSchema = z.number().int().min(0).max(1000);
 const cellStyleSchema = { ...textStyleSchema, fill: paintSchema.optional() };
 const cellsSchema = z
   .array(
-    z.union([textSchema, z.object({ text: styledTextSchema.optional(), ...cellStyleSchema }), z.null()], {
+    z.union([textSchema, z.strictObject({ text: styledTextSchema.optional(), ...cellStyleSchema }), z.null()], {
       error:
         'Each cell must be a string, null or an object. Put parts in the object. e.g. {"text":["a",{"text":"b","bold":true}]}',
     }),
@@ -191,7 +191,7 @@ const connectorSchema = {
     .describe("Vertices between both ends in order. Only for the straight route"),
   labels: z
     .array(
-      z.object({
+      z.strictObject({
         text: styledTextSchema,
         position: positionSchema.default(0.5).describe("Ratio on the path, from 0 (start) to 1 (end)"),
         placement: z
@@ -240,7 +240,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
       {
         title: "Get connection status",
         description: "Check if the app is connected. When it isn't, returns the steps the user should follow.",
-        inputSchema: z.object({}),
+        inputSchema: z.strictObject({}),
         annotations: { readOnlyHint: true, openWorldHint: false },
       },
       async () => {
@@ -265,7 +265,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
     {
       title: "List sheets",
       description: "List all sheets of the diagram. The sheet having isOpen is the one the user is looking at.",
-      inputSchema: z.object({}),
+      inputSchema: z.strictObject({}),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async () => {
@@ -338,7 +338,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
       title: "Read a sheet",
       description:
         "Read shapes in a sheet from back to front. Lines have from and to when they are connected to other shapes, and path is their vertices. Children have parentId. e.g. members of a group, labels of a connector. Tables have rows, which are texts of all cells including the header rows, and fills, which are colored cells. Members of layouts (align_box) and trees are in the order of the arrangement, and nodes of a tree have treeParentId. Boards (board_root) contain columns, lanes and cards. Cards have columnId, and laneId when they are in a lane. Columns are in order from left, lanes from top, and cards from top in each column and lane. Images of cloud services have icon, which is its name. An icon with a label is a group of an image and a text. Use the ID of the image to connect, move, update, delete or lay out the whole icon. fromRow and toRow are the rows that lines are connected to. textParts are returned when the text has two or more styles, in the same format as the input, and styledCells are such cells and lists in tables. Other styles of cells aren't returned. textIssue is returned when a label doesn't fit its shape: broken_word means a word is split across lines, and overflow means the text is taller than its area. suggestedBounds is enough for the label and shares the center with the current bounds, but it can overlap neighbors. When nextOffset is returned, more shapes remain.",
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         sheetId: z.string().optional().describe("The open sheet by default"),
         offset: z.number().int().min(0).default(0),
         limit: z.number().int().min(1).max(500).default(200),
@@ -376,7 +376,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
         "See how the open sheet looks to the user. Use this after drawing to find problems that are hard to notice from coordinates, such as overlaps, connectors crossing shapes, and uneven spacing. The whole sheet is shown by default. When the returned scale is too small to read text, zoom in with area or shapeIds, up to 2. Text sticking out of its shape can be cut off at the edge of the image, so see textIssue of read_sheet as well. A pixel (px, py) in the image is at (area.x + px / scale, area.y + py / scale) in the sheet.",
       inputSchema: z.strictObject({
         area: z
-          .object({ x: coordinateSchema, y: coordinateSchema, width: sizeSchema, height: sizeSchema })
+          .strictObject({ x: coordinateSchema, y: coordinateSchema, width: sizeSchema, height: sizeSchema })
           .optional()
           .describe("Area of the sheet to show"),
         shapeIds: z
@@ -426,11 +426,11 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
       title: "Add shapes, tables, texts, icons, trees, boards, connectors, groups and layouts",
       description:
         "Add shapes, tables, standalone texts, icons, trees, boards, connectors, groups and layouts to the open sheet. They appear on the canvas immediately. Shapes are at the back, followed by tables, texts, icons, tree nodes, boards and connectors, and later ones in each list are in front of earlier ones. Sizes of tables and texts are derived from their content and returned as tableBounds and textBounds. iconBounds are bounds of icons including their label. boardBounds are bounds of boards, columns, lanes and cards having ref. Paths of connectors and bounds of their labels are returned as well, in the order of the input. layoutBounds are bounds of layouts, their members and tree nodes placed by the app, and movedBounds are ones of existing shapes moved by them. Check that they don't overlap others. textIssues lists shapes whose label doesn't fit: broken_word means a word is split across lines, and overflow means the text is taller than its area, which is smaller than the bounds in some shapes such as rhombus and ellipse. Fix them with suggestedBounds or shorter text. suggestedBounds can overlap neighbors.",
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         ...targetSchema,
         shapes: z
           .array(
-            z.object({
+            z.strictObject({
               ref: z.string().min(1).describe("Any unique name that connectors in this call can refer to"),
               type: z.enum(ADDABLE_SHAPE_TYPES),
               x: coordinateSchema.optional().describe("Left. Omit x and y for members of layouts"),
@@ -457,7 +457,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
           .default([]),
         tables: z
           .array(
-            z.object({
+            z.strictObject({
               ref: z.string().min(1).describe("Unique in this call"),
               x: coordinateSchema.optional().describe("Left. Omit x and y for members of layouts"),
               y: coordinateSchema.optional().describe("Top"),
@@ -488,7 +488,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
           ),
         texts: z
           .array(
-            z.object({
+            z.strictObject({
               ref: z.string().min(1).describe("Unique in this call"),
               x: coordinateSchema.optional().describe("Left. Omit x and y for members of layouts"),
               y: coordinateSchema.optional().describe("Top"),
@@ -528,7 +528,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
           ),
         treeNodes: z
           .array(
-            z.object({
+            z.strictObject({
               ref: z.string().min(1).describe("Unique in this call"),
               parent: z
                 .string()
@@ -599,7 +599,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
           ),
         connectors: z
           .array(
-            z.object({
+            z.strictObject({
               ref: z.string().min(1).optional().describe("Necessary only when groups in this call refer to this"),
               from: z
                 .union([z.string(), pointSchema])
@@ -622,7 +622,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
           .default([]),
         groups: z
           .array(
-            z.object({
+            z.strictObject({
               ref: z.string().min(1),
               members: z
                 .array(z.string())
@@ -699,11 +699,11 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
       title: "Update shapes, connectors and layouts",
       description:
         "Update shapes including texts, icons, connectors and layouts in the open sheet. For icons, x and y are of the icon itself, one of width and height is enough, text and its styles are for the label, and boundsWithLabel is returned as well. movedBounds of icons include their label. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts or fitText adjust shapes. Members of layouts and tree nodes other than the root can't be moved by x and y, and sizes of all tree nodes depend on their text. Change members of the layout instead. Boards can be moved but not resized, and their columns, lanes and cards can be neither. movedBounds are bounds of other shapes moved by layouts and trees, and boards resized. It doesn't have columns, lanes and cards moved by their board, so read the sheet again for them. textIssues lists changed shapes whose label doesn't fit, with suggestedBounds enough for it regardless of neighbors. connectors are ones updated by this call, including ones following shapes. Shapes locked by the user can't be updated, and their parents can't be moved or resized.",
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         ...targetSchema,
         shapes: z
           .array(
-            z.object({
+            z.strictObject({
               id: z.string(),
               x: coordinateSchema.optional().describe("Left of the bounds"),
               y: coordinateSchema.optional().describe("Top of the bounds"),
@@ -728,7 +728,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
           .default([]),
         connectors: z
           .array(
-            z.object({
+            z.strictObject({
               id: z.string(),
               from: z.union([z.string(), pointSchema]).optional().describe("ID of the shape to connect to, or a point"),
               to: z.union([z.string(), pointSchema]).optional(),
@@ -778,12 +778,12 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
       title: "Update cells, rows and columns of a table",
       description:
         "Update cells of a table, and insert or delete its rows and columns in the open sheet. All indexes start from 0, include the header rows, and refer to the table before this call. Rows and columns grow to fit their text, but don't shrink. Connectors attached to rows follow them, and are detached when the row is deleted. New cells take the text style of neighboring ones by default. Returns the table after the update, the paths of its connectors, detachedConnectorIds, and movedBounds, which are bounds of other shapes moved by the layout having the table. Use update_shapes to move the table or change its color.",
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         ...targetSchema,
         id: z.string(),
         cells: z
           .array(
-            z.object({
+            z.strictObject({
               row: tableIndexSchema,
               column: tableIndexSchema,
               text: styledTextSchema.optional().describe(REPLACE_TEXT_DESCRIPTION),
@@ -793,12 +793,12 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
           .max(1000)
           .optional(),
         columnWidths: z
-          .array(z.object({ column: tableIndexSchema, width: sizeSchema }))
+          .array(z.strictObject({ column: tableIndexSchema, width: sizeSchema }))
           .max(50)
           .optional(),
         insertRows: z
           .array(
-            z.object({
+            z.strictObject({
               before: tableIndexSchema.optional().describe("The end of the table by default"),
               cells: cellsSchema,
             }),
@@ -808,7 +808,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
           .describe("Rows with the same position are inserted in order"),
         insertColumns: z
           .array(
-            z.object({
+            z.strictObject({
               before: tableIndexSchema.optional().describe("The end of the table by default"),
               cells: z
                 .array(cellsSchema.element)
@@ -839,7 +839,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
       title: "Delete shapes and connectors",
       description:
         "Delete shapes and connectors from the open sheet. Children are deleted along with their parent, including members of layouts and descendants of tree nodes. Icons are deleted along with their label. To delete only a layout, remove its members by update_shapes first. Deleting a column of a board deletes its cards as well, whereas cards in a deleted lane stay in their column without a lane. Layouts, trees and boards close the gap, and movedBounds are bounds of shapes moved by layouts and trees, and boards resized. Connectors aren't deleted along with connected shapes, so specify them as well when they are no longer necessary. Shapes locked by the user can't be deleted.",
-      inputSchema: z.object({ ...targetSchema, ids: z.array(z.string()).min(1).max(500) }),
+      inputSchema: z.strictObject({ ...targetSchema, ids: z.array(z.string()).min(1).max(500) }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
     async ({ sheetId, ids }) =>
@@ -858,7 +858,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
         title: "Export as SVG",
         description:
           "Export the open sheet or some shapes in it as an SVG file on the user's device. Returns the path of the file.",
-        inputSchema: z.object({
+        inputSchema: z.strictObject({
           shapeIds: z.array(z.string()).min(1).optional().describe("The whole sheet by default"),
           includeSvg: z
             .boolean()

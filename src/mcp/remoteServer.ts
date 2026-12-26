@@ -79,7 +79,16 @@ export async function newRemoteMcpServer(option: Option) {
       if (!tools.some((t) => t.name === name)) {
         throw new Error(`This tab doesn't have the tool "${name}". Ask the user to reload the app to update it.`);
       }
-      return request<RemoteToolResult>("tools/call", { name, arguments: args as Record<string, unknown> });
+      const result = await request<RemoteToolResult>("tools/call", {
+        name,
+        arguments: args as Record<string, unknown>,
+      });
+      if (result.isError && JSON.stringify(result.content).includes("Unrecognized key")) {
+        const text =
+          "When the definition of the tool has this key, this tab is older than it. Ask the user to reload the app to update it.";
+        return { ...result, content: [...result.content, { type: "text", text }] };
+      }
+      return result;
     },
   };
 }

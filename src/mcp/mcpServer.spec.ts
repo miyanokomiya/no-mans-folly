@@ -119,6 +119,22 @@ describe("newMcpServer", () => {
     expect(res.error).toContain("Put parts in the object");
   });
 
+  test("should refuse unknown fields without changing anything", async () => {
+    const call = await setup();
+    const shape = { ref: "a", type: "rectangle", x: 0, y: 0, width: 100, height: 100 };
+    for (const args of [
+      { shapes: [shape], unknown: [{ ref: "b" }] },
+      { shapes: [{ ...shape, unknown: 1 }] },
+      { tables: [{ ref: "t", x: 0, y: 0, rows: [[{ text: "a", unknown: 1 }]] }] },
+      { connectors: [{ from: { x: 0, y: 0, unknown: 1 }, to: { x: 1, y: 1 } }] },
+      { boards: [{ ref: "b", x: 0, y: 0, columns: [{ ref: "c", unknown: 1 }] }] },
+    ]) {
+      expect((await call("add_shapes", args)).error).toContain('Unrecognized key: "unknown"');
+    }
+    expect((await call("read_sheet", {})).shapes).toEqual([]);
+    expect((await call("read_sheet", { unknown: 1 })).error).toContain('Unrecognized key: "unknown"');
+  });
+
   test("should return the image of the sheet", async () => {
     const call = await setup();
     const area = { x: 1, y: 2, width: 3, height: 4 };
