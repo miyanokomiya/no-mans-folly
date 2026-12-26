@@ -128,6 +128,28 @@ describe("newWSChannel", () => {
     channel.close();
   });
 
+  test.each([
+    ["d", "d", true],
+    ["other", "d", false],
+    [undefined, "d", true],
+    ["other", undefined, true],
+  ])("should apply diagram updates unless they're for another diagram: %s, %s", async (id, diagramId, applied) => {
+    const diagramDoc = new Y.Doc({ meta: { diagramId } });
+    const sheetDoc = new Y.Doc({ meta: { sheetId: "s" } });
+    const channel = newWSChannel({ diagramDoc, sheetDoc } as any);
+    const onUpdate = vi.fn();
+    diagramDoc.on("update", onUpdate);
+    const promise = initWSClient(room);
+    const [ws] = FakeWebSocket.list;
+    ws.open();
+    await promise;
+    ws.receive({ type: "initial", id: "me" });
+    ws.receive({ type: "diagram-update", id, update: getUpdate(), sender: "x" });
+    ws.receive({ type: "diagram-sync-res", id, update: getUpdate(), sender: "x" });
+    expect(onUpdate).toHaveBeenCalledTimes(applied ? 2 : 0);
+    channel.close();
+  });
+
   test("should not send a sheet to the new connection when it was requested by the old one", async () => {
     let resolveSheet!: (doc: Y.Doc) => void;
     const { channel } = setupChannel(() => new Promise((resolve) => (resolveSheet = resolve)));

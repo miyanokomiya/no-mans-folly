@@ -145,6 +145,48 @@ describe("newDriveAccess", () => {
       expect(loaded.getMap("test").toJSON()).toEqual({ f1: 1, f2: 1 });
     });
 
+    test("should merge files that it has listed but never read", async () => {
+      const other = new Y.Doc();
+      other.getMap("test").set("other", 1);
+      fetchMock.mockImplementation(async () => new Response(Y.encodeStateAsUpdate(other) as Uint8Array<ArrayBuffer>));
+      mockPages({
+        root: { "": { files: [assetFolder, { id: "f1", name: getSheetFileName("s1") }] } },
+        asset_folder: { "": { files: [] } },
+      });
+      const target = newDriveAccess({ folderId: "root", token: "token" });
+      await target.openDirectory();
+      const doc = new Y.Doc();
+      doc.getMap("test").set("mine", 1);
+      await target.overwriteSheetDoc("s1", doc);
+      await target.overwriteSheetDoc("s1", doc);
+      const saved = getWriteRequests().map(([{ body }]) => {
+        const ret = new Y.Doc();
+        Y.applyUpdate(ret, stringToUint8Array(body.match(/base64\r\n\r\n(.+)\r\n/)[1]));
+        return ret.getMap("test").toJSON();
+      });
+      // It's overwritten after its content has been read.
+      expect(saved).toEqual([{ other: 1, mine: 1 }, { mine: 1 }]);
+    });
+
+    test("should replace all files having the same name when it's requested", async () => {
+      const name = getSheetFileName("s1");
+      const getPages = (...ids: string[]) => ({
+        root: { "": { files: [assetFolder, ...ids.map((id) => ({ id, name }))] } },
+        asset_folder: { "": { files: [] } },
+      });
+      mockPages(getPages("f1"));
+      const target = newDriveAccess({ folderId: "root", token: "token" });
+      await target.openDirectory();
+      // Someone else has added the other one.
+      mockPages(getPages("f1", "f2"));
+      expect(await target.overwriteSheetDoc("s1", new Y.Doc(), true)).toBe(true);
+      expect(getWriteRequests().map(([arg]) => arg.path)).toEqual([
+        "/upload/drive/v3/files/f1",
+        "/upload/drive/v3/files/f2",
+      ]);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     test("should request the same page again when the token expires halfway", async () => {
       vi.mocked(fetchGoogleAuthToken).mockResolvedValue([200, "new_token"]);
       request.mockResolvedValueOnce({ status: 200, result: { files: [], nextPageToken: "p2" } });

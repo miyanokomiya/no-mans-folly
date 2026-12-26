@@ -29,7 +29,11 @@ export interface FileAccess {
   openSheet: (sheetId: string, sheetDoc: Y.Doc) => Promise<true | undefined>;
 
   overwriteDiagramDoc: (doc: Y.Doc) => Promise<true | undefined>;
-  overwriteSheetDoc: (sheetId: string, doc: Y.Doc) => Promise<true | undefined>;
+  /**
+   * Others may have saved the sheet to different files when the workspace allows files to have the same name.
+   * They're merged unless "replace" is true.
+   */
+  overwriteSheetDoc: (sheetId: string, doc: Y.Doc, replace?: boolean) => Promise<true | undefined>;
 
   saveAsset: (assetId: string, blob: Blob | File, ifPossible?: boolean) => Promise<void>;
   loadAsset: (assetId: string) => Promise<File | undefined>;

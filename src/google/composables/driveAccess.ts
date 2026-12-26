@@ -17,6 +17,8 @@ interface Props {
 export function newDriveAccess({ folderId, token }: Props): FileAccess {
   let files: GoogleDriveFile[] | undefined;
   let listedAt = 0;
+  // Files whose content this has read or written. Others must not be overwritten without being merged.
+  const knownContentIds = new Set<string>();
   let assetFiles: GoogleDriveFile[] | undefined;
 
   async function loadClient() {
@@ -145,11 +147,15 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
     const known = getKnownDocFiles(name);
     if (known.length > 0 || Date.now() - listedAt < LIST_LIFETIME) return known;
 
+    await refreshFiles();
+    return getKnownDocFiles(name);
+  }
+
+  async function refreshFiles() {
     const latest = await fetchFilesInFolder();
     listedAt = Date.now();
     const knownIds = new Set(files?.map((f) => f.id));
     files?.push(...latest.filter((f) => !knownIds.has(f.id)));
-    return getKnownDocFiles(name);
   }
 
   async function applyFiles(targets: GoogleDriveFile[], doc: Y.Doc) {
@@ -159,6 +165,7 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
       if (buffer.byteLength > 0) {
         Y.applyUpdate(doc, new Uint8Array(buffer));
       }
+      knownContentIds.add(file.id);
     }
   }
 
@@ -196,14 +203,15 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
     return openDoc(getSheetFileName(sheetId), sheetDoc);
   }
 
-  async function overwriteDoc(id: string, doc: Y.Doc): Promise<true | undefined> {
+  async function overwriteDoc(id: string, doc: Y.Doc, replace = false): Promise<true | undefined> {
     return navigator.locks.request(`save-doc-${id}`, async () => {
       if (!hasHandle()) return;
 
-      const isKnown = getKnownDocFiles(id).length > 0;
+      // Every file having the name has to be replaced, otherwise the old content would come back from the rest.
+      if (replace) await refreshFiles();
       const targets = await findDocFiles(id);
       let update = encodeStateAsUpdateWithGC(doc);
-      if (!isKnown && targets.length > 0) {
+      if (!replace && targets.some((f) => !knownContentIds.has(f.id))) {
         // Someone else has added the file. Its content has to be kept.
         const merged = new Y.Doc();
         await applyFiles(targets, merged);
@@ -211,6 +219,8 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
         update = encodeStateAsUpdateWithGC(merged);
         merged.destroy();
       }
+      // This can be disconnected in the meantime.
+      if (!hasHandle()) return;
 
       const name = id;
       const data = new Blob([update as unknown as ArrayBuffer]);
@@ -228,6 +238,7 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
             return res;
           });
           if (res.status !== 200) return;
+          knownContentIds.add(file.id);
         }
         return true;
       } else {
@@ -237,8 +248,10 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
         });
         if (res.status === 200) {
           const file = res.result as GoogleDriveFile;
-          files ??= [];
-          files.push(file);
+          files?.push(file);
+          knownContentIds.add(file.id);
+          // Someone else may have added the same one simultaneously. It will be merged when this is saved next time.
+          await refreshFiles().catch((e) => console.warn("Failed to refresh the list of files", e));
           return true;
         }
       }
@@ -249,8 +262,8 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
     return overwriteDoc(DIAGRAM_FILE_NAME, doc);
   }
 
-  async function overwriteSheetDoc(sheetId: string, doc: Y.Doc): Promise<true | undefined> {
-    return overwriteDoc(getSheetFileName(sheetId), doc);
+  async function overwriteSheetDoc(sheetId: string, doc: Y.Doc, replace?: boolean): Promise<true | undefined> {
+    return overwriteDoc(getSheetFileName(sheetId), doc, replace);
   }
 
   async function mergeDoc(name: string, doc: Y.Doc): Promise<void> {

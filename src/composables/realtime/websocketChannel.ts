@@ -148,7 +148,7 @@ export function postWSMessage(data: RTMessageData) {
 }
 
 /**
- * - Synchronize diagrams regardless of their IDs.
+ * - Synchronize diagrams unless their IDs are different.
  * - Synchronize sheets having the same ID.
  */
 export const newWSChannel: RealtimeHandler = (props) => {
@@ -182,6 +182,12 @@ export const newWSChannel: RealtimeHandler = (props) => {
 
     sheetUpdates.push(update);
     postSheetUpdateThrottle();
+  }
+
+  // Diagrams saved by old versions may not have IDs.
+  function isOtherDiagram(id?: string): boolean {
+    const currentId = props.diagramDoc.meta.diagramId;
+    return !!id && !!currentId && id !== currentId;
   }
 
   props.diagramDoc.on("update", onDiagramUpdate);
@@ -244,7 +250,7 @@ export const newWSChannel: RealtimeHandler = (props) => {
         return;
       }
       case "diagram-sync-res": {
-        if (!data.update) return;
+        if (!data.update || isOtherDiagram(data.id)) return;
 
         Y.applyUpdate(props.diagramDoc, stringToUint8Array(data.update), WS_UPDATE_ORIGIN);
         requestSheetSync(props.sheetDoc.meta.sheetId, Y.encodeStateAsUpdate(props.sheetDoc));
@@ -259,7 +265,7 @@ export const newWSChannel: RealtimeHandler = (props) => {
         return;
       }
       case "diagram-update": {
-        if (!data.update) return;
+        if (!data.update || isOtherDiagram(data.id)) return;
 
         Y.applyUpdate(props.diagramDoc, stringToUint8Array(data.update), WS_UPDATE_ORIGIN);
         keepAwarenessAlive(data.sender);
