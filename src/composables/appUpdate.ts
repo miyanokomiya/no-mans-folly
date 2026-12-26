@@ -85,9 +85,8 @@ export function newAppUpdate({ reloadPage = () => window.location.reload(), onRe
     if (requested !== worker) {
       requested = worker;
       worker.addEventListener("statechange", () => {
+        // Later changes come from other tabs, such as being replaced by a newer version.
         if (worker.state === "activated") reloadPage();
-        // A newer version has replaced it.
-        if (worker.state === "redundant") update();
       });
     }
     worker.postMessage({ type: "SKIP_WAITING" });

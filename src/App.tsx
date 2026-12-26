@@ -414,7 +414,7 @@ function App() {
           </div>
         ) : undefined}
         {appUpdate.status === "available" && !openDialog ? (
-          <div className="absolute bottom-16 right-4">
+          <div className="absolute bottom-16 right-8">
             <AppUpdateNotice onUpdate={appUpdate.update} onClose={appUpdate.dismiss} />
           </div>
         ) : undefined}

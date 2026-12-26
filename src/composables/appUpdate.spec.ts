@@ -125,14 +125,19 @@ describe("newAppUpdate", () => {
     expect(reloadPage).toHaveBeenCalledTimes(1);
   });
 
-  test("should switch to the newer version when the requested one is replaced", () => {
+  test("should not reload again when another tab switches to a newer version later", () => {
     const { target, registration, reloadPage } = setup();
     const worker = registration.findAndInstall();
     target.update();
+    registration.waiting = null;
+    // The user may stay on the page by canceling this reload.
+    worker.changeState("activated");
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+
     const newer = registration.findAndInstall();
     worker.changeState("redundant");
-    expect(newer.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
     newer.changeState("activated");
+    expect(newer.postMessage).not.toHaveBeenCalled();
     expect(reloadPage).toHaveBeenCalledTimes(1);
   });
 
