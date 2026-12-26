@@ -813,7 +813,13 @@ function isExternalSyncOrigin(origin: string): boolean {
 // Delay certain seconds until disconnecting.
 // This would give enough time for remained file access such as sheet thumbnail creation.
 // Note: Disconnecting isn't essential for current workspace platforms: File System, Google Drive.
+// The one in memory is still used after this, so delaying would clear data of the next diagram.
 function disconnectFileAccessGracefully(fileAccess: FileAccess) {
+  if (fileAccess.name === "file-in-memory") {
+    fileAccess.disconnect();
+    return;
+  }
+
   setTimeout(() => {
     fileAccess.disconnect();
   }, 1000 * 60);

@@ -7,6 +7,7 @@ import { DIAGRAM_FILE_NAME } from "../utils/fileAccess";
 import { newSheetStore } from "../stores/sheets";
 import { newShapeStore } from "../stores/shapes";
 import { createShape, getCommonStruct } from "../shapes";
+import { newDiagramStore } from "../stores/diagram";
 import { Shape } from "../models";
 
 // The endpoint is derived from this when the module is loaded.
@@ -223,6 +224,43 @@ describe("usePersistence", () => {
       await cleaning;
     });
     expect(getRemoteMcpTarget()).toMatchObject({ ready: true, loadFailed: false });
+  });
+
+  test("should keep sheets in memory after opening the remote diagram or clearing the diagram", async () => {
+    const newWSChannel = vi.spyOn(websocketChannel, "newWSChannel");
+    vi.stubGlobal("confirm", () => true);
+    const { result, open, getIds } = await setup();
+    await act(async () => result.current.setWorkspaceType(""));
+    const waitLong = () => act(async () => void (await vi.advanceTimersByTimeAsync(120000)));
+    const openRemote = (id: string, sheetIds: string[]) => {
+      const doc = new Y.Doc();
+      newDiagramStore({ ydoc: doc }).patchEntity({ id });
+      newSheetStore({ ydoc: doc }).addEntities(sheetIds.map((id) => ({ id, findex: id, name: id })));
+      const { openDiagram } = newWSChannel.mock.lastCall![0];
+      return act(async () => openDiagram(Y.encodeStateAsUpdate(doc)));
+    };
+
+    await openRemote("remote1", ["a", "b"]);
+    act(() => result.current.shapeStore.addEntity(newShape("x")));
+    await result.current.assetAPI.saveAsset("asset1", new Blob(["1"]));
+    await open("b");
+    await waitLong();
+    await open("a");
+    expect(getIds()).toEqual(["x"]);
+    expect(await result.current.assetAPI.loadAsset("asset1")).toBeTruthy();
+
+    // Data of the previous diagram is discarded.
+    await openRemote("remote2", ["c", "d"]);
+    expect(await result.current.assetAPI.loadAsset("asset1")).toBeUndefined();
+
+    await result.current.assetAPI.saveAsset("asset2", new Blob(["2"]));
+    await act(async () => result.current.clearDiagram());
+    expect(await result.current.assetAPI.loadAsset("asset2")).toBeUndefined();
+    act(() => result.current.shapeStore.addEntity(newShape("y")));
+    await open("e");
+    await waitLong();
+    await open("new");
+    expect(getIds()).toEqual(["y"]);
   });
 
   test("should open a blank sheet after disconnecting the workspace that is unavailable", async () => {
