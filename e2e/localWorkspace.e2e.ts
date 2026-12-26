@@ -128,6 +128,89 @@ for (const action of ["click", "drag"]) {
   });
 }
 
+for (const missing of [false, true]) {
+  test(`should ${missing ? "warn" : "not warn"} when a dropped template ${missing ? "lacks" : "has"} its image`, async ({
+    page,
+  }) => {
+    await openLocalWorkspace(page, "source");
+    await dropImage(page, A);
+    let template = await exportAsTemplate(page, A);
+    if (missing) {
+      const embedded = /<image [^>]*href="data:[^>]*>/;
+      expect(template).toMatch(embedded);
+      template = template.replace(embedded, "");
+    }
+
+    await openLocalWorkspace(page, "folder");
+    const warnings = await watchText(page, "Failed to");
+    const dataTransfer = await page.evaluateHandle((svg) => {
+      const ret = new DataTransfer();
+      ret.items.add(new File([svg], "image.folly.svg", { type: "image/svg+xml" }));
+      return ret;
+    }, template);
+    // The top left of the image comes to where it's dropped.
+    const position = { clientX: C.x - 50, clientY: C.y - 50 };
+    await page.getByTestId("app-canvas").dispatchEvent("drop", { dataTransfer, ...position });
+
+    if (missing) {
+      await expect(page.getByText("Failed to load 1 asset file(s).")).toBeVisible();
+      return;
+    }
+    await expectRed(page, C);
+    await save(page);
+    expect(await warnings.evaluate((w) => w.count)).toBe(0);
+
+    await openLocalWorkspace(page, "folder");
+    await expectRed(page, C);
+  });
+}
+
+test("should wait for the icon being saved when its sheet is opened again", async ({ page }) => {
+  const name = "icon.svg";
+  const assetId = "s123456789012.svg";
+  await page.addInitScript((assetId) => {
+    const w = window as any;
+    const released = new Promise<void>((resolve) => (w.releaseIcon = resolve));
+    const { createWritable } = FileSystemFileHandle.prototype;
+    FileSystemFileHandle.prototype.createWritable = async function (...args) {
+      if (this.name === assetId) {
+        w.savingIcon = true;
+        await released;
+      }
+      return createWritable.apply(this, args);
+    };
+  }, assetId);
+  await openLocalWorkspace(page, "folder");
+  await addSheet(page);
+
+  await page.route("https://assets.no-mans-folly.com/shapes/aws/*", (route) => {
+    const headers = { "access-control-allow-origin": "*" };
+    const body = `<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><rect width="50" height="50" fill="#ff0000" /></svg>`;
+    return route.request().url().endsWith("/index.json")
+      ? route.fulfill({ headers, json: { [name]: assetId } })
+      : route.fulfill({ headers, contentType: "image/svg+xml", body });
+  });
+  await page.getByText("Icons", { exact: true }).click();
+  await page.getByRole("button", { name: "AWS" }).click();
+  const item = page.getByTitle(name);
+  await expect(item.locator("img")).toBeVisible();
+  const warnings = await watchText(page, "Failed to");
+  await item.click();
+  await page.waitForFunction(() => (window as any).savingIcon);
+
+  // Snapping lines and handles can be on its center.
+  const center = await getCanvasCenter(page);
+  const p = { x: center.x + 10, y: center.y + 10 };
+  await expectPainted(page, p);
+  await selectSheet(page, 1);
+  await expectPainted(page, p, false);
+  await selectSheet(page, 2);
+  await expectPainted(page, p);
+  await page.evaluate(() => (window as any).releaseIcon());
+  await expectRed(page, p);
+  expect(await warnings.evaluate((w) => w.count)).toBe(0);
+});
+
 async function openLocalWorkspace(page: Page, folderName: string) {
   await page.goto("/");
   await setPickedFolder(page, folderName);

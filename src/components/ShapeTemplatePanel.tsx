@@ -5,6 +5,7 @@ import { parseTemplateShapes } from "../shapes/utils/shapeTemplateUtil";
 import { AffineMatrix, getRectCenter } from "okageo";
 import { newShapeComposite } from "../composables/shapeComposite";
 import { duplicateShapes } from "../shapes/utils/duplicator";
+import { saveAndLoadAssets } from "../composables/states/appCanvas/utils/assets";
 import { getSymbolAssetMigrationInfo } from "../shapes/utils/symbol";
 
 const TEMPLATE_LIST = ["Flowchart", "Sequence", "Presentation", "Circuit", "Misc"];
@@ -25,44 +26,6 @@ export const ShapeTemplatePanel: React.FC = () => {
     });
   }, [sm]);
 
-  const saveTemplateAssets = useCallback(
-    async (assets: [string, Blob][]) => {
-      const smctx = getCtx();
-      const assetAPI = smctx.assetAPI;
-      const imageStore = smctx.getImageStore();
-      const unstored = assets.filter(([id]) => !imageStore.getImage(id));
-
-      // Every asset has to be reserved by "lazyLoadFromFile" before its shape is added.
-      // => Otherwise, adding the shape would try to load the file that hasn't been saved yet.
-      let saving: Promise<void> = Promise.resolve();
-      const promises = unstored.map(async ([id, blob]) => {
-        let saved = false;
-        const save = async () => {
-          await assetAPI.saveAsset(id, blob);
-          saved = true;
-        };
-        try {
-          await imageStore.lazyLoadFromFile(id, async () => {
-            // Save assets one by one, even when some of them fail.
-            const current = saving.then(save);
-            saving = current.catch(() => {});
-            await current;
-            return blob;
-          });
-        } catch (e) {
-          console.error(e);
-          smctx.showToastMessage(
-            saved
-              ? { text: "Failed to load asset files.", type: "warn" }
-              : { text: "Failed to save asset file.", type: "error" },
-          );
-        }
-      });
-      await Promise.all(promises);
-    },
-    [getCtx],
-  );
-
   const createTemplate = useCallback(
     async (url: string) => {
       const res = await fetch(url);
@@ -79,7 +42,7 @@ export const ShapeTemplatePanel: React.FC = () => {
           info[1],
         ]);
         // Save and load assets without waiting.
-        saveTemplateAssets(adjustedAssets);
+        saveAndLoadAssets(smctx, adjustedAssets);
       }
 
       const adjustedShapes = template.shapes.map((s) => {
@@ -100,7 +63,7 @@ export const ShapeTemplatePanel: React.FC = () => {
       );
       return duplicated;
     },
-    [getCtx, saveTemplateAssets],
+    [getCtx],
   );
 
   const handleIconDragStart = useCallback(
