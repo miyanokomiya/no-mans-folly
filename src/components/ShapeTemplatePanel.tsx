@@ -5,6 +5,7 @@ import { parseTemplateShapes } from "../shapes/utils/shapeTemplateUtil";
 import { AffineMatrix, getRectCenter } from "okageo";
 import { newShapeComposite } from "../composables/shapeComposite";
 import { duplicateShapes } from "../shapes/utils/duplicator";
+import { saveAndLoadAssets } from "../composables/states/appCanvas/utils/assets";
 import { getSymbolAssetMigrationInfo } from "../shapes/utils/symbol";
 
 const TEMPLATE_LIST = ["Flowchart", "Sequence", "Presentation", "Circuit", "Misc"];
@@ -25,36 +26,6 @@ export const ShapeTemplatePanel: React.FC = () => {
     });
   }, [sm]);
 
-  const saveTemplateAssets = useCallback(
-    async (assets: [string, Blob][]) => {
-      const smctx = getCtx();
-      const assetAPI = smctx.assetAPI;
-      const imageStore = smctx.getImageStore();
-      const unstored = assets.filter(([id]) => imageStore.getImage(id));
-      const saved: [string, Blob][] = [];
-
-      for (const [id, blob] of unstored) {
-        try {
-          await assetAPI.saveAsset(id, blob);
-          saved.push([id, blob]);
-        } catch (e) {
-          console.error(e);
-          smctx.showToastMessage({ text: "Failed to save asset file.", type: "error" });
-        }
-      }
-
-      for (const [id, blob] of saved) {
-        try {
-          await imageStore.loadFromFile(id, blob);
-        } catch (e) {
-          console.error(e);
-          smctx.showToastMessage({ text: "Failed to load asset files.", type: "warn" });
-        }
-      }
-    },
-    [getCtx],
-  );
-
   const createTemplate = useCallback(
     async (url: string) => {
       const res = await fetch(url);
@@ -70,8 +41,8 @@ export const ShapeTemplatePanel: React.FC = () => {
           symbolAssetMigrationInfo.assetIdMigrationMap.get(info[0]) ?? info[0],
           info[1],
         ]);
-        // Save assets asynchronously.
-        saveTemplateAssets(adjustedAssets);
+        // Save and load assets without waiting.
+        saveAndLoadAssets(smctx, adjustedAssets);
       }
 
       const adjustedShapes = template.shapes.map((s) => {
@@ -92,7 +63,7 @@ export const ShapeTemplatePanel: React.FC = () => {
       );
       return duplicated;
     },
-    [getCtx, saveTemplateAssets],
+    [getCtx],
   );
 
   const handleIconDragStart = useCallback(

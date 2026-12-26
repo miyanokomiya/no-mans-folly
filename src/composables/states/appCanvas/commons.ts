@@ -45,6 +45,7 @@ import { FOLLY_SVG_PREFIX, ShapeTemplateInfo, parseTemplateShapes } from "../../
 import { Shape } from "../../../models";
 import { newPanToShapeState } from "./panToShapeState";
 import { isFollySheetFileName } from "../../../utils/fileAccess";
+import { saveAndLoadAssets } from "./utils/assets";
 import { loadShapesFromSheetFile } from "../../workspaceFile";
 import { createNewTextShapeForDocument } from "./utils/text";
 import { duplicateShapes } from "../../../shapes/utils/duplicator";
@@ -547,6 +548,15 @@ async function pasteShapeTemplateInfoList(ctx: AppCanvasStateContext, templates:
 
   const symbolAssetMigrationInfo = await getSymbolAssetMigrationInfo(newShapes);
 
+  const assetMap = new Map<string, Blob>();
+  templates.forEach((t) => {
+    t.assets?.forEach(([id, blob]) => {
+      assetMap.set(symbolAssetMigrationInfo.assetIdMigrationMap.get(id) ?? id, blob);
+    });
+  });
+  // This has to be called before adding the shapes.
+  const assetPromise = saveAndLoadAssets(ctx, Array.from(assetMap));
+
   if (newShapes.length > 0) {
     const patchInfo = patchPipe(
       [
@@ -561,39 +571,7 @@ async function pasteShapeTemplateInfoList(ctx: AppCanvasStateContext, templates:
     ctx.multiSelectShapes(adjustedNewShapes.filter((s) => !s.parentId).map((s) => s.id));
   }
 
-  const imageStore = ctx.getImageStore();
-  const assetMap = new Map<string, Blob>();
-  templates.forEach((t) => {
-    t.assets?.forEach(([id, blob]) => {
-      const migratedId = symbolAssetMigrationInfo.assetIdMigrationMap.get(id) ?? id;
-      if (!imageStore.getImage(migratedId)) {
-        assetMap.set(migratedId, blob);
-      }
-    });
-  });
-  if (assetMap.size === 0) return;
-
-  const saved: [string, Blob][] = [];
-  for (const [id, blob] of assetMap) {
-    try {
-      await ctx.assetAPI.saveAsset(id, blob);
-      saved.push([id, blob]);
-    } catch (e) {
-      console.error(e);
-      ctx.showToastMessage({ text: "Failed to save asset file.", type: "error" });
-    }
-  }
-
-  // Try to load asset files.
-  // Show warning when something goes wrong, but keep going.
-  for (const [id, blob] of saved) {
-    try {
-      await imageStore.loadFromFile(id, blob);
-    } catch (e) {
-      console.error(e);
-      ctx.showToastMessage({ text: "Failed to load asset files.", type: "warn" });
-    }
-  }
+  await assetPromise;
 }
 
 export function handleCommonPointerDownLeftOnSingleSelection(

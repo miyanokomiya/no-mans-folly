@@ -42,30 +42,29 @@ export const ShapeLibraryPanel: React.FC = () => {
         const image = imageStore.getImage(id);
         if (!image) {
           // When the asset isn't yet stored, fetch and save it.
-          let blob: Blob;
+          let fetched = false;
+          let saved = false;
           try {
-            blob = await imageStore.lazyLoadFromFile(id, async () => {
+            // The image shouldn't be available until it's saved.
+            // => Otherwise, its file would be looked for too early after switching sheets or while exporting SVG.
+            await imageStore.lazyLoadFromFile(id, async () => {
               const res = await fetch(url);
-              return res.blob();
+              if (!res.ok) throw new Error(`Failed to fetch the icon: ${res.status}`);
+              const blob = await res.blob();
+              fetched = true;
+              await assetAPI.saveAsset(id, blob);
+              saved = true;
+              return blob;
             });
           } catch (e) {
             console.error(e);
-            imageStore.removeImage(id);
-            smctx.showToastMessage({ text: "Failed to load asset file.", type: "error" });
-            return;
-          }
-
-          try {
-            await assetAPI.saveAsset(id, blob);
-          } catch (e) {
-            console.error(e);
-            imageStore.removeImage(id);
-            smctx.showToastMessage({ text: "Failed to save asset file.", type: "error" });
+            const action = fetched && !saved ? "save" : "load";
+            smctx.showToastMessage({ text: `Failed to ${action} asset file.`, type: "error" });
           }
         }
       };
 
-      // Fetch, load and save the asset without waiting.
+      // Fetch, save and load the asset without waiting.
       loadAsset();
 
       // FIXME: Use original size of the icon rather than adjusting here.
