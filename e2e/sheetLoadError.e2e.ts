@@ -66,9 +66,48 @@ test("should keep the file of a sheet that can't be loaded, and load it by tryin
   });
 });
 
+test("should save changes of a sheet later when it couldn't be saved before another sheet opens", async ({
+  page,
+  baseURL,
+}) => {
+  // Avoid depending on external services such as Google APIs.
+  await page.route(
+    (url) => url.origin !== new URL(baseURL!).origin,
+    (route) => route.abort(),
+  );
+  await mockLocalFolder(page);
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Local folder" }).click();
+  await expect(page.getByText("Synched")).toBeVisible();
+
+  await page.getByRole("button", { name: "shapes" }).click();
+  await page.locator('[data-type="rectangle"]').click();
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Synched")).toBeVisible();
+  const url = page.url();
+  const [name] = await page.evaluate(() => (window as any).getSheetFileNames());
+  const original = await readFile(page, name);
+  await page.evaluate((name) => ((window as any).unwritableFile = name), name);
+
+  await page.locator('[data-type="star"]').click();
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Failed to sync")).toBeVisible();
+
+  await page.getByRole("button", { name: "Add Sheet" }).click();
+  await expect(page).not.toHaveURL(url);
+  await expect(page.getByText("Pending...")).toBeVisible();
+  expect(await readFile(page, name)).toEqual(original);
+
+  await page.evaluate(() => ((window as any).unwritableFile = undefined));
+  await page.getByText("Pending...").click();
+  await expect(page.getByText("Synched")).toBeVisible();
+  expect(await readFile(page, name)).not.toEqual(original);
+});
+
 /**
  * Uses the private file system of the browser as the local folder.
- * The app can't read the file whose name is set to "unreadableFile".
+ * The app can't read the file whose name is set to "unreadableFile", and can't save the one set to "unwritableFile".
  */
 async function mockLocalFolder(page: Page) {
   await page.addInitScript(() => {
@@ -89,6 +128,13 @@ async function mockLocalFolder(page: Page) {
     FileSystemFileHandle.prototype.getFile = function () {
       if (this.name === w.unreadableFile) return Promise.reject(new DOMException("Unreadable", "NotReadableError"));
       return getFile.call(this);
+    };
+    const createWritable = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = function (...args) {
+      if (w.unwritableFile && this.name.startsWith(w.unwritableFile)) {
+        return Promise.reject(new DOMException("Unwritable", "NoModificationAllowedError"));
+      }
+      return createWritable.apply(this, args);
     };
   });
 }

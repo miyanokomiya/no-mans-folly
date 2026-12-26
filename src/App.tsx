@@ -419,6 +419,7 @@ function App() {
           onClickFlush={flushSaveThrottles}
           onClickCleanSheet={handleCleanSheet}
           savePending={savePendingFlag}
+          mergePending={mergePending}
           saving={savingFlag}
           syncStatus={syncStatus}
           sheetLoadFailed={sheetLoadFailed}

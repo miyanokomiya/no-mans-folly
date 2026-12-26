@@ -18,6 +18,8 @@ interface Props {
   onClickFlush: () => void;
   onClickCleanSheet: () => void;
   savePending: boolean;
+  /** Set true when changes of sheets that aren't open haven't been saved. */
+  mergePending: boolean;
   saving: boolean;
   syncStatus: "ok" | "autherror" | "unknownerror";
   sheetLoadFailed?: boolean;
@@ -35,6 +37,7 @@ export const AppHeader: React.FC<Props> = ({
   onClickFlush,
   onClickCleanSheet,
   savePending,
+  mergePending,
   saving,
   syncStatus,
   sheetLoadFailed,
@@ -81,7 +84,7 @@ export const AppHeader: React.FC<Props> = ({
     if (workspaceType === "google" && syncStatus === "autherror") {
       return (
         <a className={baseClass + "bg-orange-500"} href={GOOGLE_AUTH_RETIEVAL_URL} target="_blank" rel="noreferrer">
-          Auth expired. Click here to open sign in page. Data will be synced on next update after auth recovered.
+          Auth expired. Click here to open sign in page. Data will be synced after auth recovered.
         </a>
       );
     }
@@ -90,7 +93,7 @@ export const AppHeader: React.FC<Props> = ({
       return <span className={baseClass + "bg-yellow-500"}>Saving...</span>;
     }
 
-    if (savePending) {
+    if (savePending || mergePending) {
       return (
         <button type="button" className={baseClass + "bg-yellow-500"} onClick={onClickFlush}>
           Pending...
@@ -99,7 +102,7 @@ export const AppHeader: React.FC<Props> = ({
     }
 
     return <span className={baseClass + "bg-lime-500"}>Synched</span>;
-  }, [onClickPopupButton, savePending, saving, ctrlS, syncStatus, workspaceType, onClickFlush]);
+  }, [onClickPopupButton, savePending, mergePending, saving, ctrlS, syncStatus, workspaceType, onClickFlush]);
 
   const handleClickOpen = useCallback(() => {
     setPopupedKey("");
@@ -151,7 +154,7 @@ export const AppHeader: React.FC<Props> = ({
       if (e.key === "s" && isCtrlOrMeta(e)) {
         e.preventDefault();
 
-        if (savePending) {
+        if (savePending || mergePending) {
           onClickFlush?.();
         } else if (syncStatus === "ok") {
           setCtrlS(true);
@@ -160,7 +163,7 @@ export const AppHeader: React.FC<Props> = ({
         }
       }
     },
-    [onClickPopupButton, onClickFlush, savePending, syncStatus],
+    [onClickPopupButton, onClickFlush, savePending, mergePending, syncStatus],
   );
   useGlobalKeydownEffect(handleKeyDown);
 
@@ -173,7 +176,8 @@ export const AppHeader: React.FC<Props> = ({
     return () => clearTimeout(timer);
   }, [ctrlS]);
 
-  const isWorkspaceStable = !saving && !savePending;
+  // Saving is retried while it fails. That shouldn't prevent the user from leaving the workspace.
+  const isWorkspaceStable = !saving && (!savePending || syncStatus !== "ok");
 
   const fileItems = useMemo(() => {
     if (workspaceType) {

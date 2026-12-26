@@ -200,16 +200,151 @@ describe("usePersistence", () => {
     await open("b");
     act(() => result.current.shapeStore.addEntity(newShape("remote")));
     setBroken();
-    vi.spyOn(fileAccess, "overwriteSheetDoc").mockRejectedValueOnce(new Error("full"));
+    const saveOriginal = fileAccess.overwriteSheetDoc;
+    const save = vi.spyOn(fileAccess, "overwriteSheetDoc").mockRejectedValue(new Error("full"));
     await act(async () => result.current.retryOpenSheet());
     await wait();
     expect(await readIds("b")).toEqual(["b_original"]);
     expect(result.current.mergePending).toBe(true);
 
+    save.mockImplementation(saveOriginal);
     await open("a");
     await wait();
     expect(await readIds("b")).toEqual(["b_original", "remote"]);
     expect(result.current.mergePending).toBe(false);
+  });
+
+  describe("when saving fails", () => {
+    async function setupOpened() {
+      const ret = await setup();
+      await ret.openWorkspace();
+      const { result, fileAccess } = ret;
+      const save = vi.spyOn(fileAccess, "overwriteSheetDoc");
+      const saveOriginal = save.getMockImplementation()!;
+      return {
+        ...ret,
+        save,
+        fail: () => save.mockRejectedValue(new Error("offline")),
+        recover: () => save.mockImplementation(saveOriginal),
+        add: (id: string) => act(() => result.current.shapeStore.addEntity(newShape(id))),
+      };
+    }
+
+    test("should save changes later when another sheet opens after the failure", async () => {
+      const { result, readIds, open, wait, getIds, fail, recover, add } = await setupOpened();
+      fail();
+      add("x");
+      await wait();
+      add("y");
+      await wait();
+      expect(result.current.syncStatus).toBe("unknownerror");
+      expect(result.current.mergePending).toBe(true);
+
+      await open("b");
+      await wait();
+      expect(await readIds("a")).toEqual(["a_original"]);
+      expect(result.current.mergePending).toBe(true);
+      expect(result.current.syncStatus).toBe("ok");
+
+      recover();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(60000)));
+      expect(await readIds("a")).toEqual(["a_original", "x", "y"]);
+      expect(await readIds("b")).toEqual(["b_original"]);
+      expect(result.current.mergePending).toBe(false);
+
+      await open("a");
+      expect(getIds()).toEqual(["a_original", "x", "y"]);
+    });
+
+    test("should keep changes when the save on opening another sheet fails", async () => {
+      const { readIds, open, wait, getIds, fail, recover, add } = await setupOpened();
+      fail();
+      add("x");
+      await open("b");
+      // The changes are available even while they can't be saved.
+      await open("a");
+      expect(getIds()).toEqual(["a_original", "x"]);
+      expect(await readIds("a")).toEqual(["a_original"]);
+
+      recover();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(60000)));
+      await wait();
+      expect(await readIds("a")).toEqual(["a_original", "x"]);
+    });
+
+    test("should save the open sheet again without waiting for the next change", async () => {
+      const { result, readIds, wait, save, fail, recover, add } = await setupOpened();
+      fail();
+      add("x");
+      await wait();
+      expect(result.current.savePending.sheet).toBe(true);
+      recover();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(60000)));
+      expect(await readIds("a")).toEqual(["a_original", "x"]);
+      expect(result.current.syncStatus).toBe("ok");
+      expect(result.current.savePending.sheet).toBe(false);
+      expect(result.current.mergePending).toBe(false);
+
+      save.mockClear();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(300000)));
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    test("should save the diagram again without waiting for the next change", async () => {
+      const { result, fileAccess, wait } = await setupOpened();
+      vi.spyOn(fileAccess, "overwriteDiagramDoc").mockRejectedValueOnce(new Error("offline"));
+      act(() => result.current.sheetStore.patchEntity("b", { name: "renamed" }));
+      await wait();
+      await wait();
+      const doc = new Y.Doc();
+      await fileAccess.openDoc(DIAGRAM_FILE_NAME, doc);
+      expect(newSheetStore({ ydoc: doc }).getEntity("b")?.name).toBe("renamed");
+      expect(result.current.savePending.diagram).toBe(false);
+    });
+
+    test("should not bring the previous content back to the sheet cleaned during the failing save", async () => {
+      const { result, fileAccess, readIds, open, wait, save, recover, add } = await setupOpened();
+      save.mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        throw new Error("offline");
+      });
+      add("x");
+      await act(async () => void (await vi.advanceTimersByTimeAsync(5100)));
+      recover();
+      await act(async () => {
+        const cleaning = result.current.cleanCurrentSheet();
+        await vi.advanceTimersByTimeAsync(5000);
+        await cleaning;
+      });
+      act(() => result.current.shapeStore.deleteEntities(["x"]));
+      await wait();
+      await open("b");
+      await open("a");
+      await wait();
+      expect(await readIds("a")).toEqual(["a_original"]);
+      const doc = new Y.Doc();
+      await fileAccess.openSheet("a", doc);
+      expect(doc.store.clients.size).toBe(1);
+    });
+
+    test("should stop saving to the previous workspace after it's disconnected", async () => {
+      const { result, fileAccess, fail, wait, save, add } = await setupOpened();
+      // Unlike the one in memory, actual workspaces lose their handles.
+      let connected = true;
+      vi.spyOn(fileAccess, "hasHandle").mockImplementation(() => connected);
+      vi.spyOn(fileAccess, "disconnect").mockImplementation(async () => void (connected = false));
+      fail();
+      add("x");
+      await wait();
+      await act(async () => {
+        await result.current.clearDiagram();
+        result.current.setWorkspaceType("");
+      });
+      await act(async () => void (await vi.advanceTimersByTimeAsync(130000)));
+      save.mockClear();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(300000)));
+      expect(save).not.toHaveBeenCalled();
+    });
   });
 
   test("should let AI clients read changes that aren't in the file yet, but not edit the sheet being cleaned", async () => {
