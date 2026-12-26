@@ -30,27 +30,35 @@ export const ShapeTemplatePanel: React.FC = () => {
       const smctx = getCtx();
       const assetAPI = smctx.assetAPI;
       const imageStore = smctx.getImageStore();
-      const unstored = assets.filter(([id]) => imageStore.getImage(id));
-      const saved: [string, Blob][] = [];
+      const unstored = assets.filter(([id]) => !imageStore.getImage(id));
 
-      for (const [id, blob] of unstored) {
-        try {
+      // Every asset has to be reserved by "lazyLoadFromFile" before its shape is added.
+      // => Otherwise, adding the shape would try to load the file that hasn't been saved yet.
+      let saving: Promise<void> = Promise.resolve();
+      const promises = unstored.map(async ([id, blob]) => {
+        let saved = false;
+        const save = async () => {
           await assetAPI.saveAsset(id, blob);
-          saved.push([id, blob]);
-        } catch (e) {
-          console.error(e);
-          smctx.showToastMessage({ text: "Failed to save asset file.", type: "error" });
-        }
-      }
-
-      for (const [id, blob] of saved) {
+          saved = true;
+        };
         try {
-          await imageStore.loadFromFile(id, blob);
+          await imageStore.lazyLoadFromFile(id, async () => {
+            // Save assets one by one, even when some of them fail.
+            const current = saving.then(save);
+            saving = current.catch(() => {});
+            await current;
+            return blob;
+          });
         } catch (e) {
           console.error(e);
-          smctx.showToastMessage({ text: "Failed to load asset files.", type: "warn" });
+          smctx.showToastMessage(
+            saved
+              ? { text: "Failed to load asset files.", type: "warn" }
+              : { text: "Failed to save asset file.", type: "error" },
+          );
         }
-      }
+      });
+      await Promise.all(promises);
     },
     [getCtx],
   );
@@ -70,7 +78,7 @@ export const ShapeTemplatePanel: React.FC = () => {
           symbolAssetMigrationInfo.assetIdMigrationMap.get(info[0]) ?? info[0],
           info[1],
         ]);
-        // Save assets asynchronously.
+        // Save and load assets without waiting.
         saveTemplateAssets(adjustedAssets);
       }
 

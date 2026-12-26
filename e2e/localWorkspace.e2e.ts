@@ -1,4 +1,5 @@
-import { expect, Page, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { expect, JSHandle, Locator, Page, test } from "@playwright/test";
 import { FakeServices, newFakeServices } from "../fakes/services.ts";
 import {
   addRectangle,
@@ -7,9 +8,11 @@ import {
   expectPainted,
   expectRed,
   expectWorkspaceOpen,
+  getColor,
   joinRoom,
   leaveRoom,
   openSaveDialog,
+  Point,
   save,
   selectSheet,
   startWithoutWorkspace,
@@ -88,6 +91,43 @@ test("should merge the diagram into the folder that has another version of it", 
   }
 });
 
+for (const action of ["click", "drag"]) {
+  test(`should save images of the template inserted by ${action}`, async ({ page }) => {
+    await openLocalWorkspace(page, "source");
+    await dropImage(page, A);
+    const template = await exportAsTemplate(page, A);
+
+    // This folder doesn't have the image yet.
+    await openLocalWorkspace(page, "folder");
+    const warnings = await watchText(page, "Failed to");
+    const item = await openTemplate(page, template);
+    // Clicking the template inserts it at the center of the canvas.
+    const p = action === "click" ? await getCanvasCenter(page) : C;
+    if (action === "click") {
+      await item.click();
+    } else {
+      await item.hover();
+      await page.mouse.down();
+      await page.mouse.move(p.x, p.y, { steps: 10 });
+      // The template follows the pointer only after it's fetched. Snapping lines can be on its center.
+      await expect
+        .poll(async () => {
+          await page.mouse.move(p.x + 1, p.y);
+          await page.mouse.move(p.x, p.y);
+          return (await getColor(page, { x: p.x + 20, y: p.y + 20 }))[0];
+        })
+        .toBe(255);
+      await page.mouse.up();
+    }
+    await expectRed(page, p);
+    await save(page);
+    expect(await warnings.evaluate((w) => w.count)).toBe(0);
+
+    await openLocalWorkspace(page, "folder");
+    await expectRed(page, p);
+  });
+}
+
 async function openLocalWorkspace(page: Page, folderName: string) {
   await page.goto("/");
   await setPickedFolder(page, folderName);
@@ -120,4 +160,50 @@ async function mockLocalFolders(page: Page) {
     };
     w.copyFolder = async (from: string, to: string) => copy(await getFolder(from), await getFolder(to));
   });
+}
+
+/** The shape at the point should be selected. */
+async function exportAsTemplate(page: Page, p: Point): Promise<string> {
+  await page.mouse.click(p.x, p.y, { button: "right" });
+  await page.getByText("Export selected shapes as").click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByText("Folly SVG", { exact: true }).click(),
+  ]);
+  return readFileSync(await download.path(), "utf8");
+}
+
+/** Lets the template be the only one in the panel. */
+async function openTemplate(page: Page, svg: string): Promise<Locator> {
+  const name = "image.folly.svg";
+  await page.route("https://assets.no-mans-folly.com/templates/misc/*", (route) => {
+    const headers = { "access-control-allow-origin": "*" };
+    return route.request().url().endsWith("/index.json")
+      ? route.fulfill({ headers, json: { [name]: "image.svg" } })
+      : route.fulfill({ headers, contentType: "image/svg+xml", body: svg });
+  });
+  await page.getByText("Templates", { exact: true }).click();
+  await page.getByRole("button", { name: "Misc" }).click();
+  const item = page.getByTitle(name);
+  // It isn't available until its thumbnail is loaded.
+  await expect(item.locator("img")).toBeVisible();
+  return item;
+}
+
+async function getCanvasCenter(page: Page): Promise<Point> {
+  const { x, y, width, height } = (await page.getByTestId("app-canvas").boundingBox())!;
+  return { x: x + width / 2, y: y + height / 2 };
+}
+
+/** Counts frames in which the text is displayed from now on. */
+function watchText(page: Page, text: string): Promise<JSHandle<{ count: number }>> {
+  return page.evaluateHandle((text) => {
+    const ret = { count: 0 };
+    const check = () => {
+      if (document.body.innerText.includes(text)) ret.count++;
+      requestAnimationFrame(check);
+    };
+    check();
+    return ret;
+  }, text);
 }

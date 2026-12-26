@@ -67,9 +67,14 @@ export function newImageStore(option?: Option) {
 
   async function lazyLoadFromFile<T extends File | Blob>(assetId: string, loadFn: () => Promise<T>): Promise<T> {
     processing.add(assetId);
-    const file = await loadFn();
-    await loadFromFile(assetId, file);
-    return file;
+    try {
+      const file = await loadFn();
+      await loadFromFile(assetId, file);
+      return file;
+    } finally {
+      // Let the image be loaded again when something goes wrong.
+      processing.delete(assetId);
+    }
   }
 
   /**
