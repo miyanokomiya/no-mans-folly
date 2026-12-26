@@ -6,7 +6,7 @@ import { SheetStore, newSheetStore } from "../stores/sheets";
 import { LayerStore, newLayerStore } from "../stores/layers";
 import { ShapeStore, newShapeStore } from "../stores/shapes";
 import { DocumentStore, newDocumentStore } from "../stores/documents";
-import { FileAccess } from "../utils/fileAccess";
+import { DIAGRAM_FILE_NAME, FileAccess } from "../utils/fileAccess";
 import { newKeyedQueue } from "../utils/stateful/keyedQueue";
 import { newLeveledThrottle } from "../utils/stateful/throttle";
 import { COLORS } from "../utils/color";
@@ -30,6 +30,8 @@ import { i18n } from "../i18n";
 const INDEXEDDB_DIAGRAM_KEY = "test-project-diagram";
 // This has to be different from external ones so that the updates are saved.
 const HELD_UPDATE_ORIGIN = "held-update";
+// This isn't a target of undo, unlike updates having no origin.
+const WORKSPACE_MERGE_ORIGIN = "workspace-merge";
 const SYNC_THROTTLE_INTERVALS = [5000, 20000, 40000, 60000];
 
 const { indexedDBMode } = newFeatureFlags();
@@ -56,6 +58,8 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
   // The latest sheet requested to open. Older requests in progress should be discarded.
   const sheetRequestRef = useRef<{ sheetId: string } | undefined>(undefined);
+  // Updates of sheets that aren't open, received while the diagram is being saved to a workspace.
+  const updatesDuringSaveRef = useRef<{ sheetId: string; update: Uint8Array }[] | undefined>(undefined);
   // Different processes can save the same sheet.
   const [sheetSaveQueue] = useState(() => newKeyedQueue());
 
@@ -570,60 +574,97 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
    *
    * When the target workspace is empty, save current diagram there.
    * When the target workspace has data, merge current diagram to it and save merged diagram there.
+   *
+   * The workspace opens only after everything is saved there.
+   * When this throws an error, current diagram stays as it is and files in the workspace don't lose their content.
+   * Returns false when no workspace is chosen.
    */
-  const saveToWorkspace = useCallback(async () => {
-    await flushSaveThrottles();
+  const saveToWorkspace = useCallback(
+    async (nextWorkspaceType: string): Promise<boolean> => {
+      if (!(await fileAccess.openDirectory())) return false;
 
-    try {
-      const result = await fileAccess.openDirectory();
-      setSyncStatus("ok");
-      if (!result) return;
-    } catch (e) {
-      handleSyncError(e);
-      console.error("Failed to open directory", e);
-      return;
-    }
+      const sheetRequest = sheetRequestRef.current;
+      const docs: Y.Doc[] = [];
+      const loadFile = async (load: (doc: Y.Doc) => Promise<true | undefined>) => {
+        const doc = new Y.Doc();
+        docs.push(doc);
+        if (!(await load(doc))) throw new Error("Failed to load the file");
+        return doc;
+      };
+      const assertSaved = (result: true | undefined) => {
+        if (!result) throw new Error("Failed to save the file");
+      };
 
-    // Merge and save all sheets
-    try {
-      for (const sheet of diagramStores.sheetStore.getEntities()) {
-        if (sheet.id === getSheetId(sheetDoc)) {
-          await fileAccess.overwriteSheetDoc(sheet.id, sheetDoc);
-        } else {
-          const doc = new Y.Doc();
-          await fileInMemoryAccess.openSheet(sheet.id, doc);
-          await fileAccess.overwriteSheetDoc(sheet.id, doc);
-          doc.destroy();
+      updatesDuringSaveRef.current = [];
+      try {
+        await flushSaveThrottles();
+        await sheetSaveQueue.settle();
+
+        // Load all files before saving any of them, so that nothing changes when some of them are unavailable.
+        const savedDiagram = await loadFile((doc) => fileAccess.openDoc(DIAGRAM_FILE_NAME, doc));
+        const savedSheets = new Map<string, Y.Doc>();
+        for (const { id } of diagramStores.sheetStore.getEntities()) {
+          savedSheets.set(id, await loadFile((doc) => fileAccess.openSheet(id, doc)));
         }
+
+        // Merge and save all sheets
+        for (const [id, doc] of savedSheets) {
+          if (id === getSheetId(sheetDoc)) {
+            Y.applyUpdate(doc, Y.encodeStateAsUpdate(sheetDoc));
+          } else {
+            await fileInMemoryAccess.openSheet(id, doc);
+          }
+          assertSaved(await fileAccess.overwriteSheetDoc(id, doc));
+        }
+
+        // Merge and save all assets
+        for (const [name, data] of fileInMemoryAccess.assetMap) {
+          await fileAccess.saveAsset(name, data);
+        }
+
+        // Merge and save the diagram
+        Y.applyUpdate(savedDiagram, Y.encodeStateAsUpdate(diagramDoc));
+        assertSaved(await fileAccess.overwriteDiagramDoc(savedDiagram));
+
+        // Docs in this scope are no longer open. The ones open now haven't been merged.
+        if (sheetRequestRef.current !== sheetRequest) throw new Error("Another sheet has opened");
+
+        const savedSheet = savedSheets.get(getSheetId(sheetDoc));
+        if (savedSheet) Y.applyUpdate(sheetDoc, Y.encodeStateAsUpdate(savedSheet), WORKSPACE_MERGE_ORIGIN);
+        Y.applyUpdate(diagramDoc, Y.encodeStateAsUpdate(savedDiagram), WORKSPACE_MERGE_ORIGIN);
+      } catch (e) {
+        updatesDuringSaveRef.current = undefined;
+        throw e;
+      } finally {
+        docs.forEach((doc) => doc.destroy());
       }
-    } catch (e) {
-      handleSyncError(e);
-      console.error("Failed to sync sheet", e);
-    }
 
-    // Merge and save all assets
-    try {
-      for (const [name, data] of fileInMemoryAccess.assetMap) {
-        await fileAccess.saveAsset(name, data);
-      }
-    } catch (e) {
-      handleSyncError(e);
-      console.error("Failed to sync asset", e);
-    }
-
-    fileInMemoryAccess.disconnect();
-    setFileInMemoryAccess(newFileInMemoryAccess());
-
-    // Merge and save the diagram
-    try {
-      await fileAccess.reopenDiagram(diagramDoc);
-      await fileAccess.overwriteDiagramDoc(diagramDoc);
       setSyncStatus("ok");
-    } catch (e) {
-      handleSyncError(e);
-      console.error("Failed to sync diagram", e);
-    }
-  }, [flushSaveThrottles, fileInMemoryAccess, fileAccess, handleSyncError, diagramDoc, sheetDoc, diagramStores]);
+      setFileInMemoryAccess(newFileInMemoryAccess());
+      setWorkspaceType(nextWorkspaceType);
+      return true;
+    },
+    [flushSaveThrottles, sheetSaveQueue, fileInMemoryAccess, fileAccess, diagramDoc, sheetDoc, diagramStores],
+  );
+
+  // Changes made while saving to the workspace may not be in its files yet.
+  useEffect(() => {
+    const updates = updatesDuringSaveRef.current;
+    if (!workspaceType || !updates) return;
+
+    updatesDuringSaveRef.current = undefined;
+    updates.forEach(({ sheetId, update }) => sheetUpdateMerger.add(sheetId, update));
+    saveSheetUpdateThrottle(getSheetId(sheetDoc));
+    saveDiagramUpdateThrottle();
+  }, [workspaceType, sheetUpdateMerger, saveSheetUpdateThrottle, saveDiagramUpdateThrottle, sheetDoc]);
+
+  const saveReceivedSheetUpdate = useCallback(
+    (sheetId: string, update: Uint8Array) => {
+      updatesDuringSaveRef.current?.push({ sheetId, update });
+      sheetUpdateMerger.add(sheetId, update);
+    },
+    [sheetUpdateMerger],
+  );
 
   useEffect(() => {
     const bc = newWSChannel({
@@ -635,7 +676,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       skipSheetSave: () => saveSheetUpdateThrottle.clear(true),
       loadSheet: loadIndependentSheet,
       openDiagram: openRemoteDiagram,
-      saveSheet: sheetUpdateMerger.add,
+      saveSheet: saveReceivedSheetUpdate,
       assetAPI,
     });
     return () => {
@@ -649,7 +690,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     saveSheetUpdateThrottle,
     loadIndependentSheet,
     openRemoteDiagram,
-    sheetUpdateMerger,
+    saveReceivedSheetUpdate,
     assetAPI,
   ]);
 

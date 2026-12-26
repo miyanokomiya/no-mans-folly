@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as Y from "yjs";
 import { newFileInMemoryAccess } from "../composables/fileInMemoryAccess";
+import { DIAGRAM_FILE_NAME } from "../utils/fileAccess";
 import { newSheetStore } from "../stores/sheets";
 import { newShapeStore } from "../stores/shapes";
 import { createShape, getCommonStruct } from "../shapes";
@@ -11,7 +12,8 @@ import { Shape } from "../models";
 vi.stubEnv("API_HOST", "http://localhost/");
 const { usePersistence } = await import("./persistence");
 const { getRemoteMcpTarget } = await import("../composables/realtime/remoteMcpTarget");
-const { WS_UPDATE_ORIGIN } = await import("../composables/realtime/websocketChannel");
+const websocketChannel = await import("../composables/realtime/websocketChannel");
+const { WS_UPDATE_ORIGIN } = websocketChannel;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -218,5 +220,147 @@ describe("usePersistence", () => {
     await act(async () => result.current.clearDiagram());
     expect(result.current.sheetLoadFailed).toBe(false);
     expect(result.current.ready).toBe(true);
+  });
+
+  describe("saveToWorkspace", () => {
+    /** Starts with a copy of the diagram in the workspace. The content of its sheets hasn't been loaded. */
+    async function setupCopy() {
+      const context = await setup();
+      const { result, fileAccess } = context;
+      const diagramDoc = new Y.Doc();
+      await fileAccess.openDoc(DIAGRAM_FILE_NAME, diagramDoc);
+      await act(async () => result.current.setWorkspaceType(""));
+      await act(async () => result.current.initDiagram(Y.encodeStateAsUpdate(diagramDoc)));
+      expect(context.getIds()).toEqual([]);
+      // Choosing a folder shouldn't clear it.
+      const openDirectory = vi.spyOn(fileAccess, "openDirectory").mockResolvedValue(true);
+      return {
+        ...context,
+        openDirectory,
+        add: (id: string) => act(() => result.current.shapeStore.addEntity(newShape(id))),
+        save: () => act(async () => await result.current.saveToWorkspace("local")),
+      };
+    }
+
+    test("should merge all sheets into existing files", async () => {
+      const { result, readIds, open, wait, getIds, add, save } = await setupCopy();
+      add("x");
+      expect(await save()).toBe(true);
+      expect(result.current.workspaceType).toBe("local");
+      expect(await readIds("a")).toEqual(["a_original", "x"]);
+      // This has never been opened.
+      expect(await readIds("b")).toEqual(["b_original"]);
+      expect(getIds()).toEqual(["a_original", "x"]);
+
+      // Shapes of the file aren't targets of undo.
+      act(() => void result.current.undoManager.undo());
+      expect(getIds()).toEqual(["a_original"]);
+      expect(result.current.undoManager.canUndo()).toBe(false);
+      add("y");
+      await wait();
+      expect(await readIds("a")).toEqual(["a_original", "y"]);
+      await open("b");
+      expect(getIds()).toEqual(["b_original"]);
+    });
+
+    test("should merge changes of a sheet that isn't open now", async () => {
+      const { readIds, open, add, save } = await setupCopy();
+      await open("b");
+      add("x");
+      await open("a");
+      expect(await save()).toBe(true);
+      expect(await readIds("a")).toEqual(["a_original"]);
+      expect(await readIds("b")).toEqual(["b_original", "x"]);
+    });
+
+    test("should save everything to an empty workspace", async () => {
+      const { result, fileAccess, readIds, add, save } = await setupCopy();
+      await fileAccess.disconnect();
+      add("x");
+      expect(await save()).toBe(true);
+      expect(await readIds("a")).toEqual(["x"]);
+      const diagramDoc = new Y.Doc();
+      await fileAccess.openDoc(DIAGRAM_FILE_NAME, diagramDoc);
+      expect(newSheetStore({ ydoc: diagramDoc }).getEntities()).toEqual(result.current.sheetStore.getEntities());
+    });
+
+    test("should change no file and keep current diagram when a file can't be loaded", async () => {
+      const { result, fileAccess, readIds, open, setBroken, wait, getIds, add, save } = await setupCopy();
+      const saveSheet = vi.spyOn(fileAccess, "overwriteSheetDoc");
+      const saveDiagram = vi.spyOn(fileAccess, "overwriteDiagramDoc");
+      add("x");
+
+      setBroken("b");
+      await expect(save()).rejects.toThrow("unreadable");
+      setBroken();
+      vi.spyOn(fileAccess, "openDoc").mockRejectedValueOnce(new Error("unreadable diagram"));
+      await expect(save()).rejects.toThrow("unreadable diagram");
+
+      expect(result.current.workspaceType).toBe("");
+      add("y");
+      await wait();
+      expect(saveSheet).not.toHaveBeenCalled();
+      expect(saveDiagram).not.toHaveBeenCalled();
+      await open("b");
+      await open("a");
+      expect(getIds()).toEqual(["x", "y"]);
+
+      expect(await save()).toBe(true);
+      expect(await readIds("a")).toEqual(["a_original", "x", "y"]);
+      expect(await readIds("b")).toEqual(["b_original"]);
+    });
+
+    test("should keep current diagram when a file can't be saved", async () => {
+      const { result, fileAccess, readIds, open, getIds, add, save } = await setupCopy();
+      await open("b");
+      add("x");
+      await open("a");
+      vi.spyOn(fileAccess, "overwriteSheetDoc").mockResolvedValueOnce(true).mockResolvedValueOnce(undefined);
+      await expect(save()).rejects.toThrow();
+      expect(result.current.workspaceType).toBe("");
+      await open("b");
+      expect(getIds()).toEqual(["x"]);
+      expect(await save()).toBe(true);
+      expect(await readIds("b")).toEqual(["b_original", "x"]);
+    });
+
+    test("should not open the workspace when no folder is chosen", async () => {
+      const { result, fileAccess, openDirectory, wait, getIds, add, save } = await setupCopy();
+      const saveSheet = vi.spyOn(fileAccess, "overwriteSheetDoc");
+      openDirectory.mockResolvedValue(undefined);
+      add("x");
+      expect(await save()).toBe(false);
+      await wait();
+      expect(result.current.workspaceType).toBe("");
+      expect(getIds()).toEqual(["x"]);
+      expect(saveSheet).not.toHaveBeenCalled();
+    });
+
+    test("should save changes made while saving to the workspace", async () => {
+      const newWSChannel = vi.spyOn(websocketChannel, "newWSChannel");
+      const { result, fileAccess, readIds, wait, getIds, add } = await setupCopy();
+      const { saveSheet: receive } = newWSChannel.mock.lastCall![0];
+      let finish = () => {};
+      vi.spyOn(fileAccess, "overwriteDiagramDoc").mockImplementationOnce(
+        () => new Promise((r) => (finish = () => r(true))),
+      );
+      let saving: Promise<boolean> | undefined;
+      await act(async () => void (saving = result.current.saveToWorkspace("local")));
+      expect(await readIds("b")).toEqual(["b_original"]);
+
+      // Both sheets have already been saved.
+      add("x");
+      const remote = new Y.Doc();
+      newShapeStore({ ydoc: remote }).addEntity(newShape("remote"));
+      act(() => receive("b", Y.encodeStateAsUpdate(remote)));
+      await act(async () => {
+        finish();
+        await saving;
+      });
+      expect(getIds()).toEqual(["a_original", "x"]);
+      await wait();
+      expect(await readIds("a")).toEqual(["a_original", "x"]);
+      expect(await readIds("b")).toEqual(["b_original", "remote"]);
+    });
   });
 });

@@ -32,12 +32,14 @@ import "./i18n";
 import { createAppUndoManager } from "./hooks/undoManager";
 import { newThrottle } from "./utils/stateful/throttle";
 import { useWebsocketClient } from "./hooks/realtimeHooks";
+import { useTranslation } from "react-i18next";
 import { useLocalMcpSheetRequests } from "./hooks/localMcpSheets";
 import { useRemoteMcpHandler } from "./hooks/remoteMcp";
 
 const USER_SETTING_KEY = "userSetting";
 
 function App() {
+  const { t } = useTranslation();
   const [fileAccess, setFileAccess] = useState<FileAccess>(() => newFileAccess());
   const { indexedDBMode } = newFeatureFlags();
   const websocketKind = useWebsocketClient()?.kind;
@@ -231,6 +233,9 @@ function App() {
     }
   }, [fileAccess, exportAccess]);
 
+  // Unlike opening a workspace, the workspace isn't active until everything is saved there.
+  const [savingWorkspaceType, setSavingWorkspaceType] = useState("");
+
   const handleFolderSelect = useCallback(async (): Promise<boolean> => {
     switch (workspaceActionType) {
       case "open": {
@@ -238,15 +243,28 @@ function App() {
         return result;
       }
       case "save":
-        await saveToWorkspace();
-        return true;
+        try {
+          return await saveToWorkspace(savingWorkspaceType);
+        } catch (e) {
+          console.error("Failed to save to the workspace", e);
+          pushToastMessage({ text: t("save_to_workspace_error"), type: "error" });
+          return false;
+        }
       case "export":
         await handleExportWorkspaceToAnother();
         return true;
       default:
         return false;
     }
-  }, [workspaceActionType, openDiagramFromWorkspace, saveToWorkspace, handleExportWorkspaceToAnother]);
+  }, [
+    workspaceActionType,
+    openDiagramFromWorkspace,
+    saveToWorkspace,
+    savingWorkspaceType,
+    handleExportWorkspaceToAnother,
+    pushToastMessage,
+    t,
+  ]);
 
   const resetSelectFolderEffect = useEffectOnce(() => {
     (async () => {
@@ -267,11 +285,17 @@ function App() {
   }, true);
 
   const handleLocalFolderSelect = useCallback(async () => {
+    if (switchingWorkspaceRef.current) return;
+
     if (workspaceActionType === "export") {
       setExportAccess(newFileAccess());
     } else {
       setFileAccess(newFileAccess());
-      setWorkspaceType("local");
+      if (workspaceActionType === "save") {
+        setSavingWorkspaceType("local");
+      } else {
+        setWorkspaceType("local");
+      }
     }
 
     resetSelectFolderEffect();
@@ -279,11 +303,17 @@ function App() {
 
   const handleGoogleFolderSelect = useCallback(
     (folder: GoogleDriveFolder, token: string) => {
+      if (switchingWorkspaceRef.current) return;
+
       if (workspaceActionType === "export") {
         setExportAccess(newDriveAccess({ folderId: folder.id, token }));
       } else {
         setFileAccess(newDriveAccess({ folderId: folder.id, token }));
-        setWorkspaceType("google");
+        if (workspaceActionType === "save") {
+          setSavingWorkspaceType("google");
+        } else {
+          setWorkspaceType("google");
+        }
       }
 
       resetSelectFolderEffect();

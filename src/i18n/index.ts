@@ -24,6 +24,9 @@ const en = {
     clear: "Clear",
     options: "Options",
 
+    save_to_workspace_error:
+      "The diagram couldn't be saved to the workspace, so the workspace hasn't opened. The diagram is still here, and nothing in the folder was lost.",
+
     sheet_load_error: {
       title: "This sheet couldn't be loaded",
       description: "Its file is left as it is. You can edit this sheet after it's loaded.",
@@ -344,6 +347,9 @@ const ja: TranslationResource = {
     cancel: "キャンセル",
     clear: "クリア",
     options: "設定",
+
+    save_to_workspace_error:
+      "ワークスペースに保存できなかったため、ワークスペースを開きませんでした。現在の図とフォルダ内のデータは失われていません。",
 
     sheet_load_error: {
       title: "シートを読み込めませんでした",
