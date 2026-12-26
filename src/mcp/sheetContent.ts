@@ -35,7 +35,15 @@ import { generateUuid } from "../utils/random";
 import { mapFilter, mapReduce, patchPipe } from "../utils/commons";
 import { createStrokeStyle, getStrokeWidth } from "../utils/strokeStyle";
 import { flatTree } from "../utils/tree";
-import { type BoardCardSummary, createBoard, isPlacedByBoard, type NewBoardInput, summarizeBoardCard } from "./board";
+import {
+  type BoardCardSummary,
+  type BoardUpdateInput,
+  createBoard,
+  getBoardUpdateInfo,
+  isPlacedByBoard,
+  type NewBoardInput,
+  summarizeBoardCard,
+} from "./board";
 import {
   type ConnectorInput,
   createConnector,
@@ -909,6 +917,79 @@ export async function updateTableInSheet(
 }
 
 /**
+ * Adds columns, lanes and cards to a board, moves its cards, and returns the update to send to the app.
+ */
+export async function updateBoardInSheet(
+  ydoc: Y.Doc,
+  measureText: MeasureText,
+  input: BoardUpdateInput,
+): Promise<{
+  update: Uint8Array;
+  id: string;
+  bounds: Bounds;
+  shapeIds: { [ref: string]: string };
+  /** Bounds of new shapes by "ref", and moved cards by ID */
+  boardBounds: { [key: string]: Bounds };
+  /** Bounds of shapes outside the board moved by layouts */
+  movedBounds?: { [id: string]: Bounds };
+  /** Connectors following shapes in the board */
+  connectors: ConnectorSummary[];
+}> {
+  const shapeStore = newShapeStore({ ydoc });
+  const documentStore = newDocumentStore({ ydoc });
+  try {
+    const shapeComposite = shapeStore.shapeComposite;
+    const movedIds = (input.moveCards ?? []).map((c) => c.id);
+    [input.id, ...movedIds].forEach((id) => assertEditable(shapeComposite, id));
+    const { add, update, docs, shapeIds } = getBoardUpdateInfo(shapeComposite, input);
+
+    // Text has to be measured with the width settled by the board, and then the board has to be arranged again.
+    const arranged = getNextShapeComposite(shapeComposite, getPatchInfoByLayouts(shapeComposite, { add, update }));
+    const docMap = { ...documentStore.getDocMap(), ...docs };
+    const resizedIds = movedIds.filter((id) => !hasSameTextWidth(shapeComposite.shapeMap[id], arranged.shapeMap[id]));
+    const fitPatch: { [id: string]: Partial<Shape> } = {};
+    await Promise.all(
+      [...add.map((s) => s.id), ...resizedIds].map(async (id) => {
+        if (docMap[id]) fitPatch[id] = (await getPatchToFitText(arranged.shapeMap[id], docMap[id], measureText)) ?? {};
+      }),
+    );
+    const patchInfo = avoidIconLabels(
+      shapeComposite,
+      getPatchInfoByLayouts(shapeComposite, {
+        add: add.map((s) => ({ ...s, ...fitPatch[s.id] })),
+        update: Object.fromEntries(Object.entries(update).map(([id, patch]) => [id, { ...patch, ...fitPatch[id] }])),
+      }),
+    );
+
+    const stateVector = Y.encodeStateVector(ydoc);
+    ydoc.transact(() => {
+      shapeStore.addEntities(patchInfo.add ?? []);
+      shapeStore.patchEntities(patchInfo.update ?? {});
+      documentStore.patchDocs(docs);
+    });
+
+    const latest = shapeStore.shapeComposite;
+    const getBounds = (id: string) => getRoundedBounds(latest, latest.shapeMap[id]);
+    return {
+      update: Y.encodeStateAsUpdate(ydoc, stateVector),
+      id: input.id,
+      bounds: getBounds(input.id),
+      shapeIds,
+      boardBounds: Object.fromEntries(
+        [...Object.entries(shapeIds), ...movedIds.map((id) => [id, id])].map(([key, id]) => [key, getBounds(id)]),
+      ),
+      movedBounds: getMovedBounds(shapeComposite, latest, new Set([input.id])),
+      connectors: Object.keys(patchInfo.update ?? {})
+        .filter((id) => isLineShape(latest.shapeMap[id]))
+        .map((id) => getConnectorSummary(latest, id)),
+    };
+  } finally {
+    shapeStore.dispose();
+    documentStore.dispose();
+  }
+}
+
+/**
  * Returns IDs of lines connected to the table or its contents.
  * The same ID appears twice when both ends are connected.
  */
@@ -1106,6 +1187,11 @@ function hasSameTextArea(a: Shape, b?: Shape): boolean {
   return (
     round(rectA?.width ?? 0) === round(rectB?.width ?? 0) && round(rectA?.height ?? 0) === round(rectB?.height ?? 0)
   );
+}
+
+function hasSameTextWidth(a: Shape, b: Shape): boolean {
+  const [rectA, rectB] = [a, b].map((s) => getTextRangeRect(getCommonStruct, s));
+  return round(rectA?.width ?? 0) === round(rectB?.width ?? 0);
 }
 
 function getRoundedBounds(shapeComposite: ShapeComposite, shape: Shape): Bounds {

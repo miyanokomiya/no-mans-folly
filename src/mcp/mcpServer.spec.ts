@@ -131,8 +131,25 @@ describe("newMcpServer", () => {
     ]) {
       expect((await call("add_shapes", args)).error).toContain('Unrecognized key: "unknown"');
     }
+    const ends = { from: { ref: "a", side: "top" }, to: { x: 1, y: 1 } };
+    expect((await call("add_shapes", { connectors: [ends] })).error).toContain(
+      "Both ends must be a string, or a point",
+    );
     expect((await call("read_sheet", {})).shapes).toEqual([]);
     expect((await call("read_sheet", { unknown: 1 })).error).toContain('Unrecognized key: "unknown"');
+  });
+
+  test("should create a board and update it", async () => {
+    const call = await setup();
+    const columns = [{ ref: "todo", title: "To do" }, { ref: "done" }];
+    const { shapeIds } = await call("add_shapes", {
+      boards: [{ ref: "b", x: 0, y: 0, columns, cards: [{ ref: "c", column: "todo", text: "a" }] }],
+    });
+    expect((await call("update_board", { id: shapeIds.b })).error).toContain("Nothing to update");
+    const res = await call("update_board", { id: shapeIds.b, moveCards: [{ id: shapeIds.c, column: shapeIds.done }] });
+    expect(res.boardBounds[shapeIds.c].x).toBeGreaterThan(300);
+    const { shapes } = await call("read_sheet", {});
+    expect(shapes.at(-1)).toMatchObject({ id: shapeIds.c, columnId: shapeIds.done, text: "a" });
   });
 
   test("should return the image of the sheet", async () => {

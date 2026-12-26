@@ -9,8 +9,14 @@ import { createShape, getCommonStruct } from "../shapes";
 import type { BoardCardShape } from "../shapes/board/boardCard";
 import { newDocumentStore } from "../stores/documents";
 import { newShapeStore } from "../stores/shapes";
-import type { NewBoardInput } from "./board";
-import { addShapesToSheet, deleteShapesFromSheet, summarizeSheet, updateShapesInSheet } from "./sheetContent";
+import type { BoardUpdateInput, NewBoardInput } from "./board";
+import {
+  addShapesToSheet,
+  deleteShapesFromSheet,
+  summarizeSheet,
+  updateBoardInSheet,
+  updateShapesInSheet,
+} from "./sheetContent";
 
 /**
  * Regards each letter as a square of 10.
@@ -272,5 +278,189 @@ describe("creating boards", () => {
     ).rejects.toThrow("the whole group, table, tree or board can");
     expect(shapeStore.getEntities()).toEqual([]);
     expect(Y.encodeStateVector(doc)).toEqual(Y.encodeStateVector(new Y.Doc()));
+  });
+});
+
+describe("updating boards", () => {
+  function setupUpdate() {
+    const ret = setup();
+    const { doc, shapeStore } = ret;
+    const updateBoard = (input: Omit<BoardUpdateInput, "id">, id = "board") =>
+      updateBoardInSheet(doc, measureText, { id, ...input });
+    const getOrder = (type: string) =>
+      summarizeSheet(doc, 0, 100)
+        .shapes.filter((s) => s.type === type)
+        .map((s) => s.text ?? s.id);
+    const getCell = (columnId: string, laneId = "") =>
+      newBoardHandler({ getShapeComposite: () => shapeStore.shapeComposite, boardId: "board" })
+        .getCardsInColumnLane(columnId, laneId)
+        .map((c) => c.id);
+    return { ...ret, updateBoard, getOrder, getCell };
+  }
+
+  test("should add columns, lanes and cards at the specified positions", async () => {
+    const { read, updateBoard, getOrder, getCell } = setupUpdate();
+    const { shapeIds, boardBounds, bounds } = await updateBoard({
+      addColumns: [
+        { ref: "last", title: "Last" },
+        { ref: "review", title: "Review", before: "done" },
+        { ref: "test", title: "Test", before: "review", fill: "#ff0000" },
+      ],
+      addLanes: [{ ref: "top", title: "Top", before: "lane" }],
+      addCards: [
+        { ref: "a", column: "todo", text: "A" },
+        { ref: "b", before: "card1", text: "B" },
+        { ref: "c", column: "review", lane: "top", text: "a".repeat(500) },
+        { ref: "d", before: "c" },
+        { ref: "e", before: "card0" },
+      ],
+    });
+    expect(getOrder("board_column")).toEqual(["To do", "In progress", "Test", "Review", "Done", "Last"]);
+    expect(getOrder("board_lane")).toEqual(["Top", "lane"]);
+    expect(getCell("todo")).toEqual([shapeIds.b, "card1", shapeIds.a]);
+    expect(getCell("todo", "lane")).toEqual([shapeIds.e, "card0"]);
+    expect(getCell(shapeIds.review, shapeIds.top)).toEqual([shapeIds.d, shapeIds.c]);
+    expect(read(shapeIds.test)).toMatchObject({ fill: "#ff0000" });
+
+    expect(bounds).toEqual(read("board")!.bounds);
+    expect(bounds.width).toBe(6 * 320 + 40);
+    expect(Object.keys(boardBounds)).toEqual(Object.keys(shapeIds));
+    expect(boardBounds.c).toEqual(read(shapeIds.c)!.bounds);
+    expect(boardBounds.c.height).toBeGreaterThan(200);
+  });
+
+  test("should move cards between columns and lanes, and change their order", async () => {
+    const { read, updateBoard, getCell } = setupUpdate();
+    const { boardBounds } = await updateBoard({ moveCards: [{ id: "card2", column: "done", lane: "lane" }] });
+    expect(getCell("done", "lane")).toEqual(["card2"]);
+    expect(boardBounds).toEqual({ card2: read("card2")!.bounds });
+    // The lane is kept unless it's specified.
+    await updateBoard({ moveCards: [{ id: "card0", column: "done" }] });
+    expect(getCell("done", "lane")).toEqual(["card2", "card0"]);
+    await updateBoard({ moveCards: [{ id: "card0", before: "card2" }] });
+    expect(getCell("done", "lane")).toEqual(["card0", "card2"]);
+    await updateBoard({ moveCards: [{ id: "card0", lane: null }] });
+    expect(getCell("done")).toEqual(["card0"]);
+    await updateBoard({
+      moveCards: [
+        { id: "card2", before: "card1" },
+        { id: "card0", before: "card2" },
+      ],
+    });
+    expect(getCell("todo")).toEqual(["card0", "card2", "card1"]);
+    expect(read("card2")!.bounds.y).toBe(read("card0")!.bounds.y + 80);
+  });
+
+  test("should fit moved cards to columns having other widths", async () => {
+    const { shapeStore, read, update, updateBoard } = setupUpdate();
+    await update([{ id: "card2", text: "a".repeat(100) }]);
+    const { height } = read("card2")!.bounds;
+    shapeStore.patchEntity("done", { width: 150 } as Partial<Shape>);
+    await updateBoard({ moveCards: [{ id: "card2", column: "done" }] });
+    expect(read("card2")!.bounds.width).toBe(110);
+    expect(read("card2")!.bounds.height).toBeGreaterThan(height + 20);
+  });
+
+  test("should repair the order of duplicated boards", async () => {
+    const { shapeStore, updateBoard, getOrder, getCell } = setupUpdate();
+    // The app puts all duplicated shapes in front of others in the sheet.
+    const ids = ["todo", "doing", "done", "lane", "card0", "card1", "card2"];
+    shapeStore.patchEntities(Object.fromEntries(ids.map((id, i) => [id, { findex: `a${i + 3}` }])));
+    const getHandler = () => newBoardHandler({ getShapeComposite: () => shapeStore.shapeComposite, boardId: "board" });
+    expect(() => getHandler().generateNewCardFindex()).toThrow();
+
+    const { shapeIds, boardBounds } = await updateBoard({
+      addColumns: [{ ref: "last", title: "Last" }],
+      addLanes: [{ ref: "bottom", title: "Bottom" }],
+      addCards: [{ ref: "a", column: "todo" }],
+      moveCards: [{ id: "card2", column: "done" }],
+    });
+    expect(Object.keys(boardBounds)).toEqual([...Object.keys(shapeIds), "card2"]);
+    expect(getOrder("board_column")).toEqual(["To do", "In progress", "Done", "Last"]);
+    expect(getOrder("board_lane")).toEqual(["lane", "Bottom"]);
+    expect(getCell("todo")).toEqual(["card1", shapeIds.a]);
+    expect(getCell("todo", "lane")).toEqual(["card0"]);
+    expect(getCell("done")).toEqual(["card2"]);
+    // The app can add entities as well.
+    expect(getHandler().generateNewColumnFindex() < "a1").toBe(true);
+    expect(getHandler().generateNewLaneFindex() < "a2").toBe(true);
+    expect(getHandler().generateNewCardFindex() < "a3").toBe(true);
+  });
+
+  test("should return connectors following cards, and shapes moved by the layout having the board", async () => {
+    const { doc, read, updateBoard } = setupUpdate();
+    const { shapeIds, connectors } = await addShapesToSheet(doc, measureText, {
+      shapes: [{ ref: "a", type: "rectangle", width: 100, height: 50 }],
+      connectors: [{ from: "card2", to: { x: 0, y: -100 } }],
+      layouts: [{ ref: "l", x: 0, y: 0, direction: "row", members: ["board", "a"] }],
+    });
+    const res = await updateBoard({ addColumns: [{ ref: "new" }], moveCards: [{ id: "card2", column: "done" }] });
+    expect(res.connectors.map((c) => c.id)).toEqual([connectors[0].id]);
+    expect(Object.keys(res.movedBounds!).sort()).toEqual([shapeIds.a, shapeIds.l].sort());
+    expect(read(shapeIds.a)!.bounds.x).toBe(res.bounds.width + 20);
+  });
+
+  test("should throw and leave the doc as it is when the input is invalid", async () => {
+    const { doc, shapeStore, updateBoard } = setupUpdate();
+    shapeStore.patchEntity("card1", { locked: true });
+    const src = Y.encodeStateVector(doc);
+    for (const [input, message] of [
+      [{ addCards: [{ column: "unknown" }] }, "Column not found"],
+      [{ addCards: [{ column: "todo", lane: "todo" }] }, "Lane not found"],
+      [{ addCards: [{}] }, "Specify the column"],
+      [{ addCards: [{ column: "done", before: "card0" }] }, "same column and lane"],
+      [{ addColumns: [{ ref: "todo" }] }, "must be unique"],
+      [{ addColumns: [{ ref: "a", before: "lane" }] }, "Column not found"],
+      [{ moveCards: [{ id: "unknown" }] }, "not found"],
+      [{ moveCards: [{ id: "todo" }] }, "Card not found"],
+      [{ moveCards: [{ id: "card0", before: "card0" }] }, "before themselves"],
+      [{ moveCards: [{ id: "card0" }, { id: "card0" }] }, "only once"],
+      [{ moveCards: [{ id: "card1", column: "done" }] }, "locked"],
+    ] as [Omit<BoardUpdateInput, "id">, string][]) {
+      await expect(updateBoard(input)).rejects.toThrow(message);
+    }
+    await expect(updateBoard({ addColumns: [{ ref: "a" }] }, "todo")).rejects.toThrow("isn't a board");
+    expect(Y.encodeStateVector(doc)).toEqual(src);
+  });
+
+  test("should restore moved cards when it's undone", async () => {
+    const { doc, shapeStore } = setupUpdate();
+    const aiDoc = new Y.Doc();
+    Y.applyUpdate(aiDoc, Y.encodeStateAsUpdate(doc));
+    const undoManager = newLocalMcpUndoManager([shapeStore.getScope(), newDocumentStore({ ydoc: doc }).getScope()]);
+    const src = shapeStore.getEntities();
+    const { update } = await updateBoardInSheet(aiDoc, measureText, {
+      id: "board",
+      addCards: [{ column: "done", text: "a" }],
+      moveCards: [{ id: "card0", column: "done", lane: null }],
+    });
+    Y.applyUpdate(doc, update, LOCAL_MCP_UPDATE_ORIGIN);
+    expect(shapeStore.getEntity("card0")).toMatchObject({ columnId: "done", laneId: "" });
+    undoManager.undo();
+    expect(shapeStore.getEntities()).toEqual(src);
+  });
+
+  test("should keep cards that the user put in a column or a lane when it's undone", async () => {
+    const { doc, shapeStore, updateBoard, getCell } = setupUpdate();
+    const aiDoc = new Y.Doc();
+    Y.applyUpdate(aiDoc, Y.encodeStateAsUpdate(doc));
+    const undoManager = newLocalMcpUndoManager([shapeStore.getScope(), newDocumentStore({ ydoc: doc }).getScope()]);
+    const { update, shapeIds } = await updateBoardInSheet(aiDoc, measureText, {
+      id: "board",
+      addColumns: [{ ref: "column" }],
+      addLanes: [{ ref: "lane2" }],
+    });
+    Y.applyUpdate(doc, update, LOCAL_MCP_UPDATE_ORIGIN);
+    shapeStore.patchEntity("card1", { columnId: shapeIds.column } as Partial<BoardCardShape>);
+    shapeStore.patchEntity("card2", { laneId: shapeIds.lane2 } as Partial<BoardCardShape>);
+
+    undoManager.undo();
+    expect(shapeStore.getEntity(shapeIds.column)).toBe(undefined);
+    expect(getCell("doing")).toEqual(["card2"]);
+    // Irrelevant deletion doesn't affect the card without any column.
+    deleteShapesFromSheet(doc, ["card0"]);
+    expect(shapeStore.getEntity("card1")).toBeTruthy();
+    await updateBoard({ moveCards: [{ id: "card1", column: "doing" }] });
+    expect(getCell("doing")).toEqual(["card2", "card1"]);
   });
 });

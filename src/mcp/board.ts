@@ -8,7 +8,7 @@ import { isBoardColumnShape } from "../shapes/board/boardColumn";
 import { isBoardLaneShape } from "../shapes/board/boardLane";
 import { isBoardRootShape } from "../shapes/board/boardRoot";
 import { createFillStyle } from "../utils/fillStyle";
-import { generateNKeysBetween } from "../utils/findex";
+import { generateKeyBetweenAllowSame, generateNKeysBetween } from "../utils/findex";
 import { generateUuid } from "../utils/random";
 import { createStrokeStyle } from "../utils/strokeStyle";
 import { getStrokePatch, parsePaint, type StrokeInput } from "./style";
@@ -49,6 +49,21 @@ export type NewBoardInput = BoardStyleInput & {
 export type BoardCardSummary = {
   columnId?: string;
   laneId?: string;
+};
+
+/** "before" is "ref" or ID of the entity next to it. */
+type BoardPositionInput = { before?: string };
+
+/**
+ * "ref" and ID are available to specify columns, lanes and cards.
+ */
+export type BoardUpdateInput = {
+  id: string;
+  addColumns?: (NewBoardSectionInput & BoardPositionInput)[];
+  addLanes?: (NewBoardSectionInput & BoardPositionInput)[];
+  addCards?: (Omit<NewBoardCardInput, "column"> & BoardPositionInput & { column?: string })[];
+  /** "lane" is null to move the card out of lanes. */
+  moveCards?: (BoardPositionInput & { id: string; column?: string; lane?: string | null })[];
 };
 
 /**
@@ -111,6 +126,140 @@ export async function createBoard(
 
   const shapes = [root, ...columnShapes, ...laneShapes, ...cardShapes];
   return { shapes: await arrangeNewBoard(shapes, docs, measureText), docs, refs };
+}
+
+/**
+ * The layout logic should be applied to returned values.
+ * New columns, lanes and cards can be referred to by following ones.
+ */
+export function getBoardUpdateInfo(
+  shapeComposite: ShapeComposite,
+  input: BoardUpdateInput,
+): {
+  add: Shape[];
+  update: { [id: string]: Partial<Shape> };
+  docs: { [id: string]: DocOutput };
+  shapeIds: { [ref: string]: string };
+} {
+  const root = shapeComposite.shapeMap[input.id];
+  if (!root || !isBoardRootShape(root)) throw new Error(`This shape isn't a board: ${input.id}`);
+
+  const add: Shape[] = [];
+  const moved = new Set<string>();
+  const docs: { [id: string]: DocOutput } = {};
+  const shapeIds: { [ref: string]: string } = {};
+  // These are always in the order of the arrangement.
+  const children = shapeComposite.mergedShapeTreeMap[root.id].children.map((c) => shapeComposite.shapeMap[c.id]);
+  const [columns, columnPatch] = settleFindex<Shape>("column", children.filter(isBoardColumnShape));
+  const [lanes, lanePatch] = settleFindex<Shape>("lane", children.filter(isBoardLaneShape));
+  const [cards, cardPatch] = settleFindex("card", children.filter(isBoardCardShape));
+  const update: { [id: string]: Partial<BoardCardShape> } = { ...columnPatch, ...lanePatch, ...cardPatch };
+
+  function find<T extends Shape>(list: T[], key: string, label: string): T {
+    const id = Object.hasOwn(shapeIds, key) ? shapeIds[key] : key;
+    const ret = list.find((s) => s.id === id);
+    if (!ret) throw new Error(`${label} not found in the board: ${key}`);
+    return ret;
+  }
+
+  function register(ref: string | undefined, shape: Shape, doc: DocOutput) {
+    if (ref !== undefined) {
+      if (Object.hasOwn(shapeIds, ref) || shapeComposite.shapeMap[ref]) {
+        throw new Error(`"ref" must be unique and differ from existing shape IDs: ${ref}`);
+      }
+      shapeIds[ref] = shape.id;
+    }
+    add.push(shape);
+    docs[shape.id] = doc;
+  }
+
+  /** "siblings" have to be in order. The end is the default position. */
+  function getFindexBefore(type: keyof typeof BOARD_FINDEX_RANGES, siblings: Shape[], next?: Shape): string {
+    const [from, to] = BOARD_FINDEX_RANGES[type];
+    const index = next ? siblings.indexOf(next) : siblings.length;
+    return generateKeyBetweenAllowSame(siblings[index - 1]?.findex ?? from, next?.findex ?? to);
+  }
+
+  function addSection(type: "column" | "lane", list: Shape[], section: NewBoardSectionInput & BoardPositionInput) {
+    const next =
+      section.before === undefined ? undefined : find(list, section.before, type === "column" ? "Column" : "Lane");
+    const shape = createShape(getCommonStruct, `board_${type}`, {
+      ...getBaseAttributes(section, getFindexBefore(type, list, next)),
+      parentId: root.id,
+    });
+    register(section.ref, shape, createDoc(section.title ?? "", {}, {}));
+    list.splice(next ? list.indexOf(next) : list.length, 0, shape);
+  }
+  input.addColumns?.forEach((section) => addSection("column", columns, section));
+  input.addLanes?.forEach((section) => addSection("lane", lanes, section));
+
+  /** Cards in missing lanes are arranged as ones without any lane. */
+  const getLaneId = (card: BoardCardShape) => (lanes.some((l) => l.id === card.laneId) ? card.laneId : "");
+
+  function getCardPosition(
+    { column, lane, before }: BoardPositionInput & { column?: string; lane?: string | null },
+    current?: BoardCardShape,
+  ): Pick<BoardCardShape, "columnId" | "laneId" | "findex"> {
+    const next = before === undefined ? undefined : find(cards, before, "Card");
+    const base = next ?? current;
+    const columnId = column === undefined ? base?.columnId : find(columns, column, "Column").id;
+    if (!columns.some((c) => c.id === columnId)) throw new Error("Specify the column that the card belongs to.");
+    // Empty strings represent no lane in the app.
+    const laneId = lane ? find(lanes, lane, "Lane").id : lane !== undefined || !base ? "" : getLaneId(base);
+    if (next && (next.columnId !== columnId || getLaneId(next) !== laneId)) {
+      throw new Error(`"before" must be a card in the same column and lane: ${before}`);
+    }
+    const siblings = cards.filter((c) => c.columnId === columnId && getLaneId(c) === laneId);
+    return { columnId: columnId!, laneId, findex: getFindexBefore("card", siblings, next) };
+  }
+
+  function insertCard(card: BoardCardShape) {
+    const index = cards.findIndex((c) => c.findex > card.findex);
+    cards.splice(index < 0 ? cards.length : index, 0, card);
+  }
+
+  input.addCards?.forEach((card) => {
+    const { findex, ...cell } = getCardPosition(card);
+    const shape = createShape<BoardCardShape>(getCommonStruct, "board_card", {
+      ...getBaseAttributes(card, findex),
+      parentId: root.id,
+      ...cell,
+    });
+    register(card.ref, shape, createDoc(card.text ?? "", getInlineAttributes(card), getBlockAttributes(card)));
+    insertCard(shape);
+  });
+
+  input.moveCards?.forEach(({ id, ...position }) => {
+    if (position.before === id) throw new Error(`Cards can't be placed before themselves: ${id}`);
+    const card = cards.find((c) => c.id === id);
+    if (!card || !shapeComposite.shapeMap[id]) throw new Error(`Card not found in the board: ${id}`);
+    if (moved.has(id)) throw new Error(`Each card can be moved only once in a call: ${id}`);
+
+    moved.add(id);
+    cards.splice(cards.indexOf(card), 1);
+    update[id] = getCardPosition(position, card);
+    insertCard({ ...card, ...update[id] });
+  });
+
+  return { add, update, docs, shapeIds };
+}
+
+/**
+ * Boards duplicated or pasted in the app have "findex" out of the ranges, and nothing can be inserted properly.
+ * This assigns proper values in the same order.
+ */
+function settleFindex<T extends Shape>(
+  type: keyof typeof BOARD_FINDEX_RANGES,
+  shapes: T[],
+): [shapes: T[], patch: { [id: string]: { findex: string } }] {
+  const [from, to] = BOARD_FINDEX_RANGES[type];
+  if (shapes.every((s) => from < s.findex && s.findex < to)) return [shapes, {}];
+
+  const findexes = generateNKeysBetween(from, to, shapes.length);
+  return [
+    shapes.map((s, i) => ({ ...s, findex: findexes[i] })),
+    Object.fromEntries(shapes.map((s, i) => [s.id, { findex: findexes[i] }])),
+  ];
 }
 
 /**

@@ -1,6 +1,7 @@
 import { EntityPatchInfo, Shape } from "../models";
 import { refreshShapeRelations } from "../shapes";
 import { AlignBoxShape, isAlignBoxShape } from "../shapes/align/alignBox";
+import { isBoardCardShape } from "../shapes/board/boardCard";
 import { isLineShape, LineShape } from "../shapes/line";
 import { isTableShape } from "../shapes/table/table";
 import { isObjectEmpty, mapEach, mapFilter, mergeMap, patchPipe, toList } from "../utils/commons";
@@ -91,7 +92,7 @@ export function getPatchInfoByLayouts(
 ): EntityPatchInfo<Shape> {
   const updatedCompositeBeforeDelete = getNextShapeComposite(shapeComposite, patchInfo);
   const shouldDeleteIds = updatedCompositeBeforeDelete.shapes
-    .filter((s) => updatedCompositeBeforeDelete.shouldDelete(s))
+    .filter((s) => updatedCompositeBeforeDelete.shouldDelete(s) && !isOrphanBoardCard(shapeComposite, s.id))
     .map((s) => s.id);
   const updatedComposite =
     shouldDeleteIds.length > 0
@@ -149,6 +150,15 @@ export function getPatchInfoByLayouts(
     update,
     delete: adjustedPatchInfo.delete,
   };
+}
+
+/**
+ * Cards can lose their column without being deleted by "Undo AI edit" or other users in the room.
+ * They shouldn't disappear because of irrelevant changes.
+ */
+function isOrphanBoardCard(shapeComposite: ShapeComposite, id: string): boolean {
+  const shape = shapeComposite.shapeMap[id];
+  return !!shape && isBoardCardShape(shape) && shapeComposite.shouldDelete(shape);
 }
 
 /**

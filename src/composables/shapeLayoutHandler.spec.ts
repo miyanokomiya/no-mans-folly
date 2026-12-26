@@ -190,6 +190,16 @@ describe("getPatchInfoByLayouts", () => {
     expect(result2.delete).toEqual([card0.id]);
   });
 
+  test("should keep cards that have already lost their column", () => {
+    const shapeComposite = newShapeComposite({
+      shapes: [root, column1, card0, lane0],
+      getStruct: getCommonStruct,
+    });
+    expect(getPatchInfoByLayouts(shapeComposite, { delete: [lane0.id] }).delete).toEqual([lane0.id]);
+    expect(getPatchInfoByLayouts(shapeComposite, { delete: [column1.id] }).delete).toEqual([column1.id]);
+    expect(getPatchInfoByLayouts(shapeComposite, { delete: [card0.id] }).delete).toEqual([card0.id]);
+  });
+
   test("should delete update when it's deleted", () => {
     const shapeComposite = newShapeComposite({
       shapes: [root, column0, card0],

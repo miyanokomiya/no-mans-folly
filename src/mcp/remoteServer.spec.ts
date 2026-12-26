@@ -113,6 +113,7 @@ describe("newRemoteMcpServer", () => {
       ["add_shapes", { shapes: [rectangle] }],
       ["update_shapes", { shapes: [{ id: "a", x: 1 }] }],
       ["update_table", { id: "a", deleteRows: [0] }],
+      ["update_board", { id: "a", moveCards: [{ id: "b" }] }],
       ["delete_shapes", { ids: ["a"] }],
       ["add_sheet", { name: "a" }],
     ] as const) {
@@ -138,6 +139,7 @@ describe("newRemoteMcpServer", () => {
       add_shapes: { shapes: [rectangle] },
       update_shapes: { shapes: [{ id: "a", x: 1 }] },
       update_table: { id: "a", deleteRows: [0] },
+      update_board: { id: "a", moveCards: [{ id: "b" }] },
       delete_shapes: { ids: ["a"] },
     };
     expect(editing.toSorted()).toEqual(Object.keys(args).toSorted());

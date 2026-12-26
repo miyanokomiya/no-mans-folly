@@ -104,7 +104,7 @@
     {
       "name": "read_sheet",
       "title": "Read a sheet",
-      "description": "Read shapes in a sheet from back to front. Lines have from and to when they are connected to other shapes, and path is their vertices. Children have parentId. e.g. members of a group, labels of a connector. Tables have rows, which are texts of all cells including the header rows, and fills, which are colored cells. Members of layouts (align_box) and trees are in the order of the arrangement, and nodes of a tree have treeParentId. Boards (board_root) contain columns, lanes and cards. Cards have columnId, and laneId when they are in a lane. Columns are in order from left, lanes from top, and cards from top in each column and lane. Images of cloud services have icon, which is its name. An icon with a label is a group of an image and a text. Use the ID of the image to connect, move, update, delete or lay out the whole icon. fromRow and toRow are the rows that lines are connected to. textParts are returned when the text has two or more styles, in the same format as the input, and styledCells are such cells and lists in tables. Other styles of cells aren't returned. textIssue is returned when a label doesn't fit its shape: broken_word means a word is split across lines, and overflow means the text is taller than its area. suggestedBounds is enough for the label and shares the center with the current bounds, but it can overlap neighbors. When nextOffset is returned, more shapes remain.",
+      "description": "Read shapes in a sheet from back to front. Lines have from and to when they are connected to other shapes, and path is their vertices. Children have parentId. e.g. members of a group, labels of a connector. Tables have rows, which are texts of all cells including the header rows, and fills, which are colored cells. Members of layouts (align_box) and trees are in the order of the arrangement, and nodes of a tree have treeParentId. Boards (board_root) contain columns, lanes and cards. Cards have columnId, and laneId when they are in a lane. Columns are in order from left, lanes from top, and cards from top in each column and lane. Images of cloud services have icon, which is its name. An icon with a label is a group of an image and a text. Use the ID of the image to connect, move, update, delete or lay out the whole icon. fromRow and toRow are the rows that lines are connected to. textParts are returned when the text has two or more styles, and can be used as text of the input, and styledCells are such cells and lists in tables. Other styles of cells aren't returned. textIssue is returned when a label doesn't fit its shape: broken_word means a word is split across lines, and overflow means the text is taller than its area. suggestedBounds is enough for the label and shares the center with the current bounds, but it can overlap neighbors. When nextOffset is returned, more shapes remain.",
       "inputSchema": {
         "type": "object",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2085,7 +2085,7 @@
     {
       "name": "update_shapes",
       "title": "Update shapes, connectors and layouts",
-      "description": "Update shapes including texts, icons, connectors and layouts in the open sheet. For icons, x and y are of the icon itself, one of width and height is enough, text and its styles are for the label, and boundsWithLabel is returned as well. movedBounds of icons include their label. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts or fitText adjust shapes. Members of layouts and tree nodes other than the root can't be moved by x and y, and sizes of all tree nodes depend on their text. Change members of the layout instead. Boards can be moved but not resized, and their columns, lanes and cards can be neither. movedBounds are bounds of other shapes moved by layouts and trees, and boards resized. It doesn't have columns, lanes and cards moved by their board, so read the sheet again for them. textIssues lists changed shapes whose label doesn't fit, with suggestedBounds enough for it regardless of neighbors. connectors are ones updated by this call, including ones following shapes. Shapes locked by the user can't be updated, and their parents can't be moved or resized.",
+      "description": "Update shapes including texts, icons, connectors and layouts in the open sheet. For icons, x and y are of the icon itself, one of width and height is enough, text and its styles are for the label, and boundsWithLabel is returned as well. movedBounds of icons include their label. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts or fitText adjust shapes. Members of layouts and tree nodes other than the root can't be moved by x and y, and sizes of all tree nodes depend on their text. Change members of the layout instead. Boards can be moved but not resized, and their columns, lanes and cards can be neither. Use update_board to move cards. movedBounds are bounds of other shapes moved by layouts and trees, and boards resized. It doesn't have columns, lanes and cards moved by their board, so read the sheet again for them. textIssues lists changed shapes whose label doesn't fit, with suggestedBounds enough for it regardless of neighbors. connectors are ones updated by this call, including ones following shapes. Shapes locked by the user can't be updated, and their parents can't be moved or resized.",
       "inputSchema": {
         "type": "object",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3290,9 +3290,298 @@
       }
     },
     {
+      "name": "update_board",
+      "title": "Add to a board and move its cards",
+      "description": "Add columns, lanes and cards to an existing board (board_root) in the open sheet, and move its cards. They are applied in this order: addColumns, addLanes, addCards and moveCards, so that later ones can refer to new columns, lanes and cards by ref. Returns bounds of the board, boardBounds, which are bounds of new shapes and moved cards, connectors following them, and movedBounds, which are bounds of other shapes moved by the layout having the board. Other columns, lanes and cards can move as well. Use update_shapes to change text and colors, and delete_shapes to delete columns, lanes and cards.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "sheetId": {
+            "type": "string",
+            "description": "ID of the sheet that is open now. The call fails when another sheet is open"
+          },
+          "id": {
+            "type": "string",
+            "description": "ID of the board"
+          },
+          "addColumns": {
+            "default": [],
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Unique in this call"
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 10000
+                },
+                "fill": {
+                  "type": "string",
+                  "pattern": "^(none|#[0-9a-fA-F]{6})$",
+                  "description": "Color as \"#rrggbb\", or \"none\""
+                },
+                "stroke": {
+                  "type": "string",
+                  "pattern": "^(none|#[0-9a-fA-F]{6})$",
+                  "description": "Color as \"#rrggbb\", or \"none\""
+                },
+                "before": {
+                  "description": "ID or ref of a column. The right end by default",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ref"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "addLanes": {
+            "default": [],
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Unique in this call"
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 10000
+                },
+                "fill": {
+                  "type": "string",
+                  "pattern": "^(none|#[0-9a-fA-F]{6})$",
+                  "description": "Color as \"#rrggbb\", or \"none\""
+                },
+                "stroke": {
+                  "type": "string",
+                  "pattern": "^(none|#[0-9a-fA-F]{6})$",
+                  "description": "Color as \"#rrggbb\", or \"none\""
+                },
+                "before": {
+                  "description": "ID or ref of a lane. The bottom by default",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ref"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "addCards": {
+            "default": [],
+            "maxItems": 300,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "column": {
+                  "description": "ID or ref. By default, that of the card specified by before. Required without it",
+                  "type": "string"
+                },
+                "lane": {
+                  "description": "ID or ref. By default, that of the card specified by before, or no lane",
+                  "type": "string"
+                },
+                "before": {
+                  "description": "ID or ref of a card in the same column and lane. The bottom by default",
+                  "type": "string"
+                },
+                "text": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 10000
+                    },
+                    {
+                      "maxItems": 500,
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 10000
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string",
+                                "maxLength": 10000
+                              },
+                              "fontSize": {
+                                "description": "14 by default",
+                                "type": "number",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "bold": {
+                                "type": "boolean"
+                              },
+                              "italic": {
+                                "type": "boolean"
+                              },
+                              "underline": {
+                                "type": "boolean"
+                              },
+                              "strike": {
+                                "type": "boolean"
+                              },
+                              "textColor": {
+                                "description": "\"#rrggbb\"",
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$"
+                              },
+                              "list": {
+                                "description": "Makes each line an item. Markers are drawn by the app, so don't write them in the text. continued is for lines without markers in the item above",
+                                "type": "string",
+                                "enum": [
+                                  "bullet",
+                                  "ordered",
+                                  "continued",
+                                  "none"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "text"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "fontSize": {
+                  "description": "14 by default",
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "bold": {
+                  "type": "boolean"
+                },
+                "italic": {
+                  "type": "boolean"
+                },
+                "underline": {
+                  "type": "boolean"
+                },
+                "strike": {
+                  "type": "boolean"
+                },
+                "textColor": {
+                  "description": "\"#rrggbb\"",
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "list": {
+                  "description": "Makes each line an item. Markers are drawn by the app, so don't write them in the text. continued is for lines without markers in the item above",
+                  "type": "string",
+                  "enum": [
+                    "bullet",
+                    "ordered",
+                    "continued",
+                    "none"
+                  ]
+                },
+                "textAlign": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "center",
+                    "right"
+                  ]
+                },
+                "textVerticalAlign": {
+                  "description": "e.g. top for the title of an area",
+                  "type": "string",
+                  "enum": [
+                    "top",
+                    "middle",
+                    "bottom"
+                  ]
+                },
+                "fill": {
+                  "type": "string",
+                  "pattern": "^(none|#[0-9a-fA-F]{6})$",
+                  "description": "Color as \"#rrggbb\", or \"none\""
+                },
+                "stroke": {
+                  "description": "Border and the strip at the bottom. e.g. for priorities",
+                  "type": "string",
+                  "pattern": "^(none|#[0-9a-fA-F]{6})$"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "moveCards": {
+            "default": [],
+            "maxItems": 300,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "column": {
+                  "description": "ID or ref. By default, that of the card specified by before, or the current one",
+                  "type": "string"
+                },
+                "lane": {
+                  "description": "ID or ref. By default, that of the card specified by before, or the current one. null for no lane",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "before": {
+                  "description": "ID or ref of a card in the same column and lane. The bottom by default",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "sheetId",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "delete_shapes",
       "title": "Delete shapes and connectors",
-      "description": "Delete shapes and connectors from the open sheet. Children are deleted along with their parent, including members of layouts and descendants of tree nodes. Icons are deleted along with their label. To delete only a layout, remove its members by update_shapes first. Deleting a column of a board deletes its cards as well, whereas cards in a deleted lane stay in their column without a lane. Layouts, trees and boards close the gap, and movedBounds are bounds of shapes moved by layouts and trees, and boards resized. Connectors aren't deleted along with connected shapes, so specify them as well when they are no longer necessary. Shapes locked by the user can't be deleted.",
+      "description": "Delete shapes and connectors from the open sheet. Children are deleted along with their parent, including members of layouts and descendants of tree nodes. Icons are deleted along with their label. To delete only a layout, remove its members by update_shapes first. Deleting a column of a board deletes its cards as well, so move them by update_board first to keep them, whereas cards in a deleted lane stay in their column without a lane. Layouts, trees and boards close the gap, and movedBounds are bounds of shapes moved by layouts and trees, and boards resized. Connectors aren't deleted along with connected shapes, so specify them as well when they are no longer necessary. Shapes locked by the user can't be deleted.",
       "inputSchema": {
         "type": "object",
         "$schema": "https://json-schema.org/draft/2020-12/schema",

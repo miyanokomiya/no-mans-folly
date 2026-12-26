@@ -14,6 +14,7 @@ import {
   hasChangesOf,
   hasSameTableSize,
   summarizeSheetWithTextIssues,
+  updateBoardInSheet,
   updateShapesInSheet,
   updateTableInSheet,
 } from "./sheetContent";
@@ -120,6 +121,9 @@ const strokeSchema = {
     .describe("solid by default"),
 };
 const pointSchema = z.strictObject({ x: coordinateSchema, y: coordinateSchema });
+const endSchema = z.union([z.string(), pointSchema], {
+  error: 'Both ends must be a string, or a point such as {"x":0,"y":0}',
+});
 const sideSchema = z.enum(SIDES);
 const positionSchema = z.number().min(0).max(1);
 const tableIndexSchema = z.number().int().min(0).max(1000);
@@ -158,15 +162,19 @@ const layoutSchema = {
   height: layoutSizeSchema.optional().describe("Same as width but for a column"),
 };
 const boardStyleSchema = { fill: paintSchema.optional(), stroke: paintSchema.optional() };
-const boardSectionsSchema = z
-  .array(
-    z.strictObject({
-      ref: z.string().min(1).describe("Unique in this call"),
-      title: textSchema.optional(),
-      ...boardStyleSchema,
-    }),
-  )
-  .max(50);
+const boardSectionSchema = {
+  ref: z.string().min(1).describe("Unique in this call"),
+  title: textSchema.optional(),
+  ...boardStyleSchema,
+};
+const boardSectionsSchema = z.array(z.strictObject(boardSectionSchema)).max(50);
+const boardBeforeSchema = z.string().optional();
+const boardCardSchema = {
+  text: styledTextSchema.optional(),
+  ...textStyleSchema,
+  ...boardStyleSchema,
+  stroke: paintSchema.optional().describe("Border and the strip at the bottom. e.g. for priorities"),
+};
 const connectorSchema = {
   fromSide: sideSchema
     .optional()
@@ -337,7 +345,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
     {
       title: "Read a sheet",
       description:
-        "Read shapes in a sheet from back to front. Lines have from and to when they are connected to other shapes, and path is their vertices. Children have parentId. e.g. members of a group, labels of a connector. Tables have rows, which are texts of all cells including the header rows, and fills, which are colored cells. Members of layouts (align_box) and trees are in the order of the arrangement, and nodes of a tree have treeParentId. Boards (board_root) contain columns, lanes and cards. Cards have columnId, and laneId when they are in a lane. Columns are in order from left, lanes from top, and cards from top in each column and lane. Images of cloud services have icon, which is its name. An icon with a label is a group of an image and a text. Use the ID of the image to connect, move, update, delete or lay out the whole icon. fromRow and toRow are the rows that lines are connected to. textParts are returned when the text has two or more styles, in the same format as the input, and styledCells are such cells and lists in tables. Other styles of cells aren't returned. textIssue is returned when a label doesn't fit its shape: broken_word means a word is split across lines, and overflow means the text is taller than its area. suggestedBounds is enough for the label and shares the center with the current bounds, but it can overlap neighbors. When nextOffset is returned, more shapes remain.",
+        "Read shapes in a sheet from back to front. Lines have from and to when they are connected to other shapes, and path is their vertices. Children have parentId. e.g. members of a group, labels of a connector. Tables have rows, which are texts of all cells including the header rows, and fills, which are colored cells. Members of layouts (align_box) and trees are in the order of the arrangement, and nodes of a tree have treeParentId. Boards (board_root) contain columns, lanes and cards. Cards have columnId, and laneId when they are in a lane. Columns are in order from left, lanes from top, and cards from top in each column and lane. Images of cloud services have icon, which is its name. An icon with a label is a group of an image and a text. Use the ID of the image to connect, move, update, delete or lay out the whole icon. fromRow and toRow are the rows that lines are connected to. textParts are returned when the text has two or more styles, and can be used as text of the input, and styledCells are such cells and lists in tables. Other styles of cells aren't returned. textIssue is returned when a label doesn't fit its shape: broken_word means a word is split across lines, and overflow means the text is taller than its area. suggestedBounds is enough for the label and shares the center with the current bounds, but it can overlap neighbors. When nextOffset is returned, more shapes remain.",
       inputSchema: z.strictObject({
         sheetId: z.string().optional().describe("The open sheet by default"),
         offset: z.number().int().min(0).default(0),
@@ -580,10 +588,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
                       .string()
                       .optional()
                       .describe("ref of a lane in this board. Cards without it are below all lanes"),
-                    text: styledTextSchema.optional(),
-                    ...textStyleSchema,
-                    ...boardStyleSchema,
-                    stroke: paintSchema.optional().describe("Border and the strip at the bottom. e.g. for priorities"),
+                    ...boardCardSchema,
                   }),
                 )
                 .max(300)
@@ -601,12 +606,10 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
           .array(
             z.strictObject({
               ref: z.string().min(1).optional().describe("Necessary only when groups in this call refer to this"),
-              from: z
-                .union([z.string(), pointSchema])
-                .describe(
-                  "ref of a new shape, table, text, icon, tree node, board or card, ID of an existing one, or a point not attached to anything. Layouts in this call are unavailable",
-                ),
-              to: z.union([z.string(), pointSchema]),
+              from: endSchema.describe(
+                "ref of a new shape, table, text, icon, tree node, board or card, ID of an existing one, or a point not attached to anything. Layouts in this call are unavailable",
+              ),
+              to: endSchema,
               route: z
                 .enum(["straight", "elbow"])
                 .default("straight")
@@ -698,7 +701,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
     {
       title: "Update shapes, connectors and layouts",
       description:
-        "Update shapes including texts, icons, connectors and layouts in the open sheet. For icons, x and y are of the icon itself, one of width and height is enough, text and its styles are for the label, and boundsWithLabel is returned as well. movedBounds of icons include their label. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts or fitText adjust shapes. Members of layouts and tree nodes other than the root can't be moved by x and y, and sizes of all tree nodes depend on their text. Change members of the layout instead. Boards can be moved but not resized, and their columns, lanes and cards can be neither. movedBounds are bounds of other shapes moved by layouts and trees, and boards resized. It doesn't have columns, lanes and cards moved by their board, so read the sheet again for them. textIssues lists changed shapes whose label doesn't fit, with suggestedBounds enough for it regardless of neighbors. connectors are ones updated by this call, including ones following shapes. Shapes locked by the user can't be updated, and their parents can't be moved or resized.",
+        "Update shapes including texts, icons, connectors and layouts in the open sheet. For icons, x and y are of the icon itself, one of width and height is enough, text and its styles are for the label, and boundsWithLabel is returned as well. movedBounds of icons include their label. Unspecified properties are kept. Children move along with their parent, and connectors follow connected shapes. Returned bounds can differ from the input when layouts or fitText adjust shapes. Members of layouts and tree nodes other than the root can't be moved by x and y, and sizes of all tree nodes depend on their text. Change members of the layout instead. Boards can be moved but not resized, and their columns, lanes and cards can be neither. Use update_board to move cards. movedBounds are bounds of other shapes moved by layouts and trees, and boards resized. It doesn't have columns, lanes and cards moved by their board, so read the sheet again for them. textIssues lists changed shapes whose label doesn't fit, with suggestedBounds enough for it regardless of neighbors. connectors are ones updated by this call, including ones following shapes. Shapes locked by the user can't be updated, and their parents can't be moved or resized.",
       inputSchema: z.strictObject({
         ...targetSchema,
         shapes: z
@@ -730,8 +733,8 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
           .array(
             z.strictObject({
               id: z.string(),
-              from: z.union([z.string(), pointSchema]).optional().describe("ID of the shape to connect to, or a point"),
-              to: z.union([z.string(), pointSchema]).optional(),
+              from: endSchema.optional().describe("ID of the shape to connect to, or a point"),
+              to: endSchema.optional(),
               route: z.enum(["straight", "elbow"]).optional(),
               startHead: headSchema.optional(),
               endHead: headSchema.optional(),
@@ -834,11 +837,89 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
   );
 
   server.registerTool(
+    "update_board",
+    {
+      title: "Add to a board and move its cards",
+      description:
+        "Add columns, lanes and cards to an existing board (board_root) in the open sheet, and move its cards. They are applied in this order: addColumns, addLanes, addCards and moveCards, so that later ones can refer to new columns, lanes and cards by ref. Returns bounds of the board, boardBounds, which are bounds of new shapes and moved cards, connectors following them, and movedBounds, which are bounds of other shapes moved by the layout having the board. Other columns, lanes and cards can move as well. Use update_shapes to change text and colors, and delete_shapes to delete columns, lanes and cards.",
+      inputSchema: z.strictObject({
+        ...targetSchema,
+        id: z.string().describe("ID of the board"),
+        addColumns: z
+          .array(
+            z.strictObject({
+              ...boardSectionSchema,
+              before: boardBeforeSchema.describe("ID or ref of a column. The right end by default"),
+            }),
+          )
+          .max(50)
+          .default([]),
+        addLanes: z
+          .array(
+            z.strictObject({
+              ...boardSectionSchema,
+              before: boardBeforeSchema.describe("ID or ref of a lane. The bottom by default"),
+            }),
+          )
+          .max(50)
+          .default([]),
+        addCards: z
+          .array(
+            z.strictObject({
+              ref: z.string().min(1).optional(),
+              column: z
+                .string()
+                .optional()
+                .describe("ID or ref. By default, that of the card specified by before. Required without it"),
+              lane: z
+                .string()
+                .optional()
+                .describe("ID or ref. By default, that of the card specified by before, or no lane"),
+              before: boardBeforeSchema.describe(
+                "ID or ref of a card in the same column and lane. The bottom by default",
+              ),
+              ...boardCardSchema,
+            }),
+          )
+          .max(300)
+          .default([]),
+        moveCards: z
+          .array(
+            z.strictObject({
+              id: z.string(),
+              column: z
+                .string()
+                .optional()
+                .describe("ID or ref. By default, that of the card specified by before, or the current one"),
+              lane: z
+                .string()
+                .nullable()
+                .optional()
+                .describe(
+                  "ID or ref. By default, that of the card specified by before, or the current one. null for no lane",
+                ),
+              before: boardBeforeSchema.describe(
+                "ID or ref of a card in the same column and lane. The bottom by default",
+              ),
+            }),
+          )
+          .max(300)
+          .default([]),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ sheetId, ...input }) => {
+      if (Object.values(input).every((v) => !Array.isArray(v) || v.length === 0)) throw new Error("Nothing to update.");
+      return editOpenSheet(sheetId, (doc) => updateBoardInSheet(doc, bridge.measureText, input));
+    },
+  );
+
+  server.registerTool(
     "delete_shapes",
     {
       title: "Delete shapes and connectors",
       description:
-        "Delete shapes and connectors from the open sheet. Children are deleted along with their parent, including members of layouts and descendants of tree nodes. Icons are deleted along with their label. To delete only a layout, remove its members by update_shapes first. Deleting a column of a board deletes its cards as well, whereas cards in a deleted lane stay in their column without a lane. Layouts, trees and boards close the gap, and movedBounds are bounds of shapes moved by layouts and trees, and boards resized. Connectors aren't deleted along with connected shapes, so specify them as well when they are no longer necessary. Shapes locked by the user can't be deleted.",
+        "Delete shapes and connectors from the open sheet. Children are deleted along with their parent, including members of layouts and descendants of tree nodes. Icons are deleted along with their label. To delete only a layout, remove its members by update_shapes first. Deleting a column of a board deletes its cards as well, so move them by update_board first to keep them, whereas cards in a deleted lane stay in their column without a lane. Layouts, trees and boards close the gap, and movedBounds are bounds of shapes moved by layouts and trees, and boards resized. Connectors aren't deleted along with connected shapes, so specify them as well when they are no longer necessary. Shapes locked by the user can't be deleted.",
       inputSchema: z.strictObject({ ...targetSchema, ids: z.array(z.string()).min(1).max(500) }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
