@@ -20,6 +20,7 @@ import { getLinePath, isLineShape, type LineShape } from "../shapes/line";
 import type { CapsuleShape } from "../shapes/polygons/capsule";
 import type { RoundedRectangleShape } from "../shapes/polygons/roundedRectangle";
 import type { RectangleShape } from "../shapes/rectangle";
+import { isBoardRootShape } from "../shapes/board/boardRoot";
 import { isTableShape, type TableShape } from "../shapes/table/table";
 import { isTextShape, type TextShape } from "../shapes/text";
 import { isTreeShapeBase } from "../shapes/tree/core";
@@ -34,6 +35,7 @@ import { generateUuid } from "../utils/random";
 import { mapFilter, mapReduce, patchPipe } from "../utils/commons";
 import { createStrokeStyle, getStrokeWidth } from "../utils/strokeStyle";
 import { flatTree } from "../utils/tree";
+import { type BoardCardSummary, isPlacedByBoard, summarizeBoardCard } from "./board";
 import {
   type ConnectorInput,
   createConnector,
@@ -215,6 +217,7 @@ export type ShapeSummary = {
   /** Only for icons. This has to be converted to the name for clients. */
   assetId?: string;
 } & TextPartStyleInput &
+  BoardCardSummary &
   Partial<TableSummary>;
 
 export function summarizeSheet(
@@ -263,6 +266,7 @@ export function summarizeSheet(
         ...(isAlignBoxShape(s) ? { layout: summarizeLayout(s) } : {}),
         ...(isTreeNodeShape(s) ? { treeParentId: s.treeParentId, treeDirection: getTreeDirectionName(s) } : {}),
         ...(isTableShape(s) ? summarizeTable(shapeComposite, s, docMap) : {}),
+        ...summarizeBoardCard(shapeComposite, s),
       };
     });
     return { total, nextOffset: offset + limit < total ? offset + limit : undefined, shapes };
@@ -1005,6 +1009,10 @@ function getTransformPatch(
     );
   }
 
+  if ((x !== undefined || y !== undefined) && isPlacedByBoard(shapeComposite, shape)) {
+    throw new Error(`Columns, lanes and cards are placed by their board, so they can't be moved by x and y: ${id}`);
+  }
+
   const src = shapeComposite.getWrapperRect(shape);
   const next = { x: x ?? src.x, y: y ?? src.y, width: width ?? src.width, height: height ?? src.height };
   const resized = next.width !== src.width || next.height !== src.height;
@@ -1393,6 +1401,7 @@ function isPlacedByLayout(shapeComposite: ShapeComposite, shape: Shape): boolean
 
 /**
  * Returns bounds of existing shapes moved by layouts, so that the client can notice changes outside the input.
+ * Boards represent their columns, lanes and cards, because even a small change moves many of them.
  */
 function getMovedBounds(
   original: ShapeComposite,
@@ -1401,7 +1410,7 @@ function getMovedBounds(
 ): { [id: string]: Bounds } | undefined {
   return toOptionalMap(
     latest.shapes
-      .filter((s) => original.shapeMap[s.id] && isPlacedByLayout(latest, s))
+      .filter((s) => original.shapeMap[s.id] && (isPlacedByLayout(latest, s) || isBoardRootShape(s)))
       // Clients refer to icons having labels by the image.
       .map<[string, Shape]>((s) => [getLabeledIcon(latest, s.id)?.image.id ?? s.id, s])
       .filter(([id]) => !ignoredIds.has(id))

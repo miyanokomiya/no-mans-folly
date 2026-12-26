@@ -76,13 +76,16 @@ export function newBoardHandler(option: Option) {
       return [id, l];
     }),
   );
-  for (const [, card] of cardMap) {
-    const column = cardByLaneByColumnMap.get(card.columnId)!;
+  for (const [, src] of cardMap) {
+    const column = cardByLaneByColumnMap.get(src.columnId);
     if (column) {
-      column.get(card.laneId ?? "")!.push(card);
+      // Fallback to default lane when a lane is invalid, in the same manner as the layout.
+      const card = src.laneId === "" || laneMap.has(src.laneId) ? src : { ...src, laneId: "" };
+      cardMap.set(card.id, card);
+      column.get(card.laneId)!.push(card);
     } else {
       // Cards must have valid column
-      cardMap.delete(card.id);
+      cardMap.delete(src.id);
     }
   }
 

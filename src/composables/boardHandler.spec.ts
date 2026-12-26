@@ -115,6 +115,19 @@ describe("newBoardHandler", () => {
       expect(handler.getCardsInColumnLane(column0.id, lane0.id)).toEqual([card1]);
       expect(handler.getCardsInColumnLane("unknown")).toEqual([]);
     });
+
+    test("should regard cards in missing lanes as ones without any lane", () => {
+      const invalid = { ...card1, laneId: "unknown" };
+      const shapeComposite = newShapeComposite({
+        shapes: [root, column0, lane0, card0, invalid],
+        getStruct: getCommonStruct,
+      });
+      const handler = newBoardHandler({ getShapeComposite: () => shapeComposite, boardId: root.id });
+      const expected = { ...invalid, laneId: "" };
+      expect(handler.getCardsInColumnLane(column0.id)).toEqual([card0, expected]);
+      expect(handler.getCardsInColumnLane(column0.id, lane0.id)).toEqual([]);
+      expect(handler.cardMap.get(card1.id)).toEqual(expected);
+    });
   });
 
   describe("generateNewColumnFindex", () => {
@@ -429,6 +442,20 @@ describe("newBoardCardMovingHandler", () => {
         findexBetween: [card1.findex, card2.findex],
         rect: expect.anything(),
       });
+    });
+
+    test("should be able to insert next to cards in missing lanes", () => {
+      const shapeComposite = newShapeComposite({
+        shapes: layoutShapes.filter((s) => s.id !== lane0.id),
+        getStruct: getCommonStruct,
+      });
+      const target = newBoardCardMovingHandler({
+        getShapeComposite: () => shapeComposite,
+        boardId: root.id,
+        cardIds: [card0.id],
+      });
+      const result = target.hitTest(add(layoutCard1.p, { x: 10, y: layoutCard1.height - 5 }));
+      expect(result).toMatchObject({ columnId: column0.id, laneId: "", findexBetween: [card1.findex, card2.findex] });
     });
 
     test("should be able to insert a board without any cards", () => {
