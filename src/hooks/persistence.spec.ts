@@ -357,11 +357,14 @@ describe("usePersistence", () => {
       const { result, fileAccess, readIds, save, add } = await setupOpened();
       // Files in actual workspaces remain after this.
       vi.spyOn(fileAccess, "disconnect").mockImplementation(async () => {});
-      save.mockImplementationOnce(async () => {
+      const failLater = async () => {
         await new Promise((resolve) => setTimeout(resolve, 3000));
         throw new Error("offline");
-      });
+      };
+      save.mockImplementationOnce(failLater);
+      vi.spyOn(fileAccess, "overwriteDiagramDoc").mockImplementationOnce(failLater);
       add("x");
+      act(() => result.current.sheetStore.patchEntity("b", { name: "renamed" }));
       await act(async () => void (await vi.advanceTimersByTimeAsync(5100)));
       const remote = new Y.Doc();
       newSheetStore({ ydoc: remote }).addEntity({ id: "r", findex: "r", name: "r" });
@@ -370,6 +373,9 @@ describe("usePersistence", () => {
       await act(async () => void (await vi.advanceTimersByTimeAsync(50000)));
       expect(result.current.workspaceType).toBe("");
       expect(await readIds("a")).toEqual(["a_original", "x"]);
+      const doc = new Y.Doc();
+      await fileAccess.openDoc(DIAGRAM_FILE_NAME, doc);
+      expect(newSheetStore({ ydoc: doc }).getEntity("b")?.name).toBe("renamed");
     });
 
     test("should tell that the diagram isn't saved right after flushing fails", async () => {

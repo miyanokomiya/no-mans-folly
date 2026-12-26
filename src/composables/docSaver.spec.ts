@@ -98,6 +98,25 @@ describe("newDocSaver", () => {
     expect(onFailed).toHaveBeenLastCalledWith(expect.any(Error), false);
   });
 
+  test("should wait for the save in progress, and be pending when it fails", async () => {
+    const { doc, saver, save } = setup();
+    saver.start(() => {});
+    save.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      throw new Error("offline");
+    });
+    doc.getMap("map").set("a", 1);
+    saver.schedule();
+    await vi.advanceTimersByTimeAsync(100);
+    const settled = vi.fn();
+    const settling = saver.settle().then(settled);
+    await vi.advanceTimersByTimeAsync(900);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(100);
+    await settling;
+    expect(saver.isPending()).toBe(true);
+  });
+
   test("should not save the detached doc", async () => {
     let detached = true;
     const { saver, doc, save } = setup({ isDetached: () => detached });

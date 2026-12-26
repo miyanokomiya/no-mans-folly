@@ -33,8 +33,9 @@ export function newDocSaver({
   onFailed,
 }: Option) {
   let active = false;
+  const running = new Set<Promise<void>>();
 
-  const throttle = newLeveledThrottle(async () => {
+  async function process() {
     onSavingChange?.(true);
     try {
       if (isDetached()) return;
@@ -46,7 +47,20 @@ export function newDocSaver({
     } finally {
       onSavingChange?.(false);
     }
+  }
+
+  const throttle = newLeveledThrottle(async () => {
+    const current = process();
+    running.add(current);
+    await current.finally(() => running.delete(current));
   }, intervals);
+
+  /** Waits for saves that already started. They aren't covered by "flush". */
+  async function settle(): Promise<void> {
+    while (running.size > 0) {
+      await Promise.allSettled(running);
+    }
+  }
 
   /**
    * Activates this until the returned function is called. It can be called again after that.
@@ -68,6 +82,7 @@ export function newDocSaver({
     /** Schedules saving the doc. */
     schedule: () => throttle(),
     flush: throttle.flush,
+    settle,
     clear: throttle.clear,
     isPending: throttle.isPending,
   };

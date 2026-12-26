@@ -665,6 +665,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       setReady(false);
       await flushSaveThrottles();
       // Saves that already started aren't covered by the flush. When they fail, their changes have to be kept before detaching.
+      await diagramSaver.settle();
       await sheetSaveQueue.settle();
       await flushSaveThrottles();
       detachedDocs.add(diagramDoc).add(sheetDoc);
@@ -680,6 +681,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     [
       initDiagram,
       flushSaveThrottles,
+      diagramSaver,
       sheetSaveQueue,
       activeFileAccess,
       workspaceType,
