@@ -363,6 +363,66 @@ describe("usePersistence", () => {
       expect(saveSheet).not.toHaveBeenCalled();
     });
 
+    test("should merge the diagram even when an observer of the sheet throws an error", async () => {
+      const { result, fileAccess, wait, save } = await setupCopy();
+      const diagramDoc = new Y.Doc();
+      await fileAccess.openDoc(DIAGRAM_FILE_NAME, diagramDoc);
+      newSheetStore({ ydoc: diagramDoc }).addEntity({ id: "c", findex: "c", name: "c" });
+      await fileAccess.overwriteDiagramDoc(diagramDoc);
+      const observer = vi.fn(() => {
+        throw new Error("observer");
+      });
+      result.current.shapeStore.watch(observer);
+
+      expect(await save()).toBe(true);
+      expect(observer).toHaveBeenCalled();
+      await wait();
+      const savedDoc = new Y.Doc();
+      await fileAccess.openDoc(DIAGRAM_FILE_NAME, savedDoc);
+      const ids = newSheetStore({ ydoc: savedDoc })
+        .getEntities()
+        .map((s) => s.id);
+      expect(ids).toEqual(["a", "b", "c"]);
+    });
+
+    test("should not open the workspace when another sheet opens while saving", async () => {
+      const { result, fileAccess, readIds, open, getIds, add } = await setupCopy();
+      let finish = () => {};
+      vi.spyOn(fileAccess, "overwriteDiagramDoc").mockImplementationOnce(
+        () => new Promise((r) => (finish = () => r(true))),
+      );
+      add("x");
+      let saving: Promise<unknown> | undefined;
+      await act(async () => void (saving = result.current.saveToWorkspace("local").catch((e) => e)));
+      await open("b");
+      await act(async () => {
+        finish();
+        expect(await saving).toBeInstanceOf(Error);
+      });
+      expect(result.current.workspaceType).toBe("");
+      await open("a");
+      expect(getIds()).toEqual(["x"]);
+      expect(await readIds("b")).toEqual(["b_original"]);
+    });
+
+    test("should save changes made while saving to an empty workspace", async () => {
+      const { result, fileAccess, readIds, wait, add } = await setupCopy();
+      await fileAccess.disconnect();
+      let finish = () => {};
+      vi.spyOn(fileAccess, "overwriteDiagramDoc").mockImplementationOnce(
+        () => new Promise((r) => (finish = () => r(true))),
+      );
+      let saving: Promise<boolean> | undefined;
+      await act(async () => void (saving = result.current.saveToWorkspace("local")));
+      add("x");
+      await act(async () => {
+        finish();
+        await saving;
+      });
+      await wait();
+      expect(await readIds("a")).toEqual(["x"]);
+    });
+
     test("should save changes made while saving to the workspace", async () => {
       const newWSChannel = vi.spyOn(websocketChannel, "newWSChannel");
       const { result, fileAccess, readIds, wait, getIds, add } = await setupCopy();

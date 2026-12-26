@@ -650,8 +650,9 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         setFileInMemoryAccess(newFileInMemoryAccess());
         setWorkspaceType(nextWorkspaceType);
       });
-      if (sheetUpdate) Y.applyUpdate(sheetDoc, sheetUpdate, WORKSPACE_MERGE_ORIGIN);
-      Y.applyUpdate(diagramDoc, diagramUpdate, WORKSPACE_MERGE_ORIGIN);
+      // Errors of observers shouldn't interrupt this, otherwise docs that aren't merged would be saved to the workspace.
+      if (sheetUpdate) applyUpdates(sheetDoc, [sheetUpdate], WORKSPACE_MERGE_ORIGIN);
+      applyUpdates(diagramDoc, [diagramUpdate], WORKSPACE_MERGE_ORIGIN);
       return true;
     },
     [flushSaveThrottles, sheetSaveQueue, fileInMemoryAccess, fileAccess, diagramDoc, sheetDoc, diagramStores],
