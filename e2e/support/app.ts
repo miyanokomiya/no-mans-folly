@@ -1,4 +1,4 @@
-import { expect, Locator, Page } from "@playwright/test";
+import { expect, JSHandle, Locator, Page } from "@playwright/test";
 
 export interface Point {
   x: number;
@@ -111,4 +111,18 @@ export async function dropImage(page: Page, p: Point) {
 
 export async function expectRed(page: Page, p: Point) {
   await expect.poll(() => getColor(page, p), { timeout: 10000 }).toEqual([255, 0, 0, 255]);
+}
+
+/** Counts frames in which the button having the text is displayed from now on. */
+export function watchButton(page: Page, text: string): Promise<JSHandle<{ count: number }>> {
+  return page.evaluateHandle((text) => {
+    const ret = { count: 0 };
+    const check = () => {
+      const buttons = Array.from(document.querySelectorAll("button"));
+      if (buttons.some((b) => b.textContent === text && b.checkVisibility())) ret.count++;
+      requestAnimationFrame(check);
+    };
+    check();
+    return ret;
+  }, text);
 }

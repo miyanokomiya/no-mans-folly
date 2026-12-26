@@ -148,6 +148,8 @@ function App() {
 
   // Closing dialogs during this would detach the workspace while its diagram is still being loaded.
   const switchingWorkspaceRef = useRef(false);
+  // Hides dialogs from the moment a folder is chosen. They show up again when it fails.
+  const [switchingWorkspace, setSwitchingWorkspace] = useState(false);
 
   const handleNoWorkspace = useCallback(() => {
     if (switchingWorkspaceRef.current) return;
@@ -280,6 +282,7 @@ function App() {
         console.error(e);
       } finally {
         switchingWorkspaceRef.current = false;
+        setSwitchingWorkspace(false);
       }
     })();
   }, true);
@@ -299,6 +302,7 @@ function App() {
       }
     }
 
+    setSwitchingWorkspace(true);
     resetSelectFolderEffect();
   }, [resetSelectFolderEffect, workspaceActionType, setWorkspaceType]);
 
@@ -318,6 +322,7 @@ function App() {
         }
       }
 
+      setSwitchingWorkspace(true);
       resetSelectFolderEffect();
     },
     [resetSelectFolderEffect, workspaceActionType, setWorkspaceType],
@@ -361,7 +366,7 @@ function App() {
   const debug = useSyncExternalStore(userSetting.watch, () => userSetting.getState().debug);
   useUnloadWarning(!debug && (saveProcessingFlag || hasTemporaryDiagram));
 
-  const loading = !ready || revoking || exportProgress !== undefined;
+  const loading = !ready || switchingWorkspace || revoking || exportProgress !== undefined;
 
   // FIXME: Reduce screen blinking due to sheets transition. "bg-black" mitigates it a bit.
   return (
@@ -372,14 +377,14 @@ function App() {
       showToastMessage={pushToastMessage}
     >
       <EntranceDialog
-        open={openDialog === "entrance"}
+        open={openDialog === "entrance" && !switchingWorkspace}
         onNoWorkspaceClick={handleNoWorkspace}
         onOpenWorkspace={handleOpenWorkspaceOnEntrance}
         onGoogleFolderSelect={handleGoogleFolderSelectOnEntrace}
         onRevoke={handleRevokeExternalConnections}
       />
       <WorkspacePickerDialog
-        open={openDialog === "workspace"}
+        open={openDialog === "workspace" && !switchingWorkspace}
         onClose={closeDialog}
         onLocalFolderSelect={handleLocalFolderSelect}
         onGoogleFolderSelect={handleGoogleFolderSelect}

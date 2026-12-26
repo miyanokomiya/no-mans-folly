@@ -7,6 +7,7 @@ import {
   dropImage,
   expectPainted,
   expectRed,
+  expectWorkspaceOpen,
   getDrivePicker,
   joinRoom,
   leaveRoom,
@@ -16,6 +17,7 @@ import {
   save,
   selectSheet,
   startWithoutWorkspace,
+  watchButton,
 } from "./support/app.ts";
 import { connectFakeServices, openAnotherBrowser } from "./support/fakeServices.ts";
 
@@ -162,6 +164,46 @@ test("should merge the diagram into the folder that has another version of it", 
     for (const p of [A, B, D]) await expectPainted(guest, p);
     await expectRed(guest, C);
   }
+});
+
+test("should not show the dialog again after choosing a folder unless it fails", async ({ page }) => {
+  await page.goto("/");
+  const dialog = page.locator("dialog[open]", { hasText: "Start with no workspace" });
+  await page.getByRole("button", { name: "Google Drive" }).click();
+  await expect(getDrivePicker(page).getByRole("button", { name: FOLDER })).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  await test.step("it shows up again when the folder can't be opened", async () => {
+    services.drive.failure = () => 500;
+    await pickDriveFolder(page, FOLDER);
+    await expect(dialog).toBeVisible();
+    services.drive.failure = undefined;
+  });
+
+  await page.getByRole("button", { name: "Google Drive" }).click();
+  await expect(getDrivePicker(page).getByRole("button", { name: FOLDER })).toBeVisible();
+  // Make it take long enough to be noticed.
+  services.drive.latency = 300;
+  const shown = await watchButton(page, "Start with no workspace");
+  await pickDriveFolder(page, FOLDER);
+  await expectWorkspaceOpen(page);
+  expect(await shown.evaluate((v) => v.count)).toBe(0);
+
+  await test.step("the dialog for saving behaves in the same way", async () => {
+    services.drive.latency = 0;
+    await startWithoutWorkspace(page);
+    await addRectangle(page, B);
+    await openSaveDialog(page);
+    await page.getByRole("button", { name: "Google Drive" }).click();
+    await expect(getDrivePicker(page).getByRole("button", { name: FOLDER })).toBeVisible();
+    services.drive.latency = 300;
+    const shown = await watchButton(page, "Google Drive");
+    await pickDriveFolder(page, FOLDER);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(page.getByText("Synched")).toBeVisible({ timeout: 20000 });
+    expect(await shown.evaluate((v) => v.count)).toBe(0);
+  });
+  await expectPainted(page, B);
 });
 
 test("should open the workspace after signing in", async ({ page }) => {
