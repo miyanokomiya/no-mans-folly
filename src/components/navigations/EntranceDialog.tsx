@@ -86,6 +86,11 @@ export const EntranceDialog: React.FC<Props> = ({
       onNeedRefresh() {
         setUpdateAvailable(true);
       },
+      onRegisteredSW(_, registration) {
+        // Browsers put off this check for a while after the page loads, so request it right away.
+        // Pages without a controller, such as the first visit, can't be reloaded by the update.
+        if (navigator.serviceWorker.controller) registration?.update().catch(() => {});
+      },
     });
   }, []);
   const handleClickUpdate = useCallback(() => {
