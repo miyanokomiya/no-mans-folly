@@ -3,10 +3,7 @@ import { IndexeddbPersistence } from "y-indexeddb";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { DiagramStore, newDiagramStore } from "../stores/diagram";
-import { SheetStore, newSheetStore } from "../stores/sheets";
-import { LayerStore, newLayerStore } from "../stores/layers";
-import { ShapeStore, newShapeStore } from "../stores/shapes";
-import { DocumentStore, newDocumentStore } from "../stores/documents";
+import { SheetStore } from "../stores/sheets";
 import { DIAGRAM_FILE_NAME, FileAccess } from "../utils/fileAccess";
 import { newKeyedQueue } from "../utils/stateful/keyedQueue";
 import { COLORS } from "../utils/color";
@@ -24,6 +21,7 @@ import {
 import { setRemoteMcpTarget } from "../composables/realtime/remoteMcpTarget";
 import { newLocalMcpUndoManager } from "../composables/realtime/localMcpUndo";
 import { newFileInMemoryAccess } from "../composables/fileInMemoryAccess";
+import { newOpenDiagram, newOpenSheet } from "../composables/openDocs";
 import { applyUpdates, newSheetUpdateMerger } from "../composables/sheetUpdateMerger";
 import { i18n } from "../i18n";
 
@@ -45,12 +43,11 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   // Empty refers to "file-in-memory" that is the default when no workspace opens
   const [workspaceType, setWorkspaceType] = useState("");
 
-  const [diagramDoc, setDiagramDoc] = useState(() => new Y.Doc());
-  const [dbProviderDiagram, setDbProviderDiagram] = useState<IndexeddbPersistence | undefined>();
-  const [sheetDoc, setSheetDoc] = useState(() => new Y.Doc());
-  const [dbProviderSheet, setDbProviderSheet] = useState<IndexeddbPersistence | undefined>();
+  const [currentDiagram, setCurrentDiagram] = useState(() => newOpenDiagram(new Y.Doc()));
+  const { doc: diagramDoc, stores: diagramStores } = currentDiagram;
+  const [currentSheet, setCurrentSheet] = useState(() => newOpenSheet(new Y.Doc()));
+  const { doc: sheetDoc, stores: sheetStores, loadFailed: sheetLoadFailed } = currentSheet;
   const [ready, setReady] = useState(false);
-  const [sheetLoadFailed, setSheetLoadFailed] = useState(false);
   const [savePending, setSavePending] = useState({ diagram: false, sheet: false });
   const [syncStatus, setSyncStatus] = useState<"ok" | "autherror" | "unknownerror">("ok");
   const [mergePending, setMergePending] = useState(false);
@@ -72,24 +69,6 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   const assetAPI = useMemo<AssetAPI>(() => {
     return newFileAssetAPI(activeFileAccess);
   }, [activeFileAccess]);
-
-  const [diagramStores, setDiagramStores] = useState<{
-    diagramStore: DiagramStore;
-    sheetStore: SheetStore;
-  }>(() => ({
-    diagramStore: newDiagramStore({ ydoc: diagramDoc }),
-    sheetStore: newSheetStore({ ydoc: diagramDoc }),
-  }));
-
-  const [sheetStores, setSheetStores] = useState<{
-    layerStore: LayerStore;
-    shapeStore: ShapeStore;
-    documentStore: DocumentStore;
-  }>(() => ({
-    layerStore: newLayerStore({ ydoc: sheetDoc }),
-    shapeStore: newShapeStore({ ydoc: sheetDoc }),
-    documentStore: newDocumentStore({ ydoc: sheetDoc }),
-  }));
 
   const handleSyncError = useCallback((e: any) => {
     if ("status" in e && e.status === 401) {
@@ -150,7 +129,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   const undoManager = useMemo(() => {
     return new Y.UndoManager(
       // Must be ones in the same Y.Doc
-      Object.values(sheetStores ?? []).map((s) => s.getScope()),
+      Object.values(sheetStores).map((s) => s.getScope()),
       {
         captureTimeout: 0,
       },
@@ -239,14 +218,11 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     sheetUpdateMerger.remove(sheetId, sheetUpdateMerger.get(sheetId));
 
     const nextSheetDoc = createSheetDoc(sheetId);
-    const layerStore = newLayerStore({ ydoc: nextSheetDoc });
-    const shapeStore = newShapeStore({ ydoc: nextSheetDoc });
-    const documentStore = newDocumentStore({ ydoc: nextSheetDoc });
-
-    layerStore.addEntities(sheetStores.layerStore.getEntities());
-    shapeStore.addEntities(sheetStores.shapeStore.getEntities());
+    const nextSheet = newOpenSheet(nextSheetDoc);
+    nextSheet.stores.layerStore.addEntities(sheetStores.layerStore.getEntities());
+    nextSheet.stores.shapeStore.addEntities(sheetStores.shapeStore.getEntities());
     Object.entries(sheetStores.documentStore.getDocMap()).forEach(([id, doc]) => {
-      documentStore.addDoc(id, doc);
+      nextSheet.stores.documentStore.addDoc(id, doc);
     });
 
     // The clean doc has all changes of the current one, and they must not be merged into each other.
@@ -263,30 +239,22 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         // Keep the current doc, because the file still has its content.
         detachedDocs.delete(sheetDoc);
         sheetSaver.schedule();
-        layerStore.dispose();
-        shapeStore.dispose();
-        documentStore.dispose();
-        nextSheetDoc.destroy();
+        nextSheet.dispose();
         return;
       }
     }
 
     const sheetProvider = newIndexeddbPersistence(sheetId, nextSheetDoc);
+    if (sheetProvider) nextSheet.attach(sheetProvider);
     await sheetProvider?.whenSynced;
 
     // Another sheet may have been requested while saving the clean one.
     if (sheetRequestRef.current?.sheetId !== sheetId) {
-      await sheetProvider?.destroy();
-      layerStore.dispose();
-      shapeStore.dispose();
-      documentStore.dispose();
-      nextSheetDoc.destroy();
+      nextSheet.dispose();
       return;
     }
 
-    setDbProviderSheet(sheetProvider);
-    setSheetDoc(nextSheetDoc);
-    setSheetStores({ layerStore, shapeStore, documentStore });
+    setCurrentSheet(nextSheet);
   }, [
     activeFileAccess,
     handleSyncError,
@@ -350,30 +318,6 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
   useEffect(() => {
     return () => {
-      diagramDoc.destroy();
-    };
-  }, [diagramDoc]);
-
-  useEffect(() => {
-    return () => {
-      sheetDoc.destroy();
-    };
-  }, [sheetDoc]);
-
-  useEffect(() => {
-    return () => {
-      dbProviderDiagram?.destroy();
-    };
-  }, [dbProviderDiagram]);
-
-  useEffect(() => {
-    return () => {
-      dbProviderSheet?.destroy();
-    };
-  }, [dbProviderSheet]);
-
-  useEffect(() => {
-    return () => {
       undoManager?.destroy();
     };
   }, [undoManager]);
@@ -385,19 +329,12 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
   }, [aiUndoManager]);
 
   useEffect(() => {
-    return () => {
-      diagramStores.diagramStore.dispose();
-      diagramStores.sheetStore.dispose();
-    };
-  }, [diagramStores]);
+    return () => currentDiagram.dispose();
+  }, [currentDiagram]);
 
   useEffect(() => {
-    return () => {
-      sheetStores.layerStore.dispose();
-      sheetStores.shapeStore.dispose();
-      sheetStores.documentStore.dispose();
-    };
-  }, [sheetStores]);
+    return () => currentSheet.dispose();
+  }, [currentSheet]);
 
   const flushSaveThrottles = useCallback(async () => {
     await diagramSaver.flush();
@@ -458,15 +395,8 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         sheetRequestRef.current = undefined;
         sheetUpdateMerger.hold(undefined);
       }
-      setSheetLoadFailed(failed);
       sheetToSyncRef.current = nextSheetDoc;
-      setDbProviderSheet(sheetProvider);
-      setSheetDoc(nextSheetDoc);
-      setSheetStores({
-        layerStore: newLayerStore({ ydoc: nextSheetDoc }),
-        shapeStore: newShapeStore({ ydoc: nextSheetDoc }),
-        documentStore: newDocumentStore({ ydoc: nextSheetDoc }),
-      });
+      setCurrentSheet(newOpenSheet(nextSheetDoc, sheetProvider, failed));
     },
     [activeFileAccess, handleSyncError, flushSaveThrottles, workspaceType, sheetSaveQueue, sheetUpdateMerger],
   );
@@ -493,9 +423,10 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         Y.applyUpdate(nextDiagramDoc, diagramUpdate);
       }
 
-      const diagramStore = newDiagramStore({ ydoc: nextDiagramDoc });
       const provider = newIndexeddbPersistence(INDEXEDDB_DIAGRAM_KEY, nextDiagramDoc);
       await provider?.whenSynced;
+      const nextDiagram = newOpenDiagram(nextDiagramDoc, provider);
+      const { diagramStore, sheetStore } = nextDiagram.stores;
 
       // Received one should stay as it is. Others would never get this change, and couldn't apply later ones depending on it.
       if (!diagramStore.getEntity().id && !diagramUpdate) {
@@ -507,7 +438,6 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         nextDiagramDoc.meta.diagramId = diagramStore.getEntity().id;
       }
 
-      const sheetStore = newSheetStore({ ydoc: nextDiagramDoc });
       if (sheetStore.getEntities().length === 0) {
         createInitialSheet(sheetStore, generateUuid);
       }
@@ -517,9 +447,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       // The received diagram doesn't belong to the current workspace.
       await initSheet(sheet.id, !!workspaceType && !!diagramUpdate);
 
-      setDbProviderDiagram(provider);
-      setDiagramDoc(nextDiagramDoc);
-      setDiagramStores({ diagramStore, sheetStore });
+      setCurrentDiagram(nextDiagram);
       setReady(true);
     },
     [generateUuid, initSheet, workspaceType],
@@ -562,9 +490,9 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
     const provider = newIndexeddbPersistence(INDEXEDDB_DIAGRAM_KEY, nextDiagramDoc);
     await provider?.whenSynced;
-    const diagramStore = newDiagramStore({ ydoc: nextDiagramDoc });
+    const nextDiagram = newOpenDiagram(nextDiagramDoc, provider);
+    const { diagramStore, sheetStore } = nextDiagram.stores;
 
-    const sheetStore = newSheetStore({ ydoc: nextDiagramDoc });
     const noSheet = sheetStore.getEntities().length === 0;
     const noId = !diagramStore.getEntity().id;
     if (noSheet || noId) {
@@ -592,9 +520,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     const sheet = sheetStore.getSelectedSheet()!;
     await initSheet(sheet.id);
 
-    setDbProviderDiagram(provider);
-    setDiagramDoc(nextDiagramDoc);
-    setDiagramStores({ diagramStore, sheetStore });
+    setCurrentDiagram(nextDiagram);
     setReady(true);
     return true;
   }, [
@@ -622,13 +548,13 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     const nextDiagramDoc = new Y.Doc();
     const provider = newIndexeddbPersistence(INDEXEDDB_DIAGRAM_KEY, nextDiagramDoc);
     await provider?.whenSynced;
-    const diagramStore = newDiagramStore({ ydoc: nextDiagramDoc });
+    const nextDiagram = newOpenDiagram(nextDiagramDoc, provider);
+    const { diagramStore, sheetStore } = nextDiagram.stores;
 
     if (!diagramStore.getEntity().id) {
       createInitialDiagram(diagramStore, generateUuid);
     }
 
-    const sheetStore = newSheetStore({ ydoc: nextDiagramDoc });
     if (sheetStore.getEntities().length === 0) {
       createInitialSheet(sheetStore, generateUuid);
     }
@@ -636,9 +562,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     const sheet = sheetStore.getSelectedSheet()!;
     await initSheet(sheet.id, true);
 
-    setDbProviderDiagram(provider);
-    setDiagramDoc(nextDiagramDoc);
-    setDiagramStores({ diagramStore, sheetStore });
+    setCurrentDiagram(nextDiagram);
     setReady(true);
   }, [generateUuid, activeFileAccess, initSheet, flushSaveThrottles]);
 
