@@ -341,6 +341,9 @@ describe("updating boards", () => {
     expect(getCell("done", "lane")).toEqual(["card0", "card2"]);
     await updateBoard({ moveCards: [{ id: "card0", lane: null }] });
     expect(getCell("done")).toEqual(["card0"]);
+    await updateBoard({ moveCards: [{ id: "card0", lane: "lane" }] });
+    await updateBoard({ moveCards: [{ id: "card0", lane: "" }] });
+    expect(getCell("done")).toEqual(["card0"]);
     await updateBoard({
       moveCards: [
         { id: "card2", before: "card1" },

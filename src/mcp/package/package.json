@@ -1,6 +1,6 @@
 {
   "name": "no-mans-folly-mcp",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Local MCP server for No-man's folly, a free diagramming tool",
   "type": "module",
   "bin": {
