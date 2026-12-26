@@ -6,6 +6,8 @@ import { fetchGoogleAuthToken } from "../utils/auth";
 import { encodeStateAsUpdateWithGC } from "../../utils/yjs";
 
 const GOOGLE_API_URI = "https://www.googleapis.com/drive/v3";
+// The list of files is regarded as the latest for this duration.
+const LIST_LIFETIME = 5000;
 
 interface Props {
   folderId: string;
@@ -14,6 +16,7 @@ interface Props {
 
 export function newDriveAccess({ folderId, token }: Props): FileAccess {
   let files: GoogleDriveFile[] | undefined;
+  let listedAt = 0;
   let assetFiles: GoogleDriveFile[] | undefined;
 
   async function loadClient() {
@@ -59,6 +62,7 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
   async function loadDiagram() {
     await loadClient();
     files = await fetchFilesInFolder();
+    listedAt = Date.now();
 
     const assetFolder = files.find((f) => f.name === ASSET_DIRECTORY_NAME);
     if (!assetFolder) {
@@ -129,18 +133,39 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
     return true;
   }
 
+  function getKnownDocFiles(name: string): GoogleDriveFile[] {
+    return files?.filter((f) => f.name === name) ?? [];
+  }
+
+  /**
+   * Others can add files to the same folder at any time, so that this checks the folder again before regarding the file as missing.
+   * There can be multiple files having the same name, because Google Drive allows it and others may add the same one simultaneously.
+   */
+  async function findDocFiles(name: string): Promise<GoogleDriveFile[]> {
+    const known = getKnownDocFiles(name);
+    if (known.length > 0 || Date.now() - listedAt < LIST_LIFETIME) return known;
+
+    const latest = await fetchFilesInFolder();
+    listedAt = Date.now();
+    const knownIds = new Set(files?.map((f) => f.id));
+    files?.push(...latest.filter((f) => !knownIds.has(f.id)));
+    return getKnownDocFiles(name);
+  }
+
+  async function applyFiles(targets: GoogleDriveFile[], doc: Y.Doc) {
+    for (const file of targets) {
+      const blob = await getFile(file.id);
+      const buffer = await blob.arrayBuffer();
+      if (buffer.byteLength > 0) {
+        Y.applyUpdate(doc, new Uint8Array(buffer));
+      }
+    }
+  }
+
   async function openDoc(id: string, doc: Y.Doc): Promise<true | undefined> {
     if (!hasHandle()) return;
 
-    const file = files?.find((f) => f.name === id);
-    if (!file) return true;
-
-    const blob = await getFile(file.id);
-    const buffer = await blob.arrayBuffer();
-    if (buffer.byteLength > 0) {
-      const baseUpdate = new Uint8Array(buffer);
-      Y.applyUpdate(doc, baseUpdate);
-    }
+    await applyFiles(await findDocFiles(id), doc);
     return true;
   }
 
@@ -159,8 +184,8 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
   async function reopenDiagram(diagramDoc: Y.Doc): Promise<true | undefined> {
     if (!hasHandle()) return;
 
-    const file = files?.find((f) => f.name === DIAGRAM_FILE_NAME);
-    if (!file) {
+    const targets = await findDocFiles(DIAGRAM_FILE_NAME);
+    if (targets.length === 0) {
       return await overwriteDiagramDoc(diagramDoc);
     } else {
       return await openDoc(DIAGRAM_FILE_NAME, diagramDoc);
@@ -175,7 +200,18 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
     return navigator.locks.request(`save-doc-${id}`, async () => {
       if (!hasHandle()) return;
 
-      const update = encodeStateAsUpdateWithGC(doc);
+      const isKnown = getKnownDocFiles(id).length > 0;
+      const targets = await findDocFiles(id);
+      let update = encodeStateAsUpdateWithGC(doc);
+      if (!isKnown && targets.length > 0) {
+        // Someone else has added the file. Its content has to be kept.
+        const merged = new Y.Doc();
+        await applyFiles(targets, merged);
+        Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc));
+        update = encodeStateAsUpdateWithGC(merged);
+        merged.destroy();
+      }
+
       const name = id;
       const data = new Blob([update as unknown as ArrayBuffer]);
 
@@ -184,13 +220,16 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
         mimeType: "application/octet-stream",
       };
 
-      const file = files?.find((f) => f.name === id);
-      if (file) {
-        const res = await requestWrapper(async () => {
-          const res = await patchFile(file.id, data, metadata);
-          return res;
-        });
-        if (res.status === 200) return true;
+      if (targets.length > 0) {
+        // Keep all of them the same, so that anyone who knows only some of them can still get the latest content.
+        for (const file of targets) {
+          const res = await requestWrapper(async () => {
+            const res = await patchFile(file.id, data, metadata);
+            return res;
+          });
+          if (res.status !== 200) return;
+        }
+        return true;
       } else {
         const res = await requestWrapper(async () => {
           const res = await postFile(data, { ...metadata, parents: [folderId] });

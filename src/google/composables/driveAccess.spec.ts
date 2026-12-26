@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as Y from "yjs";
 import { newDriveAccess } from "./driveAccess";
 import { ASSET_DIRECTORY_NAME, DIAGRAM_FILE_NAME, getSheetFileName } from "../../utils/fileAccess";
+import { stringToUint8Array } from "../../utils/yjs";
 import { fetchGoogleAuthToken } from "../utils/auth";
 
 vi.mock("../utils/auth", () => ({ fetchGoogleAuthToken: vi.fn() }));
@@ -97,6 +98,51 @@ describe("newDriveAccess", () => {
       await expect(target.openDiagram(new Y.Doc())).rejects.toEqual({ status: 500 });
       expect(target.hasHandle()).toBe(false);
       expect(getWriteRequests()).toHaveLength(0);
+    });
+
+    test("should keep the content of files that others add to the folder", async () => {
+      const getContent = (key: string) => {
+        const doc = new Y.Doc();
+        doc.getMap("test").set(key, 1);
+        return Y.encodeStateAsUpdate(doc) as Uint8Array<ArrayBuffer>;
+      };
+      fetchMock.mockImplementation(async (url: string) => new Response(getContent(url.includes("/f1?") ? "f1" : "f2")));
+      const name = getSheetFileName("s1");
+      const pages = { root: { "": { files: [assetFolder] } }, asset_folder: { "": { files: [] } } };
+      mockPages(pages);
+      const target = newDriveAccess({ folderId: "root", token: "token" });
+      await target.openDirectory();
+      const requestCount = request.mock.calls.length;
+      await target.openSheet("s1", new Y.Doc());
+      expect(request, "the list is still fresh").toHaveBeenCalledTimes(requestCount);
+
+      // Others have added the same file twice.
+      const files = [
+        { id: "f1", name },
+        { id: "f2", name },
+      ];
+      mockPages({ ...pages, root: { "": { files: [assetFolder, ...files] } } });
+      const doc = new Y.Doc();
+      doc.getMap("test").set("mine", 1);
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10000);
+      expect(await target.overwriteSheetDoc("s1", doc)).toBe(true);
+      vi.mocked(Date.now).mockRestore();
+
+      const writes = getWriteRequests().map(([arg]) => arg);
+      expect(writes.map((arg) => [arg.method, arg.path])).toEqual([
+        ["PATCH", "/upload/drive/v3/files/f1"],
+        ["PATCH", "/upload/drive/v3/files/f2"],
+      ]);
+      for (const { body } of writes) {
+        const saved = new Y.Doc();
+        const base64 = body.match(/base64\r\n\r\n(.+)\r\n/)[1];
+        Y.applyUpdate(saved, stringToUint8Array(base64));
+        expect(saved.getMap("test").toJSON()).toEqual({ f1: 1, f2: 1, mine: 1 });
+      }
+
+      const loaded = new Y.Doc();
+      await target.openSheet("s1", loaded);
+      expect(loaded.getMap("test").toJSON()).toEqual({ f1: 1, f2: 1 });
     });
 
     test("should request the same page again when the token expires halfway", async () => {

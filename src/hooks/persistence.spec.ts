@@ -263,6 +263,114 @@ describe("usePersistence", () => {
     expect(getIds()).toEqual(["y"]);
   });
 
+  describe("updates received via the room", () => {
+    async function setupRoom() {
+      const context = await setup();
+      const newWSChannel = vi.spyOn(websocketChannel, "newWSChannel");
+      const { result, fileAccess } = context;
+      await context.openWorkspace();
+      const encode = (id: string) => {
+        const doc = new Y.Doc();
+        newShapeStore({ ydoc: doc }).addEntity(newShape(id));
+        return Y.encodeStateAsUpdate(doc);
+      };
+      const readDiagram = async () => {
+        const doc = new Y.Doc();
+        await fileAccess.openDoc(DIAGRAM_FILE_NAME, doc);
+        return doc;
+      };
+      return {
+        ...context,
+        receive: (id: string) =>
+          act(() => Y.applyUpdate(result.current.shapeStore.getScope().doc!, encode(id), WS_UPDATE_ORIGIN)),
+        saveByOther: async (id: string) => {
+          const doc = new Y.Doc();
+          await fileAccess.openSheet("a", doc);
+          Y.applyUpdate(doc, encode(id));
+          await fileAccess.overwriteSheetDoc("a", doc);
+        },
+        readDiagram,
+        readSheets: async () =>
+          newSheetStore({ ydoc: await readDiagram() })
+            .getEntities()
+            .map((s) => s.id),
+        openRemoteDiagram: (update: Uint8Array) =>
+          act(async () => void (await newWSChannel.mock.lastCall![0].openDiagram(update))),
+      };
+    }
+
+    test("should be saved without waiting for changes made by the user", async () => {
+      const { result, readIds, receive, wait } = await setupRoom();
+      receive("remote");
+      expect(result.current.savePending.sheet).toBe(true);
+      await wait();
+      expect(result.current.savePending.sheet).toBe(false);
+      expect(await readIds("a")).toEqual(["a_original", "remote"]);
+    });
+
+    test("should be merged into the file that others may have saved", async () => {
+      const { result, readIds, receive, saveByOther, wait } = await setupRoom();
+      receive("remote");
+      await saveByOther("other");
+      await wait();
+      expect(await readIds("a")).toEqual(["a_original", "other", "remote"]);
+
+      // Changes made by the user after that are saved in the same way.
+      await saveByOther("other2");
+      act(() => result.current.shapeStore.addEntity(newShape("x")));
+      await wait();
+      expect(await readIds("a")).toEqual(["a_original", "other", "other2", "remote", "x"]);
+    });
+
+    test("should not overwrite the file when it can't be loaded", async () => {
+      const { result, readIds, receive, saveByOther, setBroken, wait } = await setupRoom();
+      receive("remote");
+      await saveByOther("other");
+      setBroken("a");
+      await wait();
+      expect(await readIds("a")).toEqual(["a_original", "other"]);
+      expect(result.current.syncStatus).toBe("unknownerror");
+    });
+
+    test("should be saved to the diagram as well", async () => {
+      const { result, fileAccess, readDiagram, readSheets, wait } = await setupRoom();
+      const addSheet = (doc: Y.Doc, id: string) => newSheetStore({ ydoc: doc }).addEntity({ id, findex: id, name: id });
+      const remote = await readDiagram();
+      addSheet(remote, "remote");
+      act(() =>
+        Y.applyUpdate(result.current.sheetStore.getScope().doc!, Y.encodeStateAsUpdate(remote), WS_UPDATE_ORIGIN),
+      );
+      const other = await readDiagram();
+      addSheet(other, "other");
+      await fileAccess.overwriteDiagramDoc(other);
+      await wait();
+      expect(await readSheets()).toEqual(["a", "b", "other", "remote"]);
+    });
+
+    test("should not be saved to the current workspace when they belong to another diagram", async () => {
+      const { result, fileAccess, readIds, readSheets, openRemoteDiagram, receive, wait, getIds } = await setupRoom();
+      const remote = new Y.Doc();
+      newSheetStore({ ydoc: remote }).addEntity({ id: "z", findex: "z", name: "z" });
+      vi.stubGlobal("confirm", () => true);
+      await openRemoteDiagram(Y.encodeStateAsUpdate(remote));
+      expect(result.current.workspaceType).toBe("");
+      expect(result.current.sheetStore.getEntities().map((s) => s.id)).toEqual(["z"]);
+
+      const [saveSheet, saveDiagram] = [
+        vi.spyOn(fileAccess, "overwriteSheetDoc"),
+        vi.spyOn(fileAccess, "overwriteDiagramDoc"),
+      ];
+      receive("remote");
+      act(() => result.current.sheetStore.patchEntity("z", { name: "renamed" }));
+      await wait();
+      expect(getIds()).toEqual(["remote"]);
+      expect(saveSheet).not.toHaveBeenCalled();
+      expect(saveDiagram).not.toHaveBeenCalled();
+      expect(await readSheets()).toEqual(["a", "b"]);
+      expect(await readIds("a")).toEqual(["a_original"]);
+    });
+  });
+
   test("should open a blank sheet after disconnecting the workspace that is unavailable", async () => {
     const { result, fileAccess, openWorkspace } = await setup();
     await openWorkspace();

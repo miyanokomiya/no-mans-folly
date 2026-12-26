@@ -108,6 +108,8 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     });
   }, [activeFileAccess, sheetSaveQueue]);
 
+  // Docs that have received updates from the room. Others in the room can save the same files as well.
+  const [sharedDocs] = useState(() => new WeakSet<Y.Doc>());
   // Updates of the merger that were applied to the doc. They have to be kept in the merger until the doc is saved.
   const [appliedUpdatesMap] = useState(() => new WeakMap<Y.Doc, Uint8Array[]>());
 
@@ -206,7 +208,15 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     return newLeveledThrottle(async () => {
       setSaving((v) => ({ ...v, diagram: true }));
       try {
-        await activeFileAccess.overwriteDiagramDoc(diagramDoc);
+        if (sharedDocs.has(diagramDoc)) {
+          await mergeAndSave(
+            diagramDoc,
+            (doc) => activeFileAccess.openDoc(DIAGRAM_FILE_NAME, doc),
+            (doc) => activeFileAccess.overwriteDiagramDoc(doc),
+          );
+        } else {
+          await activeFileAccess.overwriteDiagramDoc(diagramDoc);
+        }
         setSyncStatus("ok");
       } catch (e) {
         handleSyncError(e);
@@ -215,7 +225,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         setSaving((v) => ({ ...v, diagram: false }));
       }
     }, SYNC_THROTTLE_INTERVALS);
-  }, [activeFileAccess, handleSyncError, diagramDoc]);
+  }, [activeFileAccess, handleSyncError, diagramDoc, sharedDocs]);
 
   useEffect(() => {
     const unwatch = saveDiagramUpdateThrottle.watch((pending) => {
@@ -229,7 +239,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
   useEffect(() => {
     const fn = (_: unknown, origin: string) => {
-      if (isExternalSyncOrigin(origin) && activeFileAccess.name !== "file-system") return;
+      if (isExternalSyncOrigin(origin)) sharedDocs.add(diagramDoc);
       saveDiagramUpdateThrottle();
     };
 
@@ -238,13 +248,21 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       diagramDoc.off("update", fn);
       saveDiagramUpdateThrottle.flush();
     };
-  }, [saveDiagramUpdateThrottle, diagramDoc, activeFileAccess.name]);
+  }, [saveDiagramUpdateThrottle, diagramDoc, sharedDocs]);
 
   const saveSheetUpdateThrottle = useMemo(() => {
     return newLeveledThrottle(async (sheetId: string) => {
       setSaving((v) => ({ ...v, sheet: true }));
       try {
-        await sheetSaveQueue.run(sheetId, () => activeFileAccess.overwriteSheetDoc(sheetId, sheetDoc));
+        await sheetSaveQueue.run(sheetId, () =>
+          sharedDocs.has(sheetDoc)
+            ? mergeAndSave(
+                sheetDoc,
+                (doc) => activeFileAccess.openSheet(sheetId, doc),
+                (doc) => activeFileAccess.overwriteSheetDoc(sheetId, doc),
+              )
+            : activeFileAccess.overwriteSheetDoc(sheetId, sheetDoc),
+        );
         sheetUpdateMerger.remove(sheetId, appliedUpdatesMap.get(sheetDoc) ?? []);
         setSyncStatus("ok");
       } catch (e) {
@@ -254,9 +272,11 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         setSaving((v) => ({ ...v, sheet: false }));
       }
     }, SYNC_THROTTLE_INTERVALS);
-  }, [activeFileAccess, handleSyncError, sheetDoc, sheetSaveQueue, sheetUpdateMerger, appliedUpdatesMap]);
+  }, [activeFileAccess, handleSyncError, sheetDoc, sheetSaveQueue, sheetUpdateMerger, appliedUpdatesMap, sharedDocs]);
 
   useEffect(() => {
+    // The workspace can be switched while the sheet stays open.
+    sheetUpdateMerger.hold(sheetRequestRef.current?.sheetId);
     return () => {
       sheetUpdateMerger.hold(undefined);
       sheetUpdateMerger.flush();
@@ -280,7 +300,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
         sheetUpdateMerger.add(getSheetId(sheetDoc), update);
         return;
       }
-      if (isExternalSyncOrigin(origin) && activeFileAccess.name !== "file-system") return;
+      if (isExternalSyncOrigin(origin)) sharedDocs.add(sheetDoc);
       saveSheetUpdateThrottle(getSheetId(sheetDoc));
     };
 
@@ -299,7 +319,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       sheetDoc.off("update", fn);
       saveSheetUpdateThrottle.flush();
     };
-  }, [saveSheetUpdateThrottle, sheetUpdateMerger, sheetDoc, sheetLoadFailed, activeFileAccess.name, appliedUpdatesMap]);
+  }, [saveSheetUpdateThrottle, sheetUpdateMerger, sheetDoc, sheetLoadFailed, appliedUpdatesMap, sharedDocs]);
 
   useEffect(() => {
     return () => {
@@ -466,14 +486,15 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
       sheetStore.selectSheet(getSheetIdFromQuery());
       const sheet = sheetStore.getSelectedSheet()!;
-      await initSheet(sheet.id);
+      // The received diagram doesn't belong to the current workspace.
+      await initSheet(sheet.id, !!workspaceType && !!diagramUpdate);
 
       setDbProviderDiagram(provider);
       setDiagramDoc(nextDiagramDoc);
       setDiagramStores({ diagramStore, sheetStore });
       setReady(true);
     },
-    [generateUuid, initSheet],
+    [generateUuid, initSheet, workspaceType],
   );
 
   const openDiagramFromWorkspace = useCallback(async (): Promise<boolean> => {
@@ -564,9 +585,15 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
 
       await flushSaveThrottles();
       disconnectFileAccessGracefully(activeFileAccess);
+      if (workspaceType) {
+        // Close the current workspace. Otherwise, the remote diagram would be saved to its files.
+        setWorkspaceType("");
+        // The previous one may still have the content from before the workspace was opened.
+        setFileInMemoryAccess(newFileInMemoryAccess());
+      }
       initDiagram(diagramUpdate);
     },
-    [initDiagram, flushSaveThrottles, activeFileAccess, diagramStores, sheetStores],
+    [initDiagram, flushSaveThrottles, activeFileAccess, workspaceType, diagramStores, sheetStores],
   );
 
   /**
@@ -805,7 +832,25 @@ function getSheetId(sheetDoc: Y.Doc): string {
   return sheetDoc.meta?.sheetId;
 }
 
-// When doc update is originated by external sync process, it shouldn't trigger persistence.
+/**
+ * Keeps the content of the file that the doc doesn't have, such as changes saved by others.
+ * When the file can't be loaded, this throws an error without saving it.
+ */
+async function mergeAndSave(
+  srcDoc: Y.Doc,
+  load: (doc: Y.Doc) => Promise<true | undefined>,
+  save: (doc: Y.Doc) => Promise<true | undefined>,
+) {
+  const doc = new Y.Doc();
+  try {
+    if (!(await load(doc))) throw new Error("The workspace isn't available.");
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(srcDoc));
+    return await save(doc);
+  } finally {
+    doc.destroy();
+  }
+}
+
 function isExternalSyncOrigin(origin: string): boolean {
   return origin === WS_UPDATE_ORIGIN;
 }
