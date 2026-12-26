@@ -329,6 +329,8 @@ describe("usePersistence", () => {
 
     test("should stop saving to the previous workspace after it's disconnected", async () => {
       const { result, fileAccess, fail, wait, save, add } = await setupOpened();
+      const saveDiagram = vi.spyOn(fileAccess, "overwriteDiagramDoc").mockRejectedValue(new Error("offline"));
+      act(() => result.current.sheetStore.patchEntity("b", { name: "renamed" }));
       // Unlike the one in memory, actual workspaces lose their handles.
       let connected = true;
       vi.spyOn(fileAccess, "hasHandle").mockImplementation(() => connected);
@@ -341,9 +343,41 @@ describe("usePersistence", () => {
         result.current.setWorkspaceType("");
       });
       await act(async () => void (await vi.advanceTimersByTimeAsync(130000)));
+      expect(result.current.mergePending).toBe(false);
       save.mockClear();
+      saveDiagram.mockClear();
       await act(async () => void (await vi.advanceTimersByTimeAsync(300000)));
       expect(save).not.toHaveBeenCalled();
+      expect(saveDiagram).not.toHaveBeenCalled();
+    });
+
+    test("should keep changes when the save in progress fails while joining a room", async () => {
+      vi.stubGlobal("confirm", () => true);
+      const newWSChannel = vi.spyOn(websocketChannel, "newWSChannel");
+      const { result, fileAccess, readIds, save, add } = await setupOpened();
+      // Files in actual workspaces remain after this.
+      vi.spyOn(fileAccess, "disconnect").mockImplementation(async () => {});
+      save.mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        throw new Error("offline");
+      });
+      add("x");
+      await act(async () => void (await vi.advanceTimersByTimeAsync(5100)));
+      const remote = new Y.Doc();
+      newSheetStore({ ydoc: remote }).addEntity({ id: "r", findex: "r", name: "r" });
+      const { openDiagram } = newWSChannel.mock.lastCall![0];
+      act(() => void openDiagram(Y.encodeStateAsUpdate(remote)));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(50000)));
+      expect(result.current.workspaceType).toBe("");
+      expect(await readIds("a")).toEqual(["a_original", "x"]);
+    });
+
+    test("should tell that the diagram isn't saved right after flushing fails", async () => {
+      const { result, fileAccess } = await setupOpened();
+      vi.spyOn(fileAccess, "overwriteDiagramDoc").mockRejectedValue(new Error("offline"));
+      act(() => result.current.sheetStore.patchEntity("b", { name: "renamed" }));
+      await act(async () => result.current.flushSaveThrottles());
+      expect(result.current.savePending.diagram).toBe(true);
     });
   });
 

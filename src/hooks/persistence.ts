@@ -99,15 +99,25 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     }
   }, []);
 
+  // Mergers of previous workspaces can still have changes to save.
+  const [pendingMergers] = useState(() => new Set<object>());
   const sheetUpdateMerger = useMemo(() => {
+    const key = {};
     return newSheetUpdateMerger({
       fileAccess: activeFileAccess,
       intervals: SYNC_THROTTLE_INTERVALS,
       saveQueue: sheetSaveQueue,
       onSaved: saveIndexeddbPersistence,
-      onPendingChange: setMergePending,
+      onPendingChange: (pending) => {
+        if (pending) {
+          pendingMergers.add(key);
+        } else {
+          pendingMergers.delete(key);
+        }
+        setMergePending(pendingMergers.size > 0);
+      },
     });
-  }, [activeFileAccess, sheetSaveQueue]);
+  }, [activeFileAccess, sheetSaveQueue, pendingMergers]);
 
   // Docs that shouldn't be saved anymore, because they're being replaced and may not belong to the current workspace.
   const [detachedDocs] = useState(() => new WeakSet<Y.Doc>());
@@ -189,6 +199,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       activeThrottles.delete(saveDiagramUpdateThrottle);
       saveDiagramUpdateThrottle.flush();
       unwatch();
+      setSavePending((val) => ({ ...val, diagram: false }));
     };
   }, [saveDiagramUpdateThrottle, diagramDoc, activeThrottles]);
 
@@ -347,6 +358,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       activeThrottles.delete(saveSheetUpdateThrottle);
       saveSheetUpdateThrottle.flush();
       unwatch();
+      setSavePending((val) => ({ ...val, sheet: false }));
     };
   }, [saveSheetUpdateThrottle, sheetDoc, activeThrottles]);
 
@@ -432,7 +444,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     await saveDiagramUpdateThrottle.flush();
     await saveSheetUpdateThrottle.flush();
     await sheetUpdateMerger.flush();
-    setSavePending({ diagram: false, sheet: false });
+    setSavePending({ diagram: saveDiagramUpdateThrottle.isPending(), sheet: saveSheetUpdateThrottle.isPending() });
     setSaving({ diagram: false, sheet: false });
   }, [saveDiagramUpdateThrottle, saveSheetUpdateThrottle, sheetUpdateMerger]);
 
@@ -693,6 +705,8 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
       // Saving can take a while. Changes made in the meantime have to be saved as well.
       setReady(false);
       await flushSaveThrottles();
+      // Saves that already started aren't covered by the flush. When they fail, their changes have to be kept before detaching.
+      await sheetSaveQueue.settle();
       await flushSaveThrottles();
       detachedDocs.add(diagramDoc).add(sheetDoc);
       disconnectFileAccessGracefully(activeFileAccess);
@@ -707,6 +721,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     [
       initDiagram,
       flushSaveThrottles,
+      sheetSaveQueue,
       activeFileAccess,
       workspaceType,
       diagramDoc,

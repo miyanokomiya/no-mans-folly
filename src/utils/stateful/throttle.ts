@@ -157,7 +157,8 @@ export function newLeveledThrottle<T extends (...args: any[]) => Promise<void>>(
     if (wait === "wait") {
       wait = undefined;
       await fn(...currentArgs);
-      callback.dispatch(false);
+      // "fn" can schedule the next one.
+      if (!throttle.isPending()) callback.dispatch(false);
     } else {
       wait = undefined;
     }
@@ -193,6 +194,8 @@ export function newLeveledThrottle<T extends (...args: any[]) => Promise<void>>(
   };
 
   throttle.getLevel = () => level;
+
+  throttle.isPending = (): boolean => wait === "wait";
 
   return throttle;
 }
