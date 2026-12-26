@@ -8,6 +8,7 @@ import {
 import { getRemoteMcpTarget } from "../composables/realtime/remoteMcpTarget";
 import { handleMcpRequest } from "../composables/realtime/websocketChannel";
 import type { RemoteMcpServer } from "../mcp/remoteServer";
+import { loadRemoteMcpServer } from "../lazyModules";
 
 /**
  * Most users don't need this server, so load it on demand.
@@ -19,7 +20,7 @@ function newServerGetter(isBlocked: () => boolean) {
     const current = servers.get(signal);
     if (current) return current;
 
-    const server = import("../mcp/remoteServer").then(({ newRemoteMcpServer }) =>
+    const server = loadRemoteMcpServer().then(({ newRemoteMcpServer }) =>
       newRemoteMcpServer({
         getTarget: getRemoteMcpTarget,
         requestApp: handleMcpRequest,

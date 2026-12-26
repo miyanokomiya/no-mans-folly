@@ -18,12 +18,14 @@ import { GoogleDriveFolder } from "./google/types";
 import { newDriveAccess } from "./google/composables/driveAccess";
 import { FileAccess } from "./utils/fileAccess";
 import { exportWorkspaceToAnother, newFileAccess } from "./composables/fileAccess";
+import { AppUpdateNotice } from "./components/AppUpdateNotice";
 import { SheetLoadError } from "./components/SheetLoadError";
 import { LoadingDialog } from "./components/navigations/LoadingDialog";
 import { WorkspacePickerDialog } from "./components/navigations/WorkspacePickerDialog";
 import { useEffectOnce } from "./hooks/utils";
 import { useHasMultipleSheet, useHasShape } from "./hooks/storeHooks";
 import { newFeatureFlags } from "./composables/featureFlags";
+import { useAppUpdate } from "./hooks/appUpdate";
 import { useUnloadWarning } from "./hooks/window";
 import { useToastMessages } from "./hooks/toastMessage";
 import { ToastMessages } from "./components/ToastMessages";
@@ -366,6 +368,8 @@ function App() {
   const debug = useSyncExternalStore(userSetting.watch, () => userSetting.getState().debug);
   useUnloadWarning(!debug && (saveProcessingFlag || hasTemporaryDiagram));
 
+  const appUpdate = useAppUpdate();
+
   const loading = !ready || switchingWorkspace || revoking || exportProgress !== undefined;
 
   // FIXME: Reduce screen blinking due to sheets transition. "bg-black" mitigates it a bit.
@@ -382,6 +386,8 @@ function App() {
         onOpenWorkspace={handleOpenWorkspaceOnEntrance}
         onGoogleFolderSelect={handleGoogleFolderSelectOnEntrace}
         onRevoke={handleRevokeExternalConnections}
+        updateAvailable={appUpdate.status !== "none"}
+        onUpdate={appUpdate.update}
       />
       <WorkspacePickerDialog
         open={openDialog === "workspace" && !switchingWorkspace}
@@ -405,6 +411,11 @@ function App() {
         {sheetLoadFailed ? (
           <div className="absolute inset-0">
             <SheetLoadError onRetry={retryOpenSheet} />
+          </div>
+        ) : undefined}
+        {appUpdate.status === "available" && !openDialog ? (
+          <div className="absolute bottom-16 right-4">
+            <AppUpdateNotice onUpdate={appUpdate.update} onClose={appUpdate.dismiss} />
           </div>
         ) : undefined}
       </div>

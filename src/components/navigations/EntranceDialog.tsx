@@ -1,6 +1,6 @@
 import { Dialog } from "../atoms/Dialog";
 import { isFileAccessAvailable } from "../../utils/devices";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fetchGoogleAuthTokenOrRedirect } from "../../google/utils/auth";
 import { useDrivePicker } from "../../google/hooks/drivePicker";
 import { GoogleDriveFolder } from "../../google/types";
@@ -9,7 +9,6 @@ import folderColoredIcon from "../../assets/icons/folder_colored.svg";
 import { usePageShowBackEffect } from "../../hooks/window";
 import { useTranslation, Trans } from "react-i18next";
 import { LangSelection } from "../molecules/LangSelection";
-import { registerSW } from "virtual:pwa-register";
 
 interface Props {
   open: boolean;
@@ -17,6 +16,8 @@ interface Props {
   onOpenWorkspace: () => void;
   onGoogleFolderSelect?: (folder: GoogleDriveFolder, token: string) => void;
   onRevoke?: () => void;
+  updateAvailable?: boolean;
+  onUpdate?: () => void;
 }
 
 export const EntranceDialog: React.FC<Props> = ({
@@ -25,6 +26,8 @@ export const EntranceDialog: React.FC<Props> = ({
   onOpenWorkspace,
   onGoogleFolderSelect,
   onRevoke,
+  updateAvailable,
+  onUpdate,
 }) => {
   const { t } = useTranslation();
   const fileAccessAvailable = isFileAccessAvailable();
@@ -79,26 +82,6 @@ export const EntranceDialog: React.FC<Props> = ({
     openGoogleDrivePicker();
   }, [googleToken, googleMode, openGoogleDrivePicker]);
 
-  const [updateAvailable, setUpdateAvailable] = useState(false);
-  const updateSWRef = useRef<(reloadPage?: boolean) => void>(undefined);
-  useEffect(() => {
-    updateSWRef.current = registerSW({
-      onNeedRefresh() {
-        setUpdateAvailable(true);
-      },
-      onRegisteredSW(_, registration) {
-        // Browsers put off this check for a while after the page loads, so request it right away.
-        // Pages without a controller, such as the first visit, can't be reloaded by the update.
-        if (navigator.serviceWorker.controller) registration?.update().catch(() => {});
-      },
-    });
-  }, []);
-  const handleClickUpdate = useCallback(() => {
-    if (updateAvailable) {
-      updateSWRef.current?.(true);
-    }
-  }, [updateAvailable]);
-
   if (googleMode === "opened") {
     return <></>;
   }
@@ -119,7 +102,7 @@ export const EntranceDialog: React.FC<Props> = ({
               <button
                 type="button"
                 className="w-40 py-1 px-2 rounded-xs flex items-center justify-center bg-white border border-gray-500 font-semibold"
-                onClick={handleClickUpdate}
+                onClick={onUpdate}
                 disabled={loading}
               >
                 {t("reload")}
