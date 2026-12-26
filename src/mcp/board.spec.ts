@@ -1,13 +1,16 @@
 import { describe, expect, test } from "vitest";
 import * as Y from "yjs";
-import { generateBoardTemplate } from "../composables/boardHandler";
+import { generateBoardTemplate, newBoardCardMovingHandler, newBoardHandler } from "../composables/boardHandler";
+import { LOCAL_MCP_UPDATE_ORIGIN } from "../composables/realtime/localMcp";
+import { newLocalMcpUndoManager } from "../composables/realtime/localMcpUndo";
 import type { Shape, Size } from "../models";
 import type { DocOutput } from "../models/document";
 import { createShape, getCommonStruct } from "../shapes";
 import type { BoardCardShape } from "../shapes/board/boardCard";
 import { newDocumentStore } from "../stores/documents";
 import { newShapeStore } from "../stores/shapes";
-import { deleteShapesFromSheet, summarizeSheet, updateShapesInSheet } from "./sheetContent";
+import type { NewBoardInput } from "./board";
+import { addShapesToSheet, deleteShapesFromSheet, summarizeSheet, updateShapesInSheet } from "./sheetContent";
 
 /**
  * Regards each letter as a square of 10.
@@ -117,5 +120,157 @@ describe("boards", () => {
     expect(res1.deletedIds.sort()).toEqual(["card0", "card1", "todo"]);
     expect(res1.movedBounds).toEqual({ board: read("board")!.bounds });
     expect(read("doing")!.bounds.x).toBe(30);
+  });
+});
+
+describe("creating boards", () => {
+  const input: NewBoardInput = {
+    ref: "b",
+    x: 100,
+    y: 200,
+    title: "Release",
+    fill: "#eeeeee",
+    columns: [
+      { ref: "todo", title: "To do" },
+      { ref: "done", title: "Done", fill: "#00ff00" },
+    ],
+    lanes: [{ ref: "app", title: "App" }],
+    cards: [
+      { ref: "c0", column: "done", text: "zero" },
+      { ref: "c1", column: "todo", lane: "app", text: "a".repeat(500), stroke: "#ff0000" },
+      { ref: "c2", column: "todo", lane: "app", text: "two", bold: true, textAlign: "left" },
+      { column: "todo", text: "three" },
+    ],
+  };
+
+  function setupEmpty() {
+    const doc = new Y.Doc();
+    const shapeStore = newShapeStore({ ydoc: doc });
+    const add = (arg: Parameters<typeof addShapesToSheet>[2]) => addShapesToSheet(doc, measureText, arg);
+    return { doc, shapeStore, add };
+  }
+
+  test("should create a board with columns, lanes and cards in order", async () => {
+    const { doc, add } = setupEmpty();
+    const { shapeIds, boardBounds } = await add({ boards: [input] });
+    const { shapes } = summarizeSheet(doc, 0, 100);
+    const { b, todo, done, app, c0, c1, c2 } = shapeIds;
+    expect(shapes.map((s) => [s.type, s.text, s.parentId, s.columnId, s.laneId])).toEqual([
+      ["board_root", "Release", undefined, undefined, undefined],
+      ["board_column", "To do", b, undefined, undefined],
+      ["board_column", "Done", b, undefined, undefined],
+      ["board_lane", "App", b, undefined, undefined],
+      ["board_card", "zero", b, done, undefined],
+      ["board_card", "a".repeat(500), b, todo, app],
+      ["board_card", "two", b, todo, app],
+      ["board_card", "three", b, todo, undefined],
+    ]);
+    expect(shapes.slice(0, 7).map((s) => s.id)).toEqual([b, todo, done, app, c0, c1, c2]);
+    expect(shapes.map((s) => s.fill)).toEqual(["#eeeeee", "#ffffff", "#00ff00", ...Array(5).fill("#ffffff")]);
+    expect(shapes[5].stroke).toBe("#ff0000");
+    expect(shapes[6].bold).toBe(true);
+
+    // Every shape having "ref" is returned.
+    expect(Object.keys(boardBounds!)).toEqual(["b", "todo", "done", "app", "c0", "c1", "c2"]);
+    expect(boardBounds).toEqual(
+      Object.fromEntries(Object.entries(shapeIds).map(([ref, id]) => [ref, shapes.find((s) => s.id === id)!.bounds])),
+    );
+    expect(boardBounds!.b).toMatchObject({ x: 100, y: 200, width: 680 });
+    expect(boardBounds!.c1).toMatchObject({ x: 150, width: 260 });
+    expect(boardBounds!.c1.height).toBeGreaterThan(200);
+    expect(boardBounds!.c2.y).toBe(boardBounds!.c1.y + boardBounds!.c1.height + 20);
+  });
+
+  test("should measure titles with the settled width", async () => {
+    const { shapeStore, add } = setupEmpty();
+    const title = "a".repeat(60);
+    const { shapeIds } = await add({ boards: [{ ...input, title, lanes: [{ ref: "app", title }] }] });
+    // These don't wrap because both are about 600 wide. New ones are narrower before the arrangement.
+    expect(shapeStore.getEntity(shapeIds.b)).toMatchObject({ titleHeight: 40 });
+    expect(shapeStore.getEntity(shapeIds.app)).toMatchObject({ titleHeight: 40 });
+  });
+
+  test("should let the app add entities and drag cards afterwards", async () => {
+    const { shapeStore, add } = setupEmpty();
+    const { shapeIds } = await add({
+      shapes: [{ ref: "a", type: "rectangle", x: 0, y: 0, width: 10, height: 10 }],
+      boards: [input],
+    });
+    const handler = newBoardHandler({ getShapeComposite: () => shapeStore.shapeComposite, boardId: shapeIds.b });
+    expect([handler.columnMap.size, handler.laneMap.size, handler.cardMap.size]).toEqual([2, 1, 4]);
+    const [column, lane, card] = [
+      handler.generateNewColumnFindex(),
+      handler.generateNewLaneFindex(),
+      handler.generateNewCardFindex(),
+    ];
+    expect("a0" < column && column < "a1").toBe(true);
+    expect("a1" < lane && lane < "a2").toBe(true);
+    expect("a2" < card && card < "a3").toBe(true);
+
+    const movingHandler = newBoardCardMovingHandler({
+      getShapeComposite: () => shapeStore.shapeComposite,
+      boardId: shapeIds.b,
+      cardIds: [shapeIds.c0],
+    });
+    const { p } = shapeStore.getEntity(shapeIds.c2)!;
+    expect(movingHandler.hitTest({ x: p.x + 10, y: p.y + 5 })).toMatchObject({
+      columnId: shapeIds.todo,
+      laneId: shapeIds.app,
+      findexBetween: [shapeStore.getEntity(shapeIds.c1)!.findex, shapeStore.getEntity(shapeIds.c2)!.findex],
+    });
+  });
+
+  test("should be undone and redone at once", async () => {
+    const { add } = setupEmpty();
+    const { update } = await add({ boards: [input] });
+    const appDoc = new Y.Doc();
+    const appShapeStore = newShapeStore({ ydoc: appDoc });
+    const undoManager = newLocalMcpUndoManager([
+      appShapeStore.getScope(),
+      newDocumentStore({ ydoc: appDoc }).getScope(),
+    ]);
+    Y.applyUpdate(appDoc, update, LOCAL_MCP_UPDATE_ORIGIN);
+    expect(appShapeStore.getEntities()).toHaveLength(8);
+    undoManager.undo();
+    expect(appShapeStore.getEntities()).toHaveLength(0);
+    undoManager.redo();
+    expect(appShapeStore.getEntities()).toHaveLength(8);
+  });
+
+  test("should connect cards, and place boards by layouts along with their content", async () => {
+    const { doc, add } = setupEmpty();
+    const { shapeIds, connectors, boardBounds } = await add({
+      shapes: [{ ref: "a", type: "rectangle", width: 100, height: 50 }],
+      boards: [{ ...input, x: undefined, y: undefined }],
+      connectors: [{ from: "a", to: "c0" }],
+      layouts: [{ ref: "l", x: 1000, y: 0, direction: "row", members: ["a", "b"] }],
+    });
+    expect(boardBounds!.b).toMatchObject({ x: 1120, y: 0 });
+    expect(boardBounds!.todo).toMatchObject({ x: 1150, y: 70 });
+    const line = summarizeSheet(doc, 0, 100).shapes.find((s) => s.id === connectors[0].id)!;
+    expect([line.from, line.to]).toEqual([shapeIds.a, shapeIds.c0]);
+    expect(line.path!.at(-1)!.x).toBeGreaterThanOrEqual(boardBounds!.c0.x - 0.01);
+  });
+
+  test("should throw and leave the doc as it is when the input is invalid", async () => {
+    const { doc, shapeStore, add } = setupEmpty();
+    const card = { column: "todo" };
+    for (const [board, message] of [
+      [{ ...input, columns: [], cards: [] }, "one or more columns"],
+      [{ ...input, cards: [{ column: "app" }] }, "Column not found"],
+      [{ ...input, cards: [{ ...card, lane: "todo" }] }, "Lane not found"],
+      [{ ...input, cards: [{ ...card, ref: "todo" }] }, "must be unique"],
+      [{ ...input, x: undefined }, "x and y are required"],
+    ] as [NewBoardInput, string][]) {
+      await expect(add({ boards: [board] })).rejects.toThrow(message);
+    }
+    await expect(add({ boards: [input], groups: [{ ref: "g", members: ["c0", "c1"] }] })).rejects.toThrow(
+      "Groups need",
+    );
+    await expect(
+      add({ boards: [input], layouts: [{ ref: "l", x: 0, y: 0, direction: "row", members: ["c0"] }] }),
+    ).rejects.toThrow("the whole group, table, tree or board can");
+    expect(shapeStore.getEntities()).toEqual([]);
+    expect(Y.encodeStateVector(doc)).toEqual(Y.encodeStateVector(new Y.Doc()));
   });
 });

@@ -57,7 +57,7 @@ Call list_sheets first, and pass the ID of the open sheet to tools that change i
 
 const INSTRUCTIONS = `Coordinates are in pixels. X grows to the right and Y grows downward.
 Read the open sheet before adding or updating shapes to avoid overlapping existing ones.
-Prefer layouts to calculating coordinates when shapes are in rows or columns, and treeNodes for org charts, mind maps and other trees. The app arranges them, and keeps them arranged when their content changes.
+Prefer layouts to calculating coordinates when shapes are in rows or columns, treeNodes for org charts, mind maps and other trees, and boards for Kanban boards. The app arranges them, and keeps them arranged when their content changes.
 For cloud architectures, use icons of AWS and Google Cloud: find their names with find_icons, and place them with icons of add_shapes.
 Call view_sheet after drawing, and fix what looks wrong.
 The user can revert each edit with "Undo AI edit" at the bottom of the app until another sheet opens. Adding and renaming sheets can't be reverted by it.
@@ -157,6 +157,16 @@ const layoutSchema = {
     ),
   height: layoutSizeSchema.optional().describe("Same as width but for a column"),
 };
+const boardStyleSchema = { fill: paintSchema.optional(), stroke: paintSchema.optional() };
+const boardSectionsSchema = z
+  .array(
+    z.strictObject({
+      ref: z.string().min(1).describe("Unique in this call"),
+      title: textSchema.optional(),
+      ...boardStyleSchema,
+    }),
+  )
+  .max(50);
 const connectorSchema = {
   fromSide: sideSchema
     .optional()
@@ -413,9 +423,9 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
   server.registerTool(
     "add_shapes",
     {
-      title: "Add shapes, tables, texts, icons, trees, connectors, groups and layouts",
+      title: "Add shapes, tables, texts, icons, trees, boards, connectors, groups and layouts",
       description:
-        "Add shapes, tables, standalone texts, icons, trees, connectors, groups and layouts to the open sheet. They appear on the canvas immediately. Shapes are at the back, followed by tables, texts, icons, tree nodes and connectors, and later ones in each list are in front of earlier ones. Sizes of tables and texts are derived from their content and returned as tableBounds and textBounds. iconBounds are bounds of icons including their label. Paths of connectors and bounds of their labels are returned as well, in the order of the input. layoutBounds are bounds of layouts, their members and tree nodes placed by the app, and movedBounds are ones of existing shapes moved by them. Check that they don't overlap others. textIssues lists shapes whose label doesn't fit: broken_word means a word is split across lines, and overflow means the text is taller than its area, which is smaller than the bounds in some shapes such as rhombus and ellipse. Fix them with suggestedBounds or shorter text. suggestedBounds can overlap neighbors.",
+        "Add shapes, tables, standalone texts, icons, trees, boards, connectors, groups and layouts to the open sheet. They appear on the canvas immediately. Shapes are at the back, followed by tables, texts, icons, tree nodes, boards and connectors, and later ones in each list are in front of earlier ones. Sizes of tables and texts are derived from their content and returned as tableBounds and textBounds. iconBounds are bounds of icons including their label. boardBounds are bounds of boards, columns, lanes and cards having ref. Paths of connectors and bounds of their labels are returned as well, in the order of the input. layoutBounds are bounds of layouts, their members and tree nodes placed by the app, and movedBounds are ones of existing shapes moved by them. Check that they don't overlap others. textIssues lists shapes whose label doesn't fit: broken_word means a word is split across lines, and overflow means the text is taller than its area, which is smaller than the bounds in some shapes such as rhombus and ellipse. Fix them with suggestedBounds or shorter text. suggestedBounds can overlap neighbors.",
       inputSchema: z.object({
         ...targetSchema,
         shapes: z
@@ -548,6 +558,45 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
           .describe(
             "Boxes arranged as a tree, connected to their parent by lines without connectors. Sizes fit their text, at least 120 x 50. Children are in the order of the input. e.g. org charts, mind maps",
           ),
+        boards: z
+          .array(
+            z.strictObject({
+              ref: z.string().min(1).describe("Unique in this call"),
+              x: coordinateSchema.optional().describe("Left. Omit x and y for members of layouts"),
+              y: coordinateSchema.optional().describe("Top"),
+              title: textSchema.optional(),
+              columns: boardSectionsSchema.min(1).describe("From left to right"),
+              lanes: boardSectionsSchema
+                .default([])
+                .describe(
+                  "Horizontal sections across all columns, from top to bottom. e.g. teams. Usually unnecessary",
+                ),
+              cards: z
+                .array(
+                  z.strictObject({
+                    ref: z.string().min(1).optional().describe("Necessary only to get its ID or to connect it"),
+                    column: z.string().describe("ref of a column in this board"),
+                    lane: z
+                      .string()
+                      .optional()
+                      .describe("ref of a lane in this board. Cards without it are below all lanes"),
+                    text: styledTextSchema.optional(),
+                    ...textStyleSchema,
+                    ...boardStyleSchema,
+                    stroke: paintSchema.optional().describe("Border and the strip at the bottom. e.g. for priorities"),
+                  }),
+                )
+                .max(300)
+                .default([])
+                .describe("From top to bottom in each column and lane"),
+              ...boardStyleSchema,
+            }),
+          )
+          .max(20)
+          .default([])
+          .describe(
+            "Kanban boards. The app places columns, lanes and cards, and the user can drag them. Each column is 300 wide with a gap of 20, and the board has a padding of 30. Cards get taller to fit their text. Don't imitate boards with shapes and layouts",
+          ),
         connectors: z
           .array(
             z.object({
@@ -555,7 +604,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
               from: z
                 .union([z.string(), pointSchema])
                 .describe(
-                  "ref of a new shape, table, text, icon or tree node, ID of an existing one, or a point not attached to anything. Layouts in this call are unavailable",
+                  "ref of a new shape, table, text, icon, tree node, board or card, ID of an existing one, or a point not attached to anything. Layouts in this call are unavailable",
                 ),
               to: z.union([z.string(), pointSchema]),
               route: z
@@ -578,7 +627,9 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
               members: z
                 .array(z.string())
                 .min(2)
-                .describe("ref in this call or ID of shapes, tables, texts, icons, connectors and preceding groups"),
+                .describe(
+                  "ref in this call or ID of shapes, tables, texts, icons, boards, connectors and preceding groups",
+                ),
             }),
           )
           .max(200)
@@ -598,7 +649,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
                 .min(1)
                 .max(200)
                 .describe(
-                  "In order from left or top. ref in this call or ID of shapes, tables, texts, icons, groups, roots of trees and preceding layouts. Connectors can't be members, but follow members. Groups are available only when they have neither trees nor connectors to the outside of them",
+                  "In order from left or top. ref in this call or ID of shapes, tables, texts, icons, groups, roots of trees, boards and preceding layouts. Connectors can't be members, but follow members. Groups are available only when they have neither trees nor connectors to the outside of them",
                 ),
               padding: gapSchema.optional().describe("20 by default when the layout has fill or stroke, otherwise 0"),
               ...layoutSchema,

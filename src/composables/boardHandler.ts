@@ -28,6 +28,13 @@ const LANE_FINDEXF_FROM = "a1";
 const CARD_FINDEX_FROM = "a2";
 const CARD_FINDEX_TO = "a3";
 
+/** "findex" of each entity in boards has to be between these values. */
+export const BOARD_FINDEX_RANGES = {
+  column: [COLUMN_FINDEX_FROM, LANE_FINDEXF_FROM],
+  lane: [LANE_FINDEXF_FROM, CARD_FINDEX_FROM],
+  card: [CARD_FINDEX_FROM, CARD_FINDEX_TO],
+} as const;
+
 const ANCHOR_SIZE = 10;
 const ANCHOR_MARGIN = 20;
 

@@ -35,7 +35,7 @@ import { generateUuid } from "../utils/random";
 import { mapFilter, mapReduce, patchPipe } from "../utils/commons";
 import { createStrokeStyle, getStrokeWidth } from "../utils/strokeStyle";
 import { flatTree } from "../utils/tree";
-import { type BoardCardSummary, isPlacedByBoard, summarizeBoardCard } from "./board";
+import { type BoardCardSummary, createBoard, isPlacedByBoard, type NewBoardInput, summarizeBoardCard } from "./board";
 import {
   type ConnectorInput,
   createConnector,
@@ -348,6 +348,7 @@ export async function addShapesToSheet(
     texts: textInputs = [],
     icons: iconInputs = [],
     treeNodes: treeNodeInputs = [],
+    boards: boardInputs = [],
     connectors: connectorInputs = [],
     groups: groupInputs = [],
     layouts: layoutInputs = [],
@@ -358,6 +359,7 @@ export async function addShapesToSheet(
     texts?: NewTextInput[];
     icons?: NewIconInput[];
     treeNodes?: NewTreeNodeInput[];
+    boards?: NewBoardInput[];
     connectors?: NewConnectorInput[];
     groups?: NewGroupInput[];
     layouts?: NewLayoutInput[];
@@ -370,6 +372,8 @@ export async function addShapesToSheet(
   textBounds: { [ref: string]: Bounds };
   /** Bounds of icons including their label */
   iconBounds?: { [ref: string]: Bounds };
+  /** Bounds of boards, and their columns, lanes and cards */
+  boardBounds?: { [ref: string]: Bounds };
   /** Bounds of shapes grown by "fitText" */
   fittedBounds?: { [ref: string]: Bounds };
   /** Bounds of new shapes placed by layouts and trees */
@@ -468,7 +472,20 @@ export async function addShapesToSheet(
       treeNodes.push(node);
     }
 
-    const baseShapes = [...shapes, ...tables, ...texts, ...icons, ...treeNodes];
+    const boards: Shape[] = [];
+    const boardRefs: { ref: string }[] = [];
+    for (const input of boardInputs) {
+      const board = await createBoard(input, nextFindex(), measureText);
+      const boardShapes = new Map(board.shapes.map((s) => [s.id, s]));
+      [[input.ref, board.shapes[0].id] as const, ...board.refs].forEach(([ref, id]) => {
+        register(ref, boardShapes.get(id)!);
+        boardRefs.push({ ref });
+      });
+      Object.assign(docs, board.docs);
+      boards.push(...board.shapes);
+    }
+
+    const baseShapes = [...shapes, ...tables, ...texts, ...icons, ...treeNodes, ...boards];
     const baseComposite = getNextShapeComposite(shapeComposite, { add: baseShapes });
     // Members have to be whole icons including their label.
     const resolveMember = (key: string) => {
@@ -509,7 +526,14 @@ export async function addShapesToSheet(
       resolveMember,
       register,
     );
-    const positionedInputs = [...shapeInputs, ...tableInputs, ...textInputs, ...iconInputs, ...treeNodeInputs];
+    const positionedInputs = [
+      ...shapeInputs,
+      ...tableInputs,
+      ...textInputs,
+      ...iconInputs,
+      ...treeNodeInputs,
+      ...boardInputs,
+    ];
     [...positionedInputs, ...layoutInputs].forEach((input) => {
       const isPlaced = !!memberPatch[resolveMember(input.ref)!.id] || ("parent" in input && input.parent !== undefined);
       if (!isPlaced && (input.x === undefined || input.y === undefined)) {
@@ -570,6 +594,7 @@ export async function addShapesToSheet(
       tableBounds: getBoundsByRef(tableInputs),
       textBounds: getBoundsByRef(textInputs),
       iconBounds: iconInputs.length > 0 ? getBoundsByRef(iconInputs) : undefined,
+      boardBounds: boardRefs.length > 0 ? getBoundsByRef(boardRefs) : undefined,
       fittedBounds: fittedInputs.length > 0 ? getBoundsByRef(fittedInputs) : undefined,
       layoutBounds: toOptionalMap(
         Object.entries(shapeIds)

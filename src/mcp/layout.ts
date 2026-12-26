@@ -133,7 +133,7 @@ export function getPatchToJoinLayout(
       if (layoutPath.includes(id)) throw new Error(`Layouts can't contain themselves: ${id}`);
       if (!canJoinGeneralLayout(shapeComposite, shape) || (parent && !isAlignBoxShape(parent))) {
         throw new Error(
-          `This can't be a member of layouts: ${id} (${shape.type}). Connectors, frames, and contents of groups, tables and trees can't be members, but the whole group, table or tree can.`,
+          `This can't be a member of layouts: ${id} (${shape.type}). Connectors, frames, and contents of groups, tables, trees and boards can't be members, but the whole group, table, tree or board can.`,
         );
       }
       assertStableBounds(shapeComposite, id);
