@@ -327,7 +327,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
     "open_sheet",
     {
       title: "Open a sheet",
-      description: `Switch the sheet that the user is looking at. Only the open sheet can be edited${local ? ", viewed as an image and exported" : " and viewed as an image"}, whereas read_sheet works for any sheet. The user can no longer undo changes in the previous sheet after this, so don't switch sheets unless it's necessary.`,
+      description: `Switch the sheet that the user is looking at. Only the open sheet can be edited${local ? " and exported" : ""}, whereas read_sheet and view_sheet work for any sheet. The user can no longer undo changes in the previous sheet after this, so don't switch sheets unless it's necessary.`,
       inputSchema: z.strictObject({ sheetId: z.string() }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -379,10 +379,11 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
   server.registerTool(
     "view_sheet",
     {
-      title: "View the sheet as an image",
+      title: "View a sheet as an image",
       description:
-        "See how the open sheet looks to the user. Use this after drawing to find problems that are hard to notice from coordinates, such as overlaps, connectors crossing shapes, and uneven spacing. The whole sheet is shown by default. When the returned scale is too small to read text, zoom in with area or shapeIds, up to 2. Text sticking out of its shape can be cut off at the edge of the image, so see textIssue of read_sheet as well. A pixel (px, py) in the image is at (area.x + px / scale, area.y + py / scale) in the sheet.",
+        "See how a sheet looks to the user, without opening it. Use this after drawing to find problems that are hard to notice from coordinates, such as overlaps, connectors crossing shapes, and uneven spacing. The whole sheet is shown by default. When the returned scale is too small to read text, zoom in with area or shapeIds, up to 2. Text sticking out of its shape can be cut off at the edge of the image, so see textIssue of read_sheet as well. A pixel (px, py) in the image is at (area.x + px / scale, area.y + py / scale) in the sheet.",
       inputSchema: z.strictObject({
+        sheetId: z.string().optional().describe("The open sheet by default"),
         area: z
           .strictObject({ x: coordinateSchema, y: coordinateSchema, width: sizeSchema, height: sizeSchema })
           .optional()
@@ -395,11 +396,22 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ area, shapeIds }) => {
+    async ({ sheetId, area, shapeIds }) => {
       await bridge.listen();
-      const { openSheetId } = bridge.getSheets();
-      const { data, mimeType, ...info } = await bridge.fetchPreview(openSheetId, area ? { area } : { shapeIds });
-      const { content } = toResult({ sheetId: openSheetId, ...info });
+      const { sheets, openSheetId } = bridge.getSheets();
+      const targetId = sheetId ?? openSheetId;
+      if (!sheets.some((s) => s.id === targetId)) throw new Error(`Sheet not found: ${targetId}`);
+
+      const preview = await bridge.fetchPreview(targetId, area ? { area } : { shapeIds }).catch((e) => {
+        // The app before supporting sheets that aren't open returns this.
+        if (targetId === openSheetId || e.message !== "The user switched sheets.") throw e;
+        throw new Error(
+          "The app couldn't show this sheet because it isn't open. Ask the user to reload the app to update it.",
+          { cause: e },
+        );
+      });
+      const { data, mimeType, ...info } = preview;
+      const { content } = toResult({ sheetId: targetId, ...info });
       return { content: [{ type: "image" as const, data, mimeType }, ...content] };
     },
   );

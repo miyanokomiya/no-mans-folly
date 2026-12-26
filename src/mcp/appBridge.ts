@@ -261,7 +261,6 @@ export function newAppBridge(option: Option) {
   }
 
   /**
-   * The sheet has to be open in the app.
    * The whole sheet is the target by default.
    */
   async function fetchPreview(
@@ -269,7 +268,9 @@ export function newAppBridge(option: Option) {
     target: { shapeIds?: string[]; area?: IRectangle } = {},
   ): Promise<SheetPreview> {
     const id = `${++requestCount}`;
-    return request(getPreviewRequestKey(id), { type: "local-mcp-preview-req", id, sheetId, ...target });
+    // Sheets that aren't open and their images are loaded from the storage.
+    const timeout = requestTimeout * 3;
+    return request(getPreviewRequestKey(id), { type: "local-mcp-preview-req", id, sheetId, ...target }, timeout);
   }
 
   /**

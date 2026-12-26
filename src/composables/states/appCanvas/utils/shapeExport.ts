@@ -13,7 +13,7 @@ import {
   saveFileInWeb,
 } from "../../../shapeExport";
 import { ImageStore, newImageStore } from "../../../imageStore";
-import { isImageShape } from "../../../../shapes/image";
+import { isImageAssetShape } from "../../../../shapes/image";
 import { ShapeComposite } from "../../../shapeComposite";
 import { newShapeRenderer } from "../../../shapeRenderer";
 import { newShapeSVGRenderer } from "../../../shapeSVGRenderer";
@@ -325,14 +325,11 @@ const PREVIEW_FORMATS: [type: string, quality?: number][] = [
  */
 export async function createSheetPreview(
   ctx: Pick<AppCanvasStateContext, "getShapeComposite" | "getDocumentMap" | "getImageStore">,
-  { shapeIds, area }: { shapeIds?: string[]; area?: IRectangle },
+  target: { shapeIds?: string[]; area?: IRectangle },
   bgcolor?: Color,
 ): Promise<SheetPreview> {
   const shapeComposite = ctx.getShapeComposite();
-  assertShapeExistence(shapeComposite, shapeIds);
-  if (shapeComposite.shapes.length === 0) throw new Error("The sheet is empty.");
-
-  const range = area ?? getPreviewRange(shapeComposite, shapeIds);
+  const range = getPreviewArea(shapeComposite, target);
   const { scale, ...size } = getPreviewImageSize(range);
   function getDataURL(imageStore: ImageStore): string {
     const renderer = newShapeRenderer({
@@ -363,7 +360,10 @@ export async function createSheetPreview(
 
   const notes: string[] = [];
   const imageStore = ctx.getImageStore();
-  if (shapeComposite.shapes.some((s) => isImageShape(s) && s.assetId && !imageStore.getImage(s.assetId))) {
+  const missingImages = shapeComposite.shapes
+    .filter(isImageAssetShape)
+    .filter((s) => s.assetId && !imageStore.getImage(s.assetId));
+  if (shapeComposite.getShapesOverlappingRect(missingImages, range).length > 0) {
     notes.push("Some images aren't loaded. They're shown as gray boxes.");
   }
 
@@ -389,7 +389,17 @@ export async function createSheetPreview(
   };
 }
 
-function getPreviewRange(shapeComposite: ShapeComposite, shapeIds?: string[]): IRectangle {
+/**
+ * The whole sheet is the target by default.
+ */
+export function getPreviewArea(
+  shapeComposite: ShapeComposite,
+  { shapeIds, area }: { shapeIds?: string[]; area?: IRectangle },
+): IRectangle {
+  assertShapeExistence(shapeComposite, shapeIds);
+  if (shapeComposite.shapes.length === 0) throw new Error("The sheet is empty.");
+  if (area) return area;
+
   const shapes = shapeIds ? shapeIds.map((id) => shapeComposite.shapeMap[id]) : shapeComposite.shapes;
   const rect = shapeComposite.getWrapperRectForShapes(shapes, true);
   // Keep the padding in the image as well, where names of frames are shown.

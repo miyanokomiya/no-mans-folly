@@ -3,6 +3,7 @@ import type { AssetAPI } from "../assetAPI";
 
 /**
  * What the remote MCP server reads and edits. These always belong to the diagram open in this tab.
+ * This is available even when the remote MCP server isn't used.
  */
 export type RemoteMcpTarget = {
   diagramDoc: Y.Doc;

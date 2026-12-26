@@ -43,6 +43,8 @@ import {
 } from "../../composables/states/appCanvas/utils/shapeExport";
 import { isImageAssetShape } from "../../shapes/image";
 import { sendAwareness, watchLocalMcpRequests } from "../../composables/realtime/websocketChannel";
+import { getRemoteMcpTarget } from "../../composables/realtime/remoteMcpTarget";
+import { createUnopenedSheetPreview } from "../../composables/unopenedSheetPreview";
 import { useWebsocketAwareness } from "../../hooks/realtimeHooks";
 import { applyStrokeStyle } from "../../utils/strokeStyle";
 import { applyDefaultTextStyle } from "../../utils/renderer";
@@ -160,6 +162,10 @@ export const AppCanvas: React.FC<Props> = ({ sheetLoadFailed }) => {
         return createSvgText(getSmctx(), shapeIds);
       },
       createPreview: async (sheetId, target) => {
+        if (getRemoteMcpTarget()?.sheetDoc.meta?.sheetId !== sheetId) {
+          const option = { getTarget: getRemoteMcpTarget, getSheet: sheetStore.getEntity, imageStore };
+          return createUnopenedSheetPreview(option, sheetId, target);
+        }
         const sheet = await prepareSheet(sheetId);
         return createSheetPreview(getSmctx(), target, sheet.bgcolor);
       },

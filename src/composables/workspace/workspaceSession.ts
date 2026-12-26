@@ -365,9 +365,10 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       ready: ready && !cleaning,
       loadFailed: sheet.loadFailed,
       loadSheet: async (sheetId) => {
+        // The file may not have these yet. They can be saved and removed from the merger while the file is being read.
+        const updates = merger.get(sheetId);
         const doc = await loadIndependentSheet(sheetId);
-        // The file doesn't have these yet.
-        merger.get(sheetId).forEach((update) => Y.applyUpdate(doc, update));
+        new Set([...updates, ...merger.get(sheetId)]).forEach((update) => Y.applyUpdate(doc, update));
         return doc;
       },
       assetAPI,

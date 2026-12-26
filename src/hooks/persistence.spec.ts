@@ -404,6 +404,13 @@ describe("usePersistence", () => {
     await open("a");
     await expect(getRemoteMcpTarget()!.loadSheet("b")).rejects.toThrow();
     setBroken();
+    // Changes can be saved to the file after it's read here.
+    const openSheet = fileAccess.openSheet.bind(fileAccess);
+    vi.spyOn(fileAccess, "openSheet").mockImplementationOnce(async (id, doc) => {
+      const res = await openSheet(id, doc);
+      await vi.advanceTimersByTimeAsync(50000);
+      return res;
+    });
     const doc = await getRemoteMcpTarget()!.loadSheet("b");
     const ids = newShapeStore({ ydoc: doc })
       .getEntities()

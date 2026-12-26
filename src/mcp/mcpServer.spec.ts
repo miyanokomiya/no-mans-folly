@@ -13,7 +13,13 @@ async function setup() {
   const bridge = {
     listen: async () => {},
     isConnected: () => true,
-    getSheets: () => ({ sheets: [{ id: "s", name: "Sheet" }], openSheetId: "s" }),
+    getSheets: () => ({
+      sheets: [
+        { id: "s", name: "Sheet" },
+        { id: "t", name: "Sheet 2" },
+      ],
+      openSheetId: "s",
+    }),
     fetchSheetDoc: async () => {
       await wait();
       const doc = new Y.Doc();
@@ -24,8 +30,10 @@ async function setup() {
       await wait();
       return { width: 20, height: 17 };
     },
-    fetchPreview: async (_: string, target: { area?: unknown; shapeIds?: string[] }) => {
+    fetchPreview: async (sheetId: string, target: { area?: unknown; shapeIds?: string[] }) => {
       if (target.shapeIds?.includes("x")) throw new Error("Shape not found: x");
+      if (target.shapeIds?.includes("old")) throw new Error("The user switched sheets.");
+      if (sheetId === "t") return { data: "bb", mimeType: "image/png", scale: 2 };
       return { data: "aa", mimeType: "image/png", area: target.area, scale: 1, shapeIds: target.shapeIds };
     },
     addSheet: async (name: string) => {
@@ -158,7 +166,14 @@ describe("newMcpServer", () => {
     const res = await call("view_sheet", { area, shapeIds: ["x"] });
     expect(res).toEqual({ sheetId: "s", area, scale: 1, image: { type: "image", data: "aa", mimeType: "image/png" } });
     expect((await call("view_sheet", { shapeIds: ["x"] })).error).toContain("Shape not found");
-    expect((await call("view_sheet", { sheetId: "t" })).error).toContain("sheetId");
+    expect(await call("view_sheet", { sheetId: "t" })).toMatchObject({ sheetId: "t", scale: 2, image: { data: "bb" } });
+    expect((await call("view_sheet", { sheetId: "u" })).error).toBe("Sheet not found: u");
+  });
+
+  test("should tell to reload the app when it can show only the open sheet", async () => {
+    const call = await setup();
+    expect((await call("view_sheet", { sheetId: "t", shapeIds: ["old"] })).error).toContain("reload the app");
+    expect((await call("view_sheet", { shapeIds: ["old"] })).error).toBe("The user switched sheets.");
   });
 
   test("should find icons and place them by name", async () => {
