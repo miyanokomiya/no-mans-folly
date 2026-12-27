@@ -104,7 +104,8 @@ export function newSheetUpdateMerger({ fileAccess, intervals, saveQueue, onSaved
     strictUpdates.add(update);
     add(sheetId, update);
     await saveQueue.run(sheetId, () => merge(sheetId));
-    if (refusedUpdates.has(update)) return "refused";
+    // Updates are discarded when the workspace has been disconnected.
+    if (refusedUpdates.has(update) || !fileAccess.hasHandle()) return "refused";
     return get(sheetId).includes(update) ? "pending" : "saved";
   }
 
@@ -136,7 +137,12 @@ export function newSheetUpdateMerger({ fileAccess, intervals, saveQueue, onSaved
     heldSheetId = sheetId;
   }
 
-  async function flush() {
+  /** Flushes all sheets when the ID is omitted. */
+  async function flush(sheetId?: string) {
+    if (sheetId !== undefined) {
+      await throttleMap.get(sheetId)?.flush();
+      return;
+    }
     await Promise.all(Array.from(throttleMap.values(), (throttle) => throttle.flush()));
   }
 

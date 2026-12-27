@@ -35,6 +35,7 @@ const HELD_UPDATE_ORIGIN = "held-update";
 const WORKSPACE_MERGE_ORIGIN = "workspace-merge";
 const SYNC_THROTTLE_INTERVALS = [5000, 20000, 40000, 60000];
 // AI clients shouldn't wait for slow storages forever.
+const AI_LOAD_TIMEOUT = 10000;
 const AI_SAVE_TIMEOUT = 10000;
 
 type SyncStatus = "ok" | "autherror" | "unknownerror";
@@ -421,7 +422,15 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
 
     return aiEditQueue.run(sheetId, async () => {
       assertAvailable();
-      const latestDoc = await loadSheet(sheetId);
+      const loading = loadSheet(sheetId);
+      const latestDoc = await raceWithTimeout(loading, AI_LOAD_TIMEOUT);
+      if (!latestDoc) {
+        loading.then(
+          (doc) => doc.destroy(),
+          () => {},
+        );
+        throw new Error("The app couldn't load this sheet in time, so nothing was changed.");
+      }
       let doc: Y.Doc;
       try {
         // Nothing can interrupt from here until the update is passed to the merger.
@@ -440,12 +449,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       }
 
       updatesDuringSave?.push({ sheetId, update });
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timeout = new Promise<"pending">((resolve) => {
-        timer = setTimeout(() => resolve("pending"), AI_SAVE_TIMEOUT);
-      });
-      const result = await Promise.race([merger.save(sheetId, update), timeout]);
-      clearTimeout(timer);
+      const result = await raceWithTimeout(merger.save(sheetId, update), AI_SAVE_TIMEOUT);
       if (result === "refused") {
         if (aiUndoKeeper.has(doc)) aiUndoKeeper.drop(sheetId);
         throw new Error(replacedMessage);
@@ -478,11 +482,14 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     };
   }
 
-  async function flush() {
+  /**
+   * When the ID is specified, changes of other sheets that aren't open are left to be saved at intervals.
+   */
+  async function flush(unopenedSheetId?: string) {
     const [diagram, sheet, merger] = [diagramSaver, sheetSaver, sheetUpdateMerger];
     await diagram.flush();
     await sheet.flush();
-    await merger.flush();
+    await merger.flush(unopenedSheetId);
     setProgress("savePending", "diagram", diagramSaver.isPending());
     setProgress("savePending", "sheet", sheetSaver.isPending());
     setProgress("saving", "diagram", false);
@@ -501,9 +508,9 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     const isLatest = () => sheetRequest === request;
 
     // Flush save throttles on new sheet opens
-    await flush();
+    await flush(sheetId);
     // Saves that already started aren't covered by the flush. The sheet to open can be one of their targets.
-    await sheetSaveQueue.settle();
+    await sheetSaveQueue.settle(sheetId);
     if (!isLatest()) return;
 
     let nextDoc = createSheetDoc(sheetId);
@@ -576,19 +583,33 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     // The current doc already has these updates. They aren't compatible with the clean one.
     sheetUpdateMerger.remove(sheetId, sheetUpdateMerger.get(sheetId));
 
-    const nextDoc = createSheetDoc(sheetId);
-    const nextSheet = newOpenSheet(nextDoc);
-    nextSheet.stores.layerStore.addEntities(sheet.stores.layerStore.getEntities());
-    nextSheet.stores.shapeStore.addEntities(sheet.stores.shapeStore.getEntities());
-    Object.entries(sheet.stores.documentStore.getDocMap()).forEach(([id, doc]) => {
-      nextSheet.stores.documentStore.addDoc(id, doc);
-    });
+    const createNextSheet = () => {
+      const ret = newOpenSheet(createSheetDoc(sheetId));
+      ret.stores.layerStore.addEntities(sheet.stores.layerStore.getEntities());
+      ret.stores.shapeStore.addEntities(sheet.stores.shapeStore.getEntities());
+      Object.entries(sheet.stores.documentStore.getDocMap()).forEach(([id, doc]) => {
+        ret.stores.documentStore.addDoc(id, doc);
+      });
+      return ret;
+    };
 
     // The clean doc has all changes of the current one, and they must not be merged into each other.
     detachedDocs.add(sheet.doc);
+    let nextSheet: OpenSheet | undefined;
     if (fileAccess.hasHandle()) {
       try {
-        const saved = await sheetSaveQueue.run(sheetId, () => fileAccess.overwriteSheetDoc(sheetId, nextDoc, true));
+        const saved = await sheetSaveQueue.run(sheetId, async () => {
+          // The file can have changes made in other tabs. They would be lost because it's replaced as a whole.
+          const savedDoc = new Y.Doc();
+          try {
+            if (!(await fileAccess.openSheet(sheetId, savedDoc))) return;
+            applyUpdates(sheet.doc, [Y.encodeStateAsUpdate(savedDoc)], WORKSPACE_MERGE_ORIGIN);
+          } finally {
+            savedDoc.destroy();
+          }
+          nextSheet = createNextSheet();
+          return fileAccess.overwriteSheetDoc(sheetId, nextSheet.doc, true);
+        });
         if (!saved) throw new Error("The workspace isn't available.");
       } catch (e) {
         handleSyncError(e);
@@ -596,11 +617,13 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
         // Keep the current doc, because the file still has its content.
         detachedDocs.delete(sheet.doc);
         saver.schedule();
-        nextSheet.dispose();
+        nextSheet?.dispose();
         return;
       }
     }
 
+    nextSheet ??= createNextSheet();
+    const nextDoc = nextSheet.doc;
     const provider = newIndexeddbPersistence(sheetId, nextDoc);
     if (provider) nextSheet.attach(provider);
     await provider?.whenSynced;
@@ -881,12 +904,25 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     openDiagramFromWorkspace,
     clearDiagram,
     saveToWorkspace,
-    flush,
+    flush: () => flush(),
   };
 }
 export type WorkspaceSession = ReturnType<typeof newWorkspaceSession>;
 
 function noop() {}
+
+/** Returns undefined when it takes longer than the timeout. */
+async function raceWithTimeout<T>(promise: Promise<T>, timeout: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), timeout);
+  });
+  try {
+    return await Promise.race([promise, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** They are in the same Y.Doc. */
 function getScopes(sheet: OpenSheet) {

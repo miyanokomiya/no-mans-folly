@@ -19,9 +19,15 @@ export function newKeyedQueue() {
   }
 
   /**
-   * Waits for all processes regardless of whether they succeed.
+   * Waits for processes having the key, or all processes when it's omitted, regardless of whether they succeed.
    */
-  async function settle(): Promise<void> {
+  async function settle(key?: string): Promise<void> {
+    if (key !== undefined) {
+      while (runningMap.has(key)) {
+        await Promise.allSettled([runningMap.get(key)]);
+      }
+      return;
+    }
     while (runningMap.size > 0) {
       await Promise.allSettled(runningMap.values());
     }

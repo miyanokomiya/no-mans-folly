@@ -236,4 +236,61 @@ describe("updateUnopenedSheet", () => {
     await expect(getRemoteMcpTarget()!.updateUnopenedSheet("unknown", update)).rejects.toThrow("Sheet not found");
     expect(save).not.toHaveBeenCalled();
   });
+
+  test("should give up sheets that can't be loaded in time", async () => {
+    const { fileAccess, createUpdate, send, readX } = await setupSheets();
+    const update = await createUpdate(moveA(1));
+    vi.spyOn(fileAccess, "openSheet").mockReturnValueOnce(new Promise(() => {}));
+    const result = expect(send(update)).rejects.toThrow("in time");
+    await vi.advanceTimersByTimeAsync(10000);
+    await result;
+    expect(await readX("a")).toBe(0);
+    expect(await send(update)).toEqual({ saved: true });
+  });
+
+  test("should let the user open other sheets while edits are being saved", async () => {
+    const { session, fileAccess, edit } = await setupSheets();
+    const { sheetStore } = session.getState().diagram.stores;
+    sheetStore.addEntity({ ...sheetStore.getEntity("second")!, id: "third" });
+    vi.spyOn(fileAccess, "overwriteSheetDoc").mockReturnValueOnce(new Promise(() => {}));
+    void edit(moveA(1));
+    await vi.advanceTimersByTimeAsync(100);
+    await session.openSheet("third");
+    expect(session.getState().sheet.doc.meta.sheetId).toBe("third");
+  });
+
+  test("should discard histories when another diagram opens", async () => {
+    const { session, first, edit } = await setupSheets();
+    await edit(moveA(1));
+    const onDestroy = vi.spyOn(Y.Doc.prototype, "destroy");
+    await session.clearDiagram();
+    expect(onDestroy.mock.contexts.filter((doc) => (doc as Y.Doc).meta?.sheetId === first)).toHaveLength(1);
+  });
+});
+
+test("should keep changes that another tab saved when the sheet is cleaned up", async () => {
+  const { session, fileAccess } = await setup();
+  session.setWorkspace("local", fileAccess);
+  const { sheet } = session.getState();
+  const sheetId = sheet.doc.meta.sheetId;
+  const getShape = (id: string) =>
+    createShape<RectangleShape>(getCommonStruct, "rectangle", { id, findex: id, p: { x: 0, y: 0 } });
+  sheet.stores.shapeStore.addEntity(getShape("a"));
+  await session.flush();
+
+  const lock = vi.fn((_: string, fn: () => Promise<unknown>) => fn());
+  vi.stubGlobal("navigator", { locks: { request: lock } });
+  const doc = new Y.Doc();
+  await fileAccess.openSheet(sheetId, doc);
+  newShapeStore({ ydoc: doc }).addEntity(getShape("b"));
+  await fileAccess.overwriteSheetDoc(sheetId, doc);
+
+  await session.cleanCurrentSheet();
+  const getIds = (store: ReturnType<typeof newShapeStore>) => store.getEntities().map((s) => s.id);
+  expect(session.getState().sheet).not.toBe(sheet);
+  expect(getIds(session.getState().sheet.stores.shapeStore)).toEqual(["a", "b"]);
+  const saved = new Y.Doc();
+  await fileAccess.openSheet(sheetId, saved);
+  expect(getIds(newShapeStore({ ydoc: saved }))).toEqual(["a", "b"]);
+  expect(lock).toHaveBeenCalledWith(`merge-sheet-${sheetId}`, expect.any(Function));
 });
