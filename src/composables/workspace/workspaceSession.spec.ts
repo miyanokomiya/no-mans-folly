@@ -338,7 +338,7 @@ describe("sheets that aren't open in a room", () => {
     getSent = (type: string) => this.sent.filter((d) => d.type === type && d.id === "other");
   }
 
-  async function joinRoom(workspace = false) {
+  async function joinRoom(workspace = false, match = true) {
     const ws = new FakeWebSocket();
     vi.stubGlobal(
       "WebSocket",
@@ -351,9 +351,18 @@ describe("sheets that aren't open in a room", () => {
     await joining;
     ws.receive({ type: "initial", id: "me" });
     ws.receive({ type: "room", count: 3 });
+    const { diagramDoc } = getRemoteMcpTarget()!;
+    const matchDiagram = (id = diagramDoc.meta.diagramId) =>
+      ws.receive({ type: "diagram-sync-res", id, update: uint8ArrayToString(Y.encodeStateAsUpdate(diagramDoc)) });
+    if (match) matchDiagram();
     const respond = (doc: Y.Doc) =>
       ws.receive({ type: "sheet-sync-res", id: "other", update: uint8ArrayToString(Y.encodeStateAsUpdate(doc)) });
-    return { ws, respond };
+    // Members merge what they were sent into their content, then return it.
+    const respondTo = (request: { update: string }, content = new Y.Doc()) => {
+      Y.applyUpdate(content, stringToUint8Array(request.update));
+      respond(content);
+    };
+    return { ws, respond, respondTo, matchDiagram };
   }
 
   const stops: (() => void)[] = [];
@@ -429,6 +438,8 @@ describe("sheets that aren't open in a room", () => {
     const loading = target.loadSheet("other");
     await vi.advanceTimersByTimeAsync(1);
     respond(host);
+    // Another member doesn't respond.
+    await vi.advanceTimersByTimeAsync(500);
     expect(getIds(await loading)).toEqual(["a"]);
 
     closeWSClient();
@@ -436,26 +447,63 @@ describe("sheets that aren't open in a room", () => {
     const room = await joinRoom();
     const reloading = target.loadSheet("other");
     await vi.advanceTimersByTimeAsync(1);
-    // The one not having the sheet doesn't settle it, even though this browser has the content.
-    room.respond(new Y.Doc());
+    // This should wait for the same response.
+    const another = target.loadSheet("other");
+    const requests = room.ws.getSent("sheet-sync-req");
+    // The one not having the latest content returns what it was sent.
+    room.respondTo(requests[0]);
     await vi.advanceTimersByTimeAsync(1);
-    room.respond(host);
+    room.respondTo(requests[0], host);
     expect(getIds(await reloading)).toEqual(["a", "b"]);
+    expect(getIds(await another)).toEqual(["a", "b"]);
     expect(room.ws.getSent("sheet-sync-req")).toHaveLength(1);
   });
 
   test("should send edits made out of the room when joining it", async () => {
-    const { target } = await setupSheet(true);
+    const { target, session } = await setupSheet(true);
     const doc = await target.loadSheet("other");
     expect(await target.updateUnopenedSheet("other", createEdit(doc, "a"))).toEqual({ saved: true });
 
-    const { ws } = await joinRoom(true);
+    // The user can open and leave the sheet before joining.
+    const openSheetId = session.getState().sheet.doc.meta.sheetId;
+    await Promise.all([session.openSheet("other"), vi.advanceTimersByTimeAsync(1000)]);
+    await Promise.all([session.openSheet(openSheetId), vi.advanceTimersByTimeAsync(1000)]);
+
+    const { ws, matchDiagram } = await joinRoom(true, false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ws.getSent("sheet-sync-req")).toEqual([]);
+    matchDiagram();
     await vi.advanceTimersByTimeAsync(1);
     const requests = ws.getSent("sheet-sync-req");
     expect(requests).toHaveLength(1);
     const host = new Y.Doc();
     Y.applyUpdate(host, stringToUint8Array(requests[0].update));
     expect(getIds(host)).toEqual(["a"]);
+  });
+
+  test("should send edits being saved when joining the room", async () => {
+    const { target, fileAccess } = await setupSheet(true);
+    const doc = await target.loadSheet("other");
+    const save = fileAccess.overwriteSheetDoc;
+    let ws: FakeWebSocket;
+    vi.spyOn(fileAccess, "overwriteSheetDoc").mockImplementationOnce(async (...args) => {
+      ws = (await joinRoom(true)).ws;
+      return save(...args);
+    });
+    expect(await target.updateUnopenedSheet("other", createEdit(doc, "a"))).toEqual({ saved: true });
+    expect(ws!.getSent("sheet-update")).toHaveLength(1);
+  });
+
+  test("should send nothing to the room showing another diagram", async () => {
+    const { target } = await setupSheet(true);
+    const doc = await target.loadSheet("other");
+    await target.updateUnopenedSheet("other", createEdit(doc, "a"));
+    const { ws, matchDiagram } = await joinRoom(true, false);
+    matchDiagram("another");
+    const latest = await target.loadSheet("other");
+    await target.updateUnopenedSheet("other", createEdit(latest, "b"));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ws.sent.filter((d) => d.id === "other")).toEqual([]);
   });
 
   test("should trust the workspace, and send nothing after leaving the room", async () => {

@@ -23,7 +23,10 @@ import { LIST_TYPES } from "./text";
 import { TREE_DIRECTION_NAMES } from "./tree";
 
 /** What tools need from the app. */
-export type ToolBridge = Omit<AppBridge, "close">;
+export type ToolBridge = Omit<AppBridge, "close" | "sendSheetUpdate"> & {
+  /** "readDoc" is the doc that "fetchSheetDoc" returned and the update is based on. */
+  sendSheetUpdate: (sheetId: string, update: Uint8Array, readDoc: Y.Doc) => ReturnType<AppBridge["sendSheetUpdate"]>;
+};
 
 type Option = {
   bridge: ToolBridge;
@@ -1041,7 +1044,7 @@ async function editSheet<T extends { update: Uint8Array }>(
     const edited = await edit(doc);
     const { update, ...result } = edited;
     // The sheet can be opened or closed in the meantime, but it's still the target.
-    const { saved } = await bridge.sendSheetUpdate(targetId, update);
+    const { saved } = await bridge.sendSheetUpdate(targetId, update, doc);
     if (saved !== undefined) {
       const note = saved
         ? undefined

@@ -78,6 +78,7 @@ async function setup() {
     abort,
     loadSheet,
     updateUnopenedSheet,
+    requestApp,
     call,
     sheetDoc,
     assetAPI,
@@ -200,6 +201,24 @@ describe("newRemoteMcpServer", () => {
     expect(getOtherShapes()).toEqual([]);
 
     expect((await call("add_shapes", { sheetId: "t", shapes: [rectangle] })).error).toBeUndefined();
+  });
+
+  test("should not let another call hide that the diagram was replaced", async () => {
+    const { call, state, updateUnopenedSheet, requestApp } = await setup();
+    requestApp.mockImplementationOnce(async (data) => {
+      state.diagramDoc = new Y.Doc();
+      Y.applyUpdate(state.diagramDoc, diagramUpdate);
+      await call("read_sheet", { sheetId: "t" });
+      return { type: "local-mcp-text-size-res", id: (data as { id: string }).id, size: { width: 20, height: 17 } };
+    });
+    const diagramUpdate = Y.encodeStateAsUpdate(state.diagramDoc);
+    const res = await call("add_shapes", {
+      sheetId: "t",
+      icons: [{ ref: "a", icon: "aws/AWS-Lambda", x: 0, y: 0, label: "a" }],
+    });
+    expect(requestApp).toHaveBeenCalled();
+    expect(res.error).toContain("another diagram");
+    expect(updateUnopenedSheet).not.toHaveBeenCalled();
   });
 
   test("should tell that the content may be missing when the sheet that isn't open is empty", async () => {

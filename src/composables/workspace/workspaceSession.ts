@@ -19,10 +19,10 @@ import { newLocalMcpUndoKeeper } from "../realtime/localMcpUndoKeeper";
 import { setRemoteMcpTarget } from "../realtime/remoteMcpTarget";
 import {
   closeWSClient,
-  getRoomSheetPoster,
   hasRoomPeers,
   newWSChannel,
   postConnectionInfo,
+  postUnopenedSheetUpdate,
   requestSheetSync,
   shouldSyncSheetWithRoom,
   syncSheetWithRoom,
@@ -46,7 +46,6 @@ const WORKSPACE_MERGE_ORIGIN = "workspace-merge";
 const SYNC_THROTTLE_INTERVALS = [5000, 20000, 40000, 60000];
 // AI clients shouldn't wait for slow storages forever.
 const AI_LOAD_TIMEOUT = 10000;
-const ROOM_FETCH_TIMEOUT = 5000;
 const AI_SAVE_TIMEOUT = 10000;
 
 type SyncStatus = "ok" | "autherror" | "unknownerror";
@@ -113,6 +112,8 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
   const aiEditQueue = newKeyedQueue();
   // Histories of AI edits on sheets that aren't open.
   const aiUndoKeeper = newLocalMcpUndoKeeper();
+  // Sheets of the current diagram that AI clients have edited while they weren't open.
+  const aiEditedSheetIds = new Set<string>();
   // Docs that shouldn't be saved anymore, because they're being replaced and may not belong to the current workspace.
   const detachedDocs = new WeakSet<Y.Doc>();
   // Updates of the merger that were applied to the doc. They have to be kept in the merger until the doc is saved.
@@ -186,6 +187,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     };
     if (next.diagram) {
       state.aiChangedSheetIds = new Set();
+      aiEditedSheetIds.clear();
     } else if (next.sheet && !next.sheet.loadFailed) {
       const ids = new Set(state.aiChangedSheetIds);
       if (ids.delete(getSheetId(next.sheet.doc))) state.aiChangedSheetIds = ids;
@@ -430,11 +432,12 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
   /** Gets changes that others in the room have made. The returned doc can still lack them when nobody responds. */
   function getSharedSheetLoader() {
     const loadSheet = getLatestSheetLoader();
+    const diagramId = state.diagram.doc.meta?.diagramId;
     return async (sheetId: string): Promise<Y.Doc> => {
       const doc = await loadSheet(sheetId);
-      if (!shouldSyncSheetWithRoom(sheetId) && !lacksContentInRoom(doc)) return doc;
+      if (!shouldSyncSheetWithRoom(diagramId, sheetId) && !lacksContentInRoom(doc)) return doc;
 
-      await syncSheetWithRoom(sheetId, doc, ROOM_FETCH_TIMEOUT);
+      await syncSheetWithRoom(diagramId, sheetId, doc);
       doc.destroy();
       return loadSheet(sheetId);
     };
@@ -442,9 +445,12 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
 
   /** Others don't have changes that AI made before joining the room, unless their sheets are synced. */
   function syncAiChangesWithRoom() {
+    const { diagram, sheet } = state;
     const loadSheet = getSharedSheetLoader();
-    state.aiChangedSheetIds.forEach((sheetId) => {
-      if (!shouldSyncSheetWithRoom(sheetId)) return;
+    aiEditedSheetIds.forEach((sheetId) => {
+      // The open sheet is always synced on joining.
+      if (sheetId === getSheetId(sheet.doc)) return;
+      if (!shouldSyncSheetWithRoom(diagram.doc.meta?.diagramId, sheetId)) return;
       loadSheet(sheetId).then(
         (doc) => doc.destroy(),
         (e) => console.error("Failed to sync sheet: ", sheetId, e),
@@ -513,14 +519,15 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       }
 
       updatesDuringSave?.push({ sheetId, update });
-      const postToRoom = getRoomSheetPoster();
       const result = await raceWithTimeout(merger.save(sheetId, update), AI_SAVE_TIMEOUT);
       if (result === "refused") {
         if (aiUndoKeeper.has(doc)) aiUndoKeeper.drop(sheetId);
         throw new Error(replacedMessage);
       }
       // Others who open the same workspace save it as well. Sending this after saving avoids doing it at the same time.
-      postToRoom(sheetId, update);
+      postUnopenedSheetUpdate(diagram.doc.meta?.diagramId, sheetId, update);
+      // This has to be kept even after the user opens the sheet, because the room can be joined later.
+      if (state.diagram === diagram) aiEditedSheetIds.add(sheetId);
       // The user may have opened it or another diagram while it was being saved.
       if (state.diagram === diagram && getSheetId(state.sheet.doc) !== sheetId) {
         patchState({ aiChangedSheetIds: new Set(state.aiChangedSheetIds).add(sheetId) });

@@ -4,8 +4,9 @@ import { DocOutput } from "../../models/document";
 import { RealtimeHandler, RTMessageData, SheetPreview, UserAwareness } from "./core";
 import { IRectangle } from "okageo";
 import {
+  cloneDoc,
   encodeStateAsUpdateWithGC,
-  isEmptyDoc,
+  hasUpdates,
   isIncomplete,
   stringToUint8Array,
   uint8ArrayToString,
@@ -27,6 +28,8 @@ export type WSClient = {
   client: WebSocket;
   id: string;
   count: number;
+  /** What others in the room show. Members joining it open this diagram. */
+  diagram?: { id?: string };
   awareness: Map<string, UserAwareness>;
 };
 let client: WSClient | undefined;
@@ -40,6 +43,9 @@ export const websocketAssetCallback = newCallback<{ id: string; asset: Blob; sav
 // Only for the local MCP server. Peers in rooms may not have the asset yet, so requests to them shouldn't be omitted.
 const ASSET_REQUEST_LIFETIME = 5000;
 const requestedAssets = new Map<string, number>();
+const SHEET_SYNC_TIMEOUT = 5000;
+// Others may have newer content than the first one.
+const SHEET_SYNC_GRACE_PERIOD = 500;
 const messageCallback = newCallback<MessageEvent>();
 export const awarenessCallback = newCallback();
 let keepAliveTimer: number | undefined = undefined;
@@ -49,6 +55,16 @@ function setClient(val: WSClient | undefined) {
   websocketCallback.dispatch(client);
   awarenessCallback.dispatch();
   resetKeepAliveTimer();
+}
+
+function setRoomDiagram(id?: string) {
+  if (!client || (client.diagram && client.diagram.id === id)) return;
+  setClient({ ...client, diagram: { id } });
+}
+
+// Diagrams saved by old versions may not have IDs.
+function isDifferentDiagram(a?: string, b?: string): boolean {
+  return !!a && !!b && a !== b;
 }
 
 export function getWebsocketClient(): WSClient | undefined {
@@ -190,10 +206,8 @@ export const newWSChannel: RealtimeHandler = (props) => {
     postSheetUpdateThrottle();
   }
 
-  // Diagrams saved by old versions may not have IDs.
   function isOtherDiagram(id?: string): boolean {
-    const currentId = props.diagramDoc.meta.diagramId;
-    return !!id && !!currentId && id !== currentId;
+    return isDifferentDiagram(id, props.diagramDoc.meta.diagramId);
   }
 
   props.diagramDoc.on("update", onDiagramUpdate);
@@ -253,6 +267,8 @@ export const newWSChannel: RealtimeHandler = (props) => {
             awareness: getAwarenessListWithMine(),
           } as RTMessageData);
         }
+        // The requester opens the current diagram in both cases.
+        setRoomDiagram(props.diagramDoc.meta.diagramId);
         return;
       }
       case "diagram-sync-res": {
@@ -261,11 +277,13 @@ export const newWSChannel: RealtimeHandler = (props) => {
         Y.applyUpdate(props.diagramDoc, stringToUint8Array(data.update), WS_UPDATE_ORIGIN);
         requestSheetSync(props.sheetDoc.meta.sheetId, Y.encodeStateAsUpdate(props.sheetDoc));
         setAwarenessList(data.awareness);
+        setRoomDiagram(data.id);
         return;
       }
       case "diagram-open": {
         if (!data.update) return;
 
+        setRoomDiagram(data.id);
         props.openDiagram(stringToUint8Array(data.update));
         setAwarenessList(data.awareness);
         return;
@@ -546,70 +564,95 @@ export function hasRoomPeers(): boolean {
   return client?.kind === "room" && client.count > 1;
 }
 
+/**
+ * Returns true when others in the room show the diagram.
+ * Sheets of other diagrams should never be sent, because copied diagrams can have sheets of the same ID.
+ */
+function isDiagramInRoom(diagramId?: string): boolean {
+  return hasRoomPeers() && !!client?.diagram && !isDifferentDiagram(client.diagram.id, diagramId);
+}
+
 // Sheets that aren't open and have been synced with others via the connection.
-const syncedSheets = new WeakMap<WebSocket, Set<string>>();
+type SyncedSheets = { finished: Set<string>; inProgress: Map<string, Promise<void>> };
+const syncedSheetsMap = new WeakMap<WebSocket, SyncedSheets>();
 
 /**
  * Members miss changes made while they are disconnected, so each sheet has to be synced once per connection.
  */
-export function shouldSyncSheetWithRoom(id: string): boolean {
-  return !!client && hasRoomPeers() && !syncedSheets.get(client.client)?.has(id);
+export function shouldSyncSheetWithRoom(diagramId: string | undefined, sheetId: string): boolean {
+  return !!client && isDiagramInRoom(diagramId) && !syncedSheetsMap.get(client.client)?.finished.has(sheetId);
 }
 
 /**
- * Exchanges the content of the sheet that isn't open with others, and waits until someone returns its whole content.
+ * Exchanges the content of the sheet that isn't open with others, and waits for their responses.
  * The channel passes responses to "saveSheet" before this finishes.
- * This gives up when nobody has the content. "doc" should have the current content in this browser.
+ * "doc" should have the current content in this browser.
  */
-export function syncSheetWithRoom(id: string, doc: Y.Doc, timeout: number): Promise<void> {
-  const room = client?.client;
-  if (!room) return Promise.resolve();
+export async function syncSheetWithRoom(diagramId: string | undefined, sheetId: string, doc: Y.Doc): Promise<void> {
+  if (!client || !isDiagramInRoom(diagramId)) return;
 
-  const synced = syncedSheets.get(room) ?? new Set();
-  syncedSheets.set(room, synced.add(id));
+  const room = client.client;
+  const synced = syncedSheetsMap.get(room) ?? { finished: new Set(), inProgress: new Map() };
+  syncedSheetsMap.set(room, synced);
+  const inProgress = synced.inProgress.get(sheetId);
+  if (inProgress) return inProgress;
 
+  const syncing = exchangeSheet(room, sheetId, doc).then((left) => {
+    synced.inProgress.delete(sheetId);
+    if (!left) synced.finished.add(sheetId);
+  });
+  synced.inProgress.set(sheetId, syncing);
+  return syncing;
+}
+
+/**
+ * Returns true when this or all others left the room before responding.
+ */
+function exchangeSheet(room: WebSocket, id: string, doc: Y.Doc): Promise<boolean> {
   return new Promise((resolve) => {
-    let emptyCount = 0;
-    const finish = () => {
+    let count = 0;
+    const finish = (left = false) => {
       clearTimeout(timer);
       unbindMessage();
       unbindClient();
-      resolve();
+      resolve(left);
     };
-    const timer = setTimeout(finish, timeout);
+    let timer = setTimeout(finish, SHEET_SYNC_TIMEOUT);
     const unbindMessage = messageCallback.bind((e) => {
       const data = JSON.parse(e.data) as RTMessageData;
       if (data.type !== "sheet-sync-res" || data.id !== id || !data.update) return;
 
-      const received = new Y.Doc();
-      Y.applyUpdate(received, stringToUint8Array(data.update));
-      if (isEmptyDoc(received)) {
-        // Members who don't have the sheet return an empty one.
-        emptyCount++;
-      } else {
-        Y.applyUpdate(received, Y.encodeStateAsUpdate(doc));
+      count++;
+      // The number of members can include ones who have just left.
+      if (!client || count >= client.count - 1) {
+        finish();
+        return;
       }
-      const complete = !isIncomplete(received);
-      received.destroy();
-      if (complete || (client && emptyCount >= client.count - 1)) finish();
+
+      // Members who don't have the latest content return what they were sent, so that others should be waited for.
+      const update = stringToUint8Array(data.update);
+      if (hasUpdates(doc, [update])) return;
+      const merged = cloneDoc(doc);
+      Y.applyUpdate(merged, update);
+      if (!isIncomplete(merged)) {
+        clearTimeout(timer);
+        timer = setTimeout(finish, SHEET_SYNC_GRACE_PERIOD);
+      }
+      merged.destroy();
     });
     const unbindClient = websocketCallback.bind(() => {
-      if (client?.client !== room || !hasRoomPeers()) finish();
+      if (client?.client !== room || !hasRoomPeers()) finish(true);
     });
     requestSheetSync(id, Y.encodeStateAsUpdate(doc));
   });
 }
 
 /**
- * Returns a function to send the update of the sheet that isn't open to others in the current room.
- * It does nothing after leaving the room.
+ * Sends the update of the sheet that isn't open to others in the room, unless they show another diagram.
  */
-export function getRoomSheetPoster(): (id: string, update: Uint8Array) => void {
-  const room = client?.kind === "room" ? client.client : undefined;
-  return (id, update) => {
-    if (!room || client?.client !== room) return;
-    postWSMessage({ type: "sheet-update", id, update: uint8ArrayToString(update) });
-  };
+export function postUnopenedSheetUpdate(diagramId: string | undefined, sheetId: string, update: Uint8Array) {
+  if (!isDiagramInRoom(diagramId)) return;
+  postWSMessage({ type: "sheet-update", id: sheetId, update: uint8ArrayToString(update) });
 }
 
 export function postConnectionInfo(canHost: boolean) {

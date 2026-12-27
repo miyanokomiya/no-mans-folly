@@ -55,15 +55,8 @@ export function isApplicable(doc: Y.Doc, update: Uint8Array): boolean {
 }
 
 /**
- * Returns true when the doc has never had any content.
+ * Returns true when the doc has never had any content, or lacks some of it.
  * Docs whose content has been deleted aren't regarded as empty.
- */
-export function isEmptyDoc(doc: Y.Doc): boolean {
-  return doc.store.clients.size === 0 && !doc.store.pendingStructs && !doc.store.pendingDs;
-}
-
-/**
- * Returns true when the doc is empty, or lacks some of its content.
  */
 export function isIncomplete(doc: Y.Doc): boolean {
   return doc.store.clients.size === 0 || !!doc.store.pendingStructs || !!doc.store.pendingDs;

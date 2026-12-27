@@ -117,10 +117,10 @@ function newInAppBridge(option: Option, icons: IconLibrary): ToolBridge {
   const { getTarget, requestApp } = option;
   let count = 0;
   // Copied diagrams can have the same sheet, so that IDs of sheets aren't enough to identify the target.
-  const diagramOfSheets = new Map<string, Y.Doc>();
+  const diagramOfSheets = new WeakMap<Y.Doc, Y.Doc>();
 
-  function assertSameDiagram(sheetId: string) {
-    if (diagramOfSheets.get(sheetId) === getReadyTarget().diagramDoc) return;
+  function assertSameDiagram(diagramDoc?: Y.Doc) {
+    if (diagramDoc === getReadyTarget().diagramDoc) return;
     throw new Error("The user opened another diagram. Call list_sheets to see what is open now.");
   }
 
@@ -166,23 +166,25 @@ function newInAppBridge(option: Option, icons: IconLibrary): ToolBridge {
     getSheets,
     fetchSheetDoc: async (sheetId) => {
       const { diagramDoc, sheetDoc, openSheetId, loadFailed, loadSheet } = getReadyTarget();
-      diagramOfSheets.set(sheetId, diagramDoc);
       if (sheetId !== openSheetId) {
         const doc = await loadSheet(sheetId).catch((e) => {
           throw new Error("The app couldn't load this sheet from the storage.", { cause: e });
         });
         try {
-          assertSameDiagram(sheetId);
+          assertSameDiagram(diagramDoc);
         } catch (e) {
           doc.destroy();
           throw e;
         }
+        diagramOfSheets.set(doc, diagramDoc);
         return doc;
       }
       // It looks empty, and changes on it would overwrite its content in the storage.
       if (loadFailed)
         throw new Error("The app couldn't load this sheet from the storage. Ask the user to open it again.");
-      return cloneDoc(sheetDoc);
+      const doc = cloneDoc(sheetDoc);
+      diagramOfSheets.set(doc, diagramDoc);
+      return doc;
     },
     fetchSvg: async (sheetId, shapeIds) => {
       const id = `${++count}`;
@@ -197,10 +199,10 @@ function newInAppBridge(option: Option, icons: IconLibrary): ToolBridge {
       const id = `${++count}`;
       return (await request({ type: "local-mcp-text-size-req", id, doc, maxWidth }, "local-mcp-text-size-res")).size!;
     },
-    sendSheetUpdate: async (sheetId, update) => {
+    sendSheetUpdate: async (sheetId, update, readDoc) => {
       // The situation can change while the update is being created.
       assertEditable(option);
-      assertSameDiagram(sheetId);
+      assertSameDiagram(diagramOfSheets.get(readDoc));
       const { sheetDoc, openSheetId, loadFailed, updateUnopenedSheet } = getReadyTarget();
       if (sheetId !== openSheetId) return updateUnopenedSheet(sheetId, update, () => assertEditable(option));
       if (loadFailed) throw new Error("The app couldn't load this sheet from the storage. Nothing was changed.");
