@@ -30,6 +30,8 @@ test("should tell that AI changed the sheet that isn't open, and undo it after o
   await expect(mark).toBeVisible();
   await expect(page.getByText('AI changed "New Sheet".')).toBeVisible();
   await expect(undo).toBeHidden();
+  const zoomOut = page.getByRole("button", { name: "Zoom out" });
+  const zoomOutPosition = await zoomOut.boundingBox();
   await expectPainted(page, B);
 
   await page.getByRole("button", { name: "Open the sheet" }).click();
@@ -37,6 +39,19 @@ test("should tell that AI changed the sheet that isn't open, and undo it after o
   await expectPainted(page, A, false);
   await expect(mark).toBeHidden();
   await expect(page.getByText('AI changed "New Sheet".')).toBeHidden();
+
+  const redo = page.getByRole("button", { name: "Redo AI edit" });
+  const getPositions = () => Promise.all([undo, redo, zoomOut].map((button) => button.boundingBox()));
+  const positions = await getPositions();
+  expect(positions[2]).toEqual(zoomOutPosition);
+  await expect(redo).toBeDisabled();
+  await undo.click();
+  await expectPainted(page, A);
+  await expect(undo).toBeDisabled();
+  expect(await getPositions(), "buttons stay in place").toEqual(positions);
+  await redo.click();
+  await expectPainted(page, A, false);
+  expect(await getPositions(), "buttons stay in place").toEqual(positions);
   await undo.click();
   await expectPainted(page, A);
 
@@ -44,7 +59,7 @@ test("should tell that AI changed the sheet that isn't open, and undo it after o
   await expectPainted(page, B);
   await selectSheet(page, 1);
   await expectPainted(page, A);
-  await expect(page.getByRole("button", { name: "Redo AI edit" })).toBeHidden();
+  await expect(redo).toBeHidden();
 });
 
 /** Behaves as the local MCP server. */

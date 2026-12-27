@@ -58,7 +58,11 @@ export const AppFootbar: React.FC = () => {
   const borderElm = <div className="h-6 border" />;
 
   return userSetting.displayMode === "no-hud" ? undefined : (
-    <div>
+    <div className="relative">
+      {/* This has its own space above the bar, so that nothing in the bar moves when it shows up. */}
+      <div className="absolute bottom-full right-0 mb-2">
+        <AiUndoButtons />
+      </div>
       <div className="h-fit p-1 border rounded-xs bg-white flex gap-2 items-center select-none">
         <ZoomField
           scale={getScale()}
@@ -71,7 +75,6 @@ export const AppFootbar: React.FC = () => {
         <div className="flex gap-1 items-center">
           <IconButton icon={iconRedo} size={8} onClick={onUndo} disabled={!canUndo} flipH />
           <IconButton icon={iconRedo} size={8} onClick={onRedo} disabled={!canRedo} />
-          <AiUndoButtons />
         </div>
         {borderElm}
         <a href={process.env.BUYMEACOFFEE_URL} target="_blank" rel="noopener" className="p-1">
