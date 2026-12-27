@@ -10,13 +10,17 @@ import { getRemoteMcpTarget } from "../realtime/remoteMcpTarget";
 // The endpoint is derived from this when the module is loaded.
 vi.stubEnv("API_HOST", "http://localhost/");
 const { newWorkspaceSession } = await import("./workspaceSession");
-const { closeWSClient, initWSClient } = await import("../realtime/websocketChannel");
+const { initWSClient, closeWSClient } = await import("../realtime/websocketChannel");
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("indexedDB", { databases: async () => [] });
 });
+// Sessions respond to messages of the room until they stop.
+const stops: (() => void)[] = [];
 afterEach(() => {
+  closeWSClient();
+  stops.splice(0).forEach((stop) => stop());
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -26,6 +30,7 @@ async function setup() {
   let count = 0;
   const session = newWorkspaceSession({ generateUuid: () => `id_${++count}` });
   const stop = session.start();
+  stops.push(stop);
   const fileAccess = newFileInMemoryAccess();
   await session.initDiagram();
   const readSheetNames = async () => {
@@ -39,6 +44,59 @@ async function setup() {
   };
   return { session, stop, fileAccess, rename, readSheetNames };
 }
+
+/** Joins the room with a fake connection. */
+async function joinRoom(canHost: boolean) {
+  const sent: any[] = [];
+  const close = vi.fn();
+  const ws = Object.assign(new EventTarget(), { send: (data: string) => sent.push(JSON.parse(data)), close });
+  vi.stubGlobal(
+    "WebSocket",
+    vi.fn(function () {
+      return ws;
+    }),
+  );
+  const connecting = initWSClient({ canHost, roomId: "room" });
+  ws.dispatchEvent(new Event("open"));
+  await connecting;
+
+  const receive = (data: object) => ws.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(data) }));
+  receive({ type: "initial", id: "me" });
+  const getSent = (type: string) => sent.filter((data) => data.type === type);
+  const request = async (data: object, responseType: string) => {
+    const count = getSent(responseType).length;
+    receive({ ...data, sender: "other" });
+    // Reading the file doesn't depend on fake timers.
+    vi.useRealTimers();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    vi.useFakeTimers();
+    return getSent(responseType).slice(count);
+  };
+  /** Returns the number of responses to the request. */
+  const requestAsset = async (id: string) => (await request({ type: "asset-req", id }, "asset-res")).length;
+  /** Returns the content of each response to the request. */
+  const requestSheet = async (id: string) => {
+    const update = uint8ArrayToString(Y.encodeStateAsUpdate(new Y.Doc()));
+    const responses = await request({ type: "sheet-sync-req", id, update }, "sheet-sync-res");
+    return responses.map((data) => {
+      const doc = new Y.Doc();
+      Y.applyUpdate(doc, stringToUint8Array(data.update));
+      return doc.getMap("test").toJSON();
+    });
+  };
+  return { close, requestAsset, requestSheet, getHostInfo: () => getSent("connection").map((data) => data.canHost) };
+}
+
+/** The workspace can't be read until "finish" is called. */
+function newOpeningAccess() {
+  const fileAccess = newFileInMemoryAccess();
+  let finish!: (chosen: boolean) => void;
+  const chosen = new Promise<boolean>((resolve) => (finish = resolve));
+  vi.spyOn(fileAccess, "openDiagram").mockImplementation(async () => ((await chosen) ? true : undefined));
+  return { fileAccess, finish };
+}
+
+const image = new Blob(["image"], { type: "image/png" });
 
 describe("newWorkspaceSession", () => {
   test("should tell changes of the state, and dispose docs when they're replaced", async () => {
@@ -94,6 +152,80 @@ describe("newWorkspaceSession", () => {
     expect(await readSheetNames()).toEqual(["a"]);
     expect(save).not.toHaveBeenCalled();
   });
+
+  describe("while a workspace is being opened in the room", () => {
+    test("should keep sending files, and not become the host when it's canceled", async () => {
+      const { session } = await setup();
+      await session.getState().assetAPI.saveAsset("a", image);
+      const { requestAsset, getHostInfo, close } = await joinRoom(false);
+      const { fileAccess, finish } = newOpeningAccess();
+
+      session.setWorkspace("local", fileAccess);
+      expect(await requestAsset("a")).toBe(1);
+      const opening = session.openDiagramFromWorkspace();
+      expect(await requestAsset("a")).toBe(1);
+
+      finish(false);
+      expect(await opening).toBe(false);
+      session.setWorkspace("", fileAccess);
+      expect(await requestAsset("a")).toBe(1);
+      expect(getHostInfo()).not.toContain(true);
+      expect(close).not.toHaveBeenCalled();
+    });
+
+    test("should keep sending files of the previous workspace until the room is closed", async () => {
+      const { session, fileAccess: previous } = await setup();
+      session.setWorkspace("local", previous);
+      await session.openDiagramFromWorkspace();
+      await previous.saveAsset("a", image);
+      const sheetDoc = new Y.Doc();
+      sheetDoc.getMap("test").set("name", "previous");
+      await previous.overwriteSheetDoc("unopened", sheetDoc);
+      const { requestAsset, requestSheet, getHostInfo, close } = await joinRoom(true);
+      const { fileAccess, finish } = newOpeningAccess();
+
+      session.setWorkspace("google", fileAccess);
+      const opening = session.openDiagramFromWorkspace();
+      expect(await requestAsset("a")).toBe(1);
+      expect(await requestSheet("unopened")).toEqual([{ name: "previous" }]);
+      expect(getHostInfo()).toEqual([]);
+      expect(close).not.toHaveBeenCalled();
+
+      finish(true);
+      expect(await opening).toBe(true);
+      expect(close).toHaveBeenCalled();
+
+      // Files of the opened one are sent after joining again.
+      await fileAccess.saveAsset("b", image);
+      const next = await joinRoom(true);
+      expect(await next.requestAsset("a")).toBe(0);
+      expect(await next.requestAsset("b")).toBe(1);
+    });
+
+    test("should stop being the host when opening another workspace is canceled", async () => {
+      const { session, fileAccess: previous } = await setup();
+      session.setWorkspace("local", previous);
+      await session.openDiagramFromWorkspace();
+      const { getHostInfo } = await joinRoom(true);
+      const { fileAccess, finish } = newOpeningAccess();
+
+      session.setWorkspace("local", fileAccess);
+      const opening = session.openDiagramFromWorkspace();
+      finish(false);
+      await opening;
+      session.setWorkspace("", fileAccess);
+      expect(getHostInfo()).toEqual([false]);
+    });
+  });
+
+  test("should become the host after saving the diagram to the workspace", async () => {
+    const { session, fileAccess } = await setup();
+    const { getHostInfo, requestAsset } = await joinRoom(false);
+    expect(await session.saveToWorkspace("local", fileAccess)).toBe(true);
+    expect(getHostInfo()).toEqual([true]);
+    await fileAccess.saveAsset("a", image);
+    expect(await requestAsset("a")).toBe(1);
+  });
 });
 
 describe("updateUnopenedSheet", () => {
@@ -109,7 +241,7 @@ describe("updateUnopenedSheet", () => {
   async function setupSheets(workspace = true) {
     const base = await setup();
     const { session } = base;
-    if (workspace) session.setWorkspace("local", base.fileAccess);
+    if (workspace) await session.saveToWorkspace("local", base.fileAccess);
     const { sheetStore } = session.getState().diagram.stores;
     const selected = sheetStore.getSelectedSheet()!;
     const first = selected.id;
@@ -263,6 +395,26 @@ describe("updateUnopenedSheet", () => {
     expect(session.getState().sheet.doc.meta.sheetId).toBe("third");
   });
 
+  test("should refuse edits, and read the previous workspace while another one is being opened", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { session, fileAccess: previous, readX, createUpdate, send, edit } = await setupSheets();
+    // This hasn't been saved to the previous one yet.
+    vi.spyOn(previous, "overwriteSheetDoc").mockRejectedValue(new Error("offline"));
+    expect(await edit(moveA(1))).toEqual({ saved: false });
+    const update = await createUpdate(moveA(2));
+
+    const { fileAccess, finish } = newOpeningAccess();
+    const save = vi.spyOn(fileAccess, "overwriteSheetDoc");
+    session.setWorkspace("google", fileAccess);
+    expect(await readX("a")).toBe(1);
+    await expect(send(update)).rejects.toThrow("still loading");
+    const opening = session.openDiagramFromWorkspace();
+    await expect(send(update)).rejects.toThrow("still loading");
+    expect(save).not.toHaveBeenCalled();
+    finish(false);
+    await opening;
+  });
+
   test("should discard histories when another diagram opens", async () => {
     const { session, first, edit } = await setupSheets();
     await edit(moveA(1));
@@ -365,12 +517,10 @@ describe("sheets that aren't open in a room", () => {
     return { ws, respond, respondTo, matchDiagram };
   }
 
-  const stops: (() => void)[] = [];
   async function setupSheet(workspace = false) {
     const base = await setup();
-    stops.push(base.stop);
     const { session, fileAccess } = base;
-    if (workspace) session.setWorkspace("local", fileAccess);
+    if (workspace) await session.saveToWorkspace("local", fileAccess);
     const { sheetStore } = session.getState().diagram.stores;
     sheetStore.addEntity({ ...sheetStore.getSelectedSheet()!, id: "other" });
     return { ...base, target: getRemoteMcpTarget()! };
@@ -379,12 +529,6 @@ describe("sheets that aren't open in a room", () => {
   async function setupRoom(workspace = false) {
     return { ...(await setupSheet(workspace)), ...(await joinRoom(workspace)) };
   }
-
-  afterEach(() => {
-    closeWSClient();
-    // Sessions react to rooms that following tests join, unless they're stopped.
-    stops.splice(0).forEach((stop) => stop());
-  });
 
   test("should get the content from others, then send edits to them", async () => {
     const { ws, target, respond } = await setupRoom();

@@ -56,7 +56,7 @@ export function newFakeRoom() {
             connections.find((c) => c.id === data.author)?.socket.send(message);
             return;
           case "connection":
-            // The actual server saves this as well, but doesn't refer to it until it wakes up from hibernation.
+            me.canHost = data.canHost;
             return;
           default:
             broadcast(withSender, (c) => c === me);
@@ -66,8 +66,7 @@ export function newFakeRoom() {
         if (!connections.includes(me)) return;
         connections = connections.filter((c) => c !== me);
         broadcast({ type: "awareness", closed: true, sender: me.id });
-        // The actual server counts the one that is leaving.
-        broadcast({ type: "room", count: connections.length + 1 });
+        broadcast({ type: "room", count: connections.length });
       },
     };
   }

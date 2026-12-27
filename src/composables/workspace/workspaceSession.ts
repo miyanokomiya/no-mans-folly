@@ -84,6 +84,8 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
   const callback = newCallback();
   let fileInMemoryAccess = newFileInMemoryAccess();
   let storage: Storage = { workspaceType: "", fileAccess: fileInMemoryAccess };
+  // Where the content of open docs can be loaded from. This stays the previous one while a workspace is being opened.
+  let readableStorage = storage;
 
   let state: WorkspaceSessionState = (() => {
     const sheet = newOpenSheet(new Y.Doc());
@@ -122,6 +124,8 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
   const pendingMergers = new Set<object>();
 
   let sheetUpdateMerger = createSheetUpdateMerger();
+  // This belongs to "readableStorage", and can still have changes to save while a workspace is being opened.
+  let readableMerger = sheetUpdateMerger;
   let diagramSaver = createDiagramSaver();
   let sheetSaver = createSheetSaver();
 
@@ -152,13 +156,15 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
   /**
    * Replaces any of the storage, the diagram and the sheet at once.
    * Everything depending on them is stopped before that, and started again for new ones.
+   * Set "opening" true when the storage can't be read yet. "readableStorage" has to be updated once it can be.
    */
   function replace(
     next: { storage?: Storage; diagram?: OpenDiagram; sheet?: OpenSheet },
     patch: { syncStatus?: SyncStatus } = {},
+    opening = false,
   ) {
     const previous = state;
-    const previousWorkspaceType = storage.workspaceType;
+    const couldHost = !!readableStorage.workspaceType;
     const diagramChanged = !!next.storage || !!next.diagram;
     const sheetChanged = !!next.storage || !!next.sheet;
 
@@ -173,6 +179,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     if (next.storage) {
       storage = next.storage;
       sheetUpdateMerger = createSheetUpdateMerger();
+      if (!opening) switchReadableStorage();
     }
     state = {
       ...state,
@@ -200,7 +207,8 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       if (sheetChanged) startSheet();
       startChannel();
       connectRemoteMcp();
-      if (previousWorkspaceType !== storage.workspaceType) postConnectionInfo(!!storage.workspaceType);
+      const canHost = !!readableStorage.workspaceType;
+      if (couldHost !== canHost) postConnectionInfo(canHost);
     }
     callback.dispatch();
 
@@ -216,6 +224,11 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     }
   }
 
+  function switchReadableStorage() {
+    readableStorage = storage;
+    readableMerger = sheetUpdateMerger;
+  }
+
   /**
    * Starts saving and synchronizing docs until the returned function is called. It can be called again after that.
    */
@@ -225,7 +238,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     startSheet();
     startChannel();
     connectRemoteMcp();
-    postConnectionInfo(!!storage.workspaceType);
+    postConnectionInfo(!!readableStorage.workspaceType);
     const unwatchRoom = websocketCallback.bind(syncAiChangesWithRoom);
 
     return () => {
@@ -367,7 +380,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
   }
 
   function startChannel() {
-    const { diagram, sheet, assetAPI } = state;
+    const { diagram, sheet } = state;
     const merger = sheetUpdateMerger;
     const channel = newWSChannel({
       roomId: "test",
@@ -383,7 +396,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
         updatesDuringSave?.push({ sheetId, update });
         merger.add(sheetId, update);
       },
-      assetAPI,
+      assetAPI: newFileAssetAPI(readableStorage.fileAccess),
     });
     stopChannel = () => {
       stopChannel = noop;
@@ -413,20 +426,22 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
 
   /** Loaded sheets have changes that aren't saved yet as well. */
   function getLatestSheetLoader() {
-    const merger = sheetUpdateMerger;
+    // The current one has changes received while a workspace is being opened.
+    const mergers = Array.from(new Set([readableMerger, sheetUpdateMerger]));
+    const getUpdates = (sheetId: string) => mergers.flatMap((merger) => merger.get(sheetId));
     const loadIndependentSheet = getIndependentSheetLoader();
     return async (sheetId: string): Promise<Y.Doc> => {
       // The file may not have these yet. They can be saved and removed from the merger while the file is being read.
-      const updates = merger.get(sheetId);
+      const updates = getUpdates(sheetId);
       const doc = await loadIndependentSheet(sheetId);
-      applyUpdates(doc, Array.from(new Set([...updates, ...merger.get(sheetId)])));
+      applyUpdates(doc, Array.from(new Set([...updates, ...getUpdates(sheetId)])));
       return doc;
     };
   }
 
   /** Members having no workspace may not have sheets that they've never opened. */
   function lacksContentInRoom(doc: Y.Doc): boolean {
-    return !storage.workspaceType && hasRoomPeers() && isIncomplete(doc);
+    return !readableStorage.workspaceType && hasRoomPeers() && isIncomplete(doc);
   }
 
   /** Gets changes that others in the room have made. The returned doc can still lack them when nobody responds. */
@@ -474,7 +489,8 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       if (state.diagram !== diagram || storage.fileAccess !== fileAccess || !fileAccess.hasHandle()) {
         throw new Error("The user opened another diagram, so nothing was changed.");
       }
-      if (!state.ready || detachedDocs.has(diagram.doc)) {
+      // The sheet would be loaded from the previous storage and saved to the next one while a workspace is being opened.
+      if (!state.ready || readableStorage !== storage || detachedDocs.has(diagram.doc)) {
         throw new Error("The app is still loading the diagram, so nothing was changed. Try again in a few seconds.");
       }
       if (!diagram.stores.sheetStore.getEntity(sheetId)) throw new Error(`Sheet not found: ${sheetId}`);
@@ -536,9 +552,9 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     });
   }
 
-  /** Returned function loads sheets from the current storage even after it's replaced. */
+  /** Returned function loads sheets from the current readable storage even after it's replaced. */
   function getIndependentSheetLoader() {
-    const { fileAccess } = storage;
+    const { fileAccess } = readableStorage;
     return async (sheetId: string): Promise<Y.Doc> => {
       const doc = createSheetDoc(sheetId);
 
@@ -807,6 +823,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     }
 
     closeWSClient();
+    switchReadableStorage();
     await clearIndexeddbPersistenceAll();
 
     const diagram = await prepareDiagram(nextDoc);
@@ -908,13 +925,14 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
 
   /**
    * Sets where docs are loaded from and saved to from now on. Open docs stay as they are.
+   * Members of the room keep getting files from the previous one until "openDiagramFromWorkspace" succeeds.
    * "fileAccess" is ignored when "workspaceType" is empty, because docs are kept in memory in that case.
    */
   function setWorkspace(workspaceType: string, fileAccess: FileAccess, resetMemory = false) {
     if (resetMemory) fileInMemoryAccess = newFileInMemoryAccess();
     const nextAccess = workspaceType ? fileAccess : fileInMemoryAccess;
     if (storage.workspaceType === workspaceType && storage.fileAccess === nextAccess) return;
-    replace({ storage: { workspaceType, fileAccess: nextAccess } });
+    replace({ storage: { workspaceType, fileAccess: nextAccess } }, {}, !!workspaceType);
   }
 
   /**
