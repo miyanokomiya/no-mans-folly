@@ -226,6 +226,8 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
   }
 
   function switchReadableStorage() {
+    // Save changes before sheets are loaded from the next one.
+    readableMerger.flush();
     readableStorage = storage;
     readableMerger = sheetUpdateMerger;
   }
@@ -392,7 +394,13 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       openDiagram: openRemoteDiagram,
       saveSheet: (sheetId, update) => {
         // Others can be in another diagram right after joining the room. Its sheets don't belong to the workspace.
-        if (detachedDocs.has(diagram.doc) || !diagram.stores.sheetStore.getEntity(sheetId)) return;
+        if (!diagram.stores.sheetStore.getEntity(sheetId)) return;
+        if (readableStorage !== storage) {
+          // The sheet belongs to the previous storage while a workspace is being opened.
+          readableMerger.add(sheetId, update);
+          return;
+        }
+        if (detachedDocs.has(diagram.doc)) return;
 
         updatesDuringSave?.push({ sheetId, update });
         merger.add(sheetId, update);
@@ -427,7 +435,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
 
   /** Loaded sheets have changes that aren't saved yet as well. */
   function getLatestSheetLoader() {
-    // The current one has changes received while a workspace is being opened.
+    // The previous one has changes received while a workspace is being opened.
     const mergers = Array.from(new Set([readableMerger, sheetUpdateMerger]));
     const getUpdates = (sheetId: string) => mergers.flatMap((merger) => merger.get(sheetId));
     const loadIndependentSheet = getIndependentSheetLoader();
@@ -798,12 +806,14 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     // Updates from the room can still arrive, but current docs don't belong to the workspace to open.
     detachedDocs.add(diagramDoc).add(sheetDoc);
     const reattach = async () => {
+      // This has to be while docs are detached. Otherwise, changes made during this would be saved to the workspace that couldn't be opened.
+      await readableMerger.flush();
       // Pending saves would target the workspace that couldn't be opened.
       savers.forEach((saver) => saver.clear());
       detachedDocs.delete(diagramDoc);
       detachedDocs.delete(sheetDoc);
-      // Changes of sheets that aren't open have been ignored in the meantime.
-      resetSyncedSheets();
+      // Sheets of the previous workspace aren't in memory.
+      if (readableStorage.workspaceType) resetSyncedSheets();
       // Keep updates that arrived in the meantime, because the app goes back to having no workspace.
       await fileInMemoryAccess.overwriteDiagramDoc(diagramDoc);
       if (!loadFailed) await fileInMemoryAccess.overwriteSheetDoc(getSheetId(sheetDoc), sheetDoc);

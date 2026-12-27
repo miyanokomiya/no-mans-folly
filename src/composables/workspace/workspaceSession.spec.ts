@@ -635,6 +635,80 @@ describe("sheets that aren't open in a room", () => {
     expect(await updateUnopenedSheet("other", createEdit(doc, "c"))).toEqual({ saved: true });
   });
 
+  describe("while a workspace is being opened", () => {
+    async function openWorkspace(workspace: boolean) {
+      const room = await setupRoom(workspace);
+      const { session, ws } = room;
+      const host = new Y.Doc();
+      const opening = newOpeningAccess();
+      const receive = (id: string) => {
+        const update = createEdit(host, id);
+        Y.applyUpdate(host, update);
+        ws.receive({ type: "sheet-update", id: "other", update: uint8ArrayToString(update), sender: "x" });
+      };
+      session.setWorkspace("google", opening.fileAccess);
+      // This arrives before the diagram starts being loaded.
+      receive("a");
+      const result = session.openDiagramFromWorkspace();
+      await vi.advanceTimersByTimeAsync(1);
+      receive("b");
+      return { ...room, ...opening, previous: room.fileAccess, result, receive };
+    }
+
+    test("should keep changes made by others when it's canceled", async () => {
+      const { session, fileAccess, finish, result, receive } = await openWorkspace(false);
+      finish(false);
+      expect(await result).toBe(false);
+      receive("c");
+      session.setWorkspace("", fileAccess);
+      // Nobody can send them again.
+      closeWSClient();
+      await session.openSheet("other");
+      expect(getIds(session.getState().sheet.doc)).toEqual(["a", "b", "c"]);
+    });
+
+    test("should not save the current diagram to the workspace that couldn't be opened", async () => {
+      const { session, fileAccess, finish, result, rename } = await openWorkspace(false);
+      const save = vi.spyOn(fileAccess, "overwriteDiagramDoc");
+      // Saving changes made by others takes a while.
+      const request = async (_name: string, fn: () => Promise<unknown>) => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return fn();
+      };
+      vi.stubGlobal("navigator", { locks: { request } });
+      finish(false);
+      await vi.advanceTimersByTimeAsync(10);
+      rename("changed");
+      await vi.advanceTimersByTimeAsync(50);
+      expect(await result).toBe(false);
+      session.setWorkspace("", fileAccess);
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    test("should not save changes made by others to the opened workspace", async () => {
+      const { fileAccess, finish, result } = await openWorkspace(false);
+      finish(true);
+      expect(await result).toBe(true);
+      await vi.advanceTimersByTimeAsync(10000);
+      const doc = new Y.Doc();
+      await fileAccess.openSheet("other", doc);
+      expect(getIds(doc)).toEqual([]);
+    });
+
+    test("should save changes made by others to the previous workspace, not to the opened one", async () => {
+      const { previous, fileAccess, finish, result } = await openWorkspace(true);
+      finish(true);
+      expect(await result).toBe(true);
+      await vi.advanceTimersByTimeAsync(10000);
+      const [previousDoc, nextDoc] = [new Y.Doc(), new Y.Doc()];
+      await previous.openSheet("other", previousDoc);
+      await fileAccess.openSheet("other", nextDoc);
+      expect(getIds(previousDoc)).toEqual(["a", "b"]);
+      expect(getIds(nextDoc)).toEqual([]);
+    });
+  });
+
   test("should send edits made out of the room when joining it", async () => {
     const { target, session } = await setupSheet(true);
     const doc = await target.loadSheet("other");
