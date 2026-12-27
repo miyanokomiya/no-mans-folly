@@ -38,6 +38,12 @@ export function newOpenSheet(doc: Y.Doc, attachment?: Attachment, loadFailed = f
     documentStore: newDocumentStore({ ydoc: doc }),
   };
 
+  function disposeStores() {
+    stores.layerStore.dispose();
+    stores.shapeStore.dispose();
+    stores.documentStore.dispose();
+  }
+
   return {
     doc,
     stores,
@@ -48,10 +54,10 @@ export function newOpenSheet(doc: Y.Doc, attachment?: Attachment, loadFailed = f
     dispose() {
       doc.destroy();
       attachment?.destroy();
-      stores.layerStore.dispose();
-      stores.shapeStore.dispose();
-      stores.documentStore.dispose();
+      disposeStores();
     },
+    /** Use this when the doc lives longer than this. */
+    disposeStores,
   };
 }
 export type OpenSheet = ReturnType<typeof newOpenSheet>;

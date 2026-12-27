@@ -3,6 +3,7 @@ import { newDiagramStore } from "../../stores/diagram";
 import { DIAGRAM_FILE_NAME, FileAccess } from "../../utils/fileAccess";
 import { newFileInMemoryAccess } from "../fileInMemoryAccess";
 import { OpenDiagram, OpenSheet } from "../openDocs";
+import { KeyedQueue } from "../../utils/stateful/keyedQueue";
 
 type Option = {
   /** The workspace to save to. Its directory has to be open. */
@@ -11,6 +12,8 @@ type Option = {
   fileInMemoryAccess: ReturnType<typeof newFileInMemoryAccess>;
   diagram: OpenDiagram;
   sheet: OpenSheet;
+  /** Every process saving sheets should share this. */
+  saveQueue: KeyedQueue;
 };
 
 /**
@@ -24,6 +27,7 @@ export async function mergeIntoWorkspace({
   fileInMemoryAccess,
   diagram,
   sheet,
+  saveQueue,
 }: Option): Promise<{ diagramUpdate: Uint8Array; sheetUpdate?: Uint8Array }> {
   const openSheetId = sheet.doc.meta?.sheetId;
   const docs: Y.Doc[] = [];
@@ -52,7 +56,11 @@ export async function mergeIntoWorkspace({
       } else {
         await fileInMemoryAccess.openSheet(id, doc);
       }
-      assertSaved(await fileAccess.overwriteSheetDoc(id, doc));
+      await saveQueue.run(id, async () => {
+        // Other tabs may have saved the sheet since it was loaded.
+        if (!(await fileAccess.openSheet(id, doc))) throw new Error("Failed to load the file");
+        assertSaved(await fileAccess.overwriteSheetDoc(id, doc));
+      });
     }
 
     // Merge and save the diagram

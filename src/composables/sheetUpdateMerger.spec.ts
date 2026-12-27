@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as Y from "yjs";
 import { newSheetUpdateMerger } from "./sheetUpdateMerger";
 import { newFileInMemoryAccess } from "./fileInMemoryAccess";
+import { newSheetSaveQueue } from "./sheetSaveQueue";
 import { newKeyedQueue } from "../utils/stateful/keyedQueue";
 
 const INTERVALS = [1000, 2000];
@@ -150,4 +151,73 @@ describe("newSheetUpdateMerger", () => {
     expect(open).not.toHaveBeenCalled();
     expect(merger.get("a")).toEqual([]);
   });
+
+  test("should keep changes that two tabs save at the same time", async () => {
+    const { fileAccess, read } = await setup();
+    vi.stubGlobal("navigator", { locks: newFakeLocks() });
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 100));
+    const slowAccess = {
+      hasHandle: () => true,
+      openSheet: async (id: string, doc: Y.Doc) => {
+        const res = await fileAccess.openSheet(id, doc);
+        await wait();
+        return res;
+      },
+      overwriteSheetDoc: async (id: string, doc: Y.Doc) => {
+        await wait();
+        return fileAccess.overwriteSheetDoc(id, doc);
+      },
+    };
+    ["x", "y"].forEach((key) => {
+      const saveQueue = newSheetSaveQueue();
+      newSheetUpdateMerger({ fileAccess: slowAccess, intervals: INTERVALS, saveQueue }).add("a", getUpdate(key));
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    vi.unstubAllGlobals();
+    expect(await read()).toEqual({ original: 1, x: 1, y: 1 });
+  });
+
+  test("should save again when another device overwrote the file", async () => {
+    const { fileAccess, read } = await setup();
+    const old = new Y.Doc();
+    await fileAccess.openSheet("a", old);
+    const save = fileAccess.overwriteSheetDoc;
+    vi.spyOn(fileAccess, "overwriteSheetDoc").mockImplementationOnce((id) => save(id, old));
+    const merger = newSheetUpdateMerger({
+      fileAccess: { ...fileAccess, isRemote: true },
+      intervals: INTERVALS,
+      saveQueue: newKeyedQueue(),
+    });
+    expect(await merger.save("a", getUpdate("x"))).toBe("pending");
+    expect(await read()).toEqual({ original: 1 });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await read()).toEqual({ original: 1, x: 1 });
+    expect(merger.get("a")).toEqual([]);
+  });
+
+  test("save: should save immediately, and refuse the update when its content has been replaced", async () => {
+    const { fileAccess, merger, read } = await setup();
+    const doc = new Y.Doc();
+    await fileAccess.openSheet("a", doc);
+    const getNext = (key: string) => {
+      const vector = Y.encodeStateVector(doc);
+      doc.getMap("m").set(key, 1);
+      return Y.encodeStateAsUpdate(doc, vector);
+    };
+    expect(await merger.save("a", getNext("x"))).toBe("saved");
+    expect(await read()).toEqual({ original: 1, x: 1 });
+
+    const replaced = new Y.Doc();
+    replaced.getMap("m").set("replaced", 1);
+    await fileAccess.overwriteSheetDoc("a", replaced);
+    expect(await merger.save("a", getNext("y"))).toBe("refused");
+    expect(merger.get("a")).toEqual([]);
+    expect(await read()).toEqual({ replaced: 1 });
+  });
 });
+
+/** Shared by all tabs. */
+function newFakeLocks() {
+  const queue = newKeyedQueue();
+  return { request: <T>(name: string, fn: () => Promise<T>) => queue.run(name, fn) };
+}

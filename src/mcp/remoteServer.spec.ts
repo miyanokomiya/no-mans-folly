@@ -36,6 +36,7 @@ async function setup() {
       ready: state.ready,
       loadFailed: state.loadFailed,
       loadSheet,
+      updateUnopenedSheet: async () => ({ saved: true }),
       assetAPI,
     }),
     requestApp,

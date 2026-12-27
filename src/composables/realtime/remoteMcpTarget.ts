@@ -14,6 +14,11 @@ export type RemoteMcpTarget = {
   loadFailed: boolean;
   /** This throws when the storage fails. The caller is responsible for destroying the returned doc. */
   loadSheet: (sheetId: string) => Promise<Y.Doc>;
+  /**
+   * Changes the sheet that isn't open. "saved" is false when the change is still waiting to be saved.
+   * This throws when nothing was changed. e.g. the user has opened the sheet
+   */
+  updateUnopenedSheet: (sheetId: string, update: Uint8Array) => Promise<{ saved: boolean }>;
   assetAPI: AssetAPI;
 };
 let target: RemoteMcpTarget | undefined;

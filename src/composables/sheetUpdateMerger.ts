@@ -2,9 +2,10 @@ import * as Y from "yjs";
 import { FileAccess } from "../utils/fileAccess";
 import { KeyedQueue } from "../utils/stateful/keyedQueue";
 import { newLeveledThrottle } from "../utils/stateful/throttle";
+import { hasUpdates, isApplicable } from "../utils/yjs";
 
 type Option = {
-  fileAccess: Pick<FileAccess, "hasHandle" | "openSheet" | "overwriteSheetDoc">;
+  fileAccess: Pick<FileAccess, "isRemote" | "hasHandle" | "openSheet" | "overwriteSheetDoc">;
   intervals: number[];
   /** Every process saving sheets should share this. Otherwise, files can change between being read and saved here. */
   saveQueue: KeyedQueue;
@@ -20,6 +21,9 @@ type Option = {
 export function newSheetUpdateMerger({ fileAccess, intervals, saveQueue, onSaved, onPendingChange }: Option) {
   const updatesMap = new Map<string, Uint8Array[]>();
   const throttleMap = new Map<string, ReturnType<typeof newLeveledThrottle>>();
+  // These are discarded instead of waiting for others, when the content they depend on has gone.
+  const strictUpdates = new WeakSet<Uint8Array>();
+  const refusedUpdates = new WeakSet<Uint8Array>();
   let heldSheetId: string | undefined;
 
   /**
@@ -38,8 +42,18 @@ export function newSheetUpdateMerger({ fileAccess, intervals, saveQueue, onSaved
     const doc = new Y.Doc();
     try {
       if (!(await fileAccess.openSheet(sheetId, doc))) throw new Error("The workspace isn't available.");
-      applyUpdates(doc, updates);
-      if (!(await fileAccess.overwriteSheetDoc(sheetId, doc))) throw new Error("The workspace isn't available.");
+      const accepted = updates.filter((update) => {
+        if (strictUpdates.has(update) && !isApplicable(doc, update)) {
+          refusedUpdates.add(update);
+          return false;
+        }
+        applyUpdates(doc, [update]);
+        return true;
+      });
+      if (accepted.length > 0) {
+        if (!(await fileAccess.overwriteSheetDoc(sheetId, doc))) throw new Error("The workspace isn't available.");
+        if (fileAccess.isRemote) await assertSaved(sheetId, doc);
+      }
       remove(sheetId, updates);
       await onSaved?.(sheetId, doc);
     } catch (e) {
@@ -48,6 +62,19 @@ export function newSheetUpdateMerger({ fileAccess, intervals, saveQueue, onSaved
       doc.destroy();
     }
     return !updatesMap.has(sheetId);
+  }
+
+  /**
+   * Other devices can overwrite the file with the content they read before it was saved here.
+   */
+  async function assertSaved(sheetId: string, savedDoc: Y.Doc) {
+    const doc = new Y.Doc();
+    try {
+      if (!(await fileAccess.openSheet(sheetId, doc))) throw new Error("The workspace isn't available.");
+      if (!hasUpdates(doc, [Y.encodeStateAsUpdate(savedDoc)])) throw new Error("Someone else overwrote the file.");
+    } finally {
+      doc.destroy();
+    }
   }
 
   function schedule(sheetId: string) {
@@ -66,6 +93,19 @@ export function newSheetUpdateMerger({ fileAccess, intervals, saveQueue, onSaved
     updatesMap.set(sheetId, [...get(sheetId), update]);
     schedule(sheetId);
     onPendingChange?.(true);
+  }
+
+  /**
+   * Saves the update without waiting for the interval.
+   * "refused" means the sheet has been replaced and the update was discarded.
+   * "pending" means the update couldn't be saved now. It will be saved later in the same way as others.
+   */
+  async function save(sheetId: string, update: Uint8Array): Promise<"saved" | "pending" | "refused"> {
+    strictUpdates.add(update);
+    add(sheetId, update);
+    await saveQueue.run(sheetId, () => merge(sheetId));
+    if (refusedUpdates.has(update)) return "refused";
+    return get(sheetId).includes(update) ? "pending" : "saved";
   }
 
   /**
@@ -100,7 +140,7 @@ export function newSheetUpdateMerger({ fileAccess, intervals, saveQueue, onSaved
     await Promise.all(Array.from(throttleMap.values(), (throttle) => throttle.flush()));
   }
 
-  return { add, get, remove, hold, flush };
+  return { add, save, get, remove, hold, flush };
 }
 
 /**

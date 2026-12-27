@@ -7,14 +7,18 @@ import { generateKeyBetween } from "../../utils/findex";
 import { getSheetIdFromQuery } from "../../utils/route";
 import { newKeyedQueue } from "../../utils/stateful/keyedQueue";
 import { newCallback } from "../../utils/stateful/reactives";
+import { isApplicable } from "../../utils/yjs";
 import { i18n } from "../../i18n";
 import { AssetAPI, newFileAssetAPI } from "../assetAPI";
 import { DocSaver, mergeAndSave, newDocSaver } from "../docSaver";
 import { newFileInMemoryAccess } from "../fileInMemoryAccess";
 import { newOpenDiagram, newOpenSheet, OpenDiagram, OpenSheet } from "../openDocs";
+import { LOCAL_MCP_UPDATE_ORIGIN } from "../realtime/localMcp";
 import { newLocalMcpUndoManager } from "../realtime/localMcpUndo";
+import { newLocalMcpUndoKeeper } from "../realtime/localMcpUndoKeeper";
 import { setRemoteMcpTarget } from "../realtime/remoteMcpTarget";
 import { closeWSClient, newWSChannel, postConnectionInfo, requestSheetSync } from "../realtime/websocketChannel";
+import { newSheetSaveQueue } from "../sheetSaveQueue";
 import { applyUpdates, newSheetUpdateMerger } from "../sheetUpdateMerger";
 import {
   clearIndexeddbPersistence,
@@ -30,6 +34,8 @@ const HELD_UPDATE_ORIGIN = "held-update";
 // This isn't a target of undo, unlike updates having no origin.
 const WORKSPACE_MERGE_ORIGIN = "workspace-merge";
 const SYNC_THROTTLE_INTERVALS = [5000, 20000, 40000, 60000];
+// AI clients shouldn't wait for slow storages forever.
+const AI_SAVE_TIMEOUT = 10000;
 
 type SyncStatus = "ok" | "autherror" | "unknownerror";
 
@@ -88,7 +94,10 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
   // Updates of sheets that aren't open, received while the diagram is being saved to a workspace.
   let updatesDuringSave: { sheetId: string; update: Uint8Array }[] | undefined;
   // Different processes can save the same sheet.
-  const sheetSaveQueue = newKeyedQueue();
+  const sheetSaveQueue = newSheetSaveQueue();
+  const aiEditQueue = newKeyedQueue();
+  // Histories of AI edits on sheets that aren't open.
+  const aiUndoKeeper = newLocalMcpUndoKeeper();
   // Docs that shouldn't be saved anymore, because they're being replaced and may not belong to the current workspace.
   const detachedDocs = new WeakSet<Y.Doc>();
   // Updates of the merger that were applied to the doc. They have to be kept in the merger until the doc is saved.
@@ -156,7 +165,9 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
         ? { workspaceType: storage.workspaceType, assetAPI: newFileAssetAPI(storage.fileAccess) }
         : undefined),
       ...(next.diagram ? { diagram: next.diagram } : undefined),
-      ...(next.sheet ? { sheet: next.sheet, ...newUndoManagers(next.sheet) } : undefined),
+      ...(next.sheet
+        ? { sheet: next.sheet, ...newUndoManagers(next.sheet, aiUndoKeeper.take(next.sheet.doc)) }
+        : undefined),
     };
     if (diagramChanged) diagramSaver = createDiagramSaver();
     if (sheetChanged) sheetSaver = createSheetSaver();
@@ -176,7 +187,10 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       previous.aiUndoManager.destroy();
       previous.sheet.dispose();
     }
-    if (next.diagram) previous.diagram.dispose();
+    if (next.diagram) {
+      aiUndoKeeper.clear();
+      previous.diagram.dispose();
+    }
   }
 
   /**
@@ -335,7 +349,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       diagramDoc: diagram.doc,
       sheetDoc: sheet.doc,
       sheetLoadFailed: sheet.loadFailed,
-      loadSheet: getIndependentSheetLoader(),
+      loadSheet: getLatestSheetLoader(),
       openDiagram: openRemoteDiagram,
       saveSheet: (sheetId, update) => {
         // Others can be in another diagram right after joining the room. Its sheets don't belong to the workspace.
@@ -357,26 +371,87 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
 
     stopRemoteMcp();
     const { diagram, sheet, ready, cleaning, assetAPI } = state;
-    const merger = sheetUpdateMerger;
-    const loadIndependentSheet = getIndependentSheetLoader();
     const unset = setRemoteMcpTarget({
       diagramDoc: diagram.doc,
       sheetDoc: sheet.doc,
       ready: ready && !cleaning,
       loadFailed: sheet.loadFailed,
-      loadSheet: async (sheetId) => {
-        // The file may not have these yet. They can be saved and removed from the merger while the file is being read.
-        const updates = merger.get(sheetId);
-        const doc = await loadIndependentSheet(sheetId);
-        new Set([...updates, ...merger.get(sheetId)]).forEach((update) => Y.applyUpdate(doc, update));
-        return doc;
-      },
+      loadSheet: getLatestSheetLoader(),
+      updateUnopenedSheet: updateUnopenedSheetByAI,
       assetAPI,
     });
     stopRemoteMcp = () => {
       stopRemoteMcp = noop;
       unset();
     };
+  }
+
+  /** Loaded sheets have changes that aren't saved yet as well. */
+  function getLatestSheetLoader() {
+    const merger = sheetUpdateMerger;
+    const loadIndependentSheet = getIndependentSheetLoader();
+    return async (sheetId: string): Promise<Y.Doc> => {
+      // The file may not have these yet. They can be saved and removed from the merger while the file is being read.
+      const updates = merger.get(sheetId);
+      const doc = await loadIndependentSheet(sheetId);
+      applyUpdates(doc, Array.from(new Set([...updates, ...merger.get(sheetId)])));
+      return doc;
+    };
+  }
+
+  function updateUnopenedSheetByAI(sheetId: string, update: Uint8Array): Promise<{ saved: boolean }> {
+    const { diagram } = state;
+    const { fileAccess } = storage;
+    const merger = sheetUpdateMerger;
+    const loadSheet = getLatestSheetLoader();
+    const replacedMessage = "The sheet was replaced, so nothing was changed. Read it before trying again.";
+
+    function assertAvailable() {
+      if (state.diagram !== diagram || storage.fileAccess !== fileAccess || !fileAccess.hasHandle()) {
+        throw new Error("The user opened another diagram, so nothing was changed.");
+      }
+      if (!state.ready || detachedDocs.has(diagram.doc)) {
+        throw new Error("The app is still loading the diagram, so nothing was changed. Try again in a few seconds.");
+      }
+      if (!diagram.stores.sheetStore.getEntity(sheetId)) throw new Error(`Sheet not found: ${sheetId}`);
+      if (getSheetId(state.sheet.doc) === sheetId || sheetRequest?.sheetId === sheetId) {
+        throw new Error("The user opened this sheet, so nothing was changed. Try again in a few seconds.");
+      }
+    }
+
+    return aiEditQueue.run(sheetId, async () => {
+      assertAvailable();
+      const latestDoc = await loadSheet(sheetId);
+      let doc: Y.Doc;
+      try {
+        // Nothing can interrupt from here until the update is passed to the merger.
+        assertAvailable();
+        doc = aiUndoKeeper.restore(sheetId, latestDoc) ?? latestDoc;
+        if (!isApplicable(doc, update)) throw new Error(replacedMessage);
+
+        if (doc === latestDoc) {
+          const sheet = newOpenSheet(doc);
+          aiUndoKeeper.keep(sheetId, doc, newLocalMcpUndoManager(getScopes(sheet)));
+          sheet.disposeStores();
+        }
+        Y.applyUpdate(doc, update, LOCAL_MCP_UPDATE_ORIGIN);
+      } finally {
+        if (!aiUndoKeeper.has(latestDoc)) latestDoc.destroy();
+      }
+
+      updatesDuringSave?.push({ sheetId, update });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<"pending">((resolve) => {
+        timer = setTimeout(() => resolve("pending"), AI_SAVE_TIMEOUT);
+      });
+      const result = await Promise.race([merger.save(sheetId, update), timeout]);
+      clearTimeout(timer);
+      if (result === "refused") {
+        if (aiUndoKeeper.has(doc)) aiUndoKeeper.drop(sheetId);
+        throw new Error(replacedMessage);
+      }
+      return { saved: result === "saved" };
+    });
   }
 
   /** Returned function loads sheets from the current storage even after it's replaced. */
@@ -453,11 +528,19 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       patchState({ ready: true });
     }
 
+    if (isLatest() && !blank && !failed) {
+      const keptDoc = aiUndoKeeper.restore(sheetId, nextDoc, merger.get(sheetId));
+      if (keptDoc) {
+        nextDoc.destroy();
+        nextDoc = keptDoc;
+      }
+    }
+
     const provider = newIndexeddbPersistence(sheetId, nextDoc);
     await provider?.whenSynced;
     if (!isLatest()) {
       await provider?.destroy();
-      nextDoc.destroy();
+      if (!aiUndoKeeper.has(nextDoc)) nextDoc.destroy();
       return;
     }
 
@@ -761,7 +844,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     try {
       await flush();
       await sheetSaveQueue.settle();
-      merged = await mergeIntoWorkspace({ fileAccess, fileInMemoryAccess, diagram, sheet });
+      merged = await mergeIntoWorkspace({ fileAccess, fileInMemoryAccess, diagram, sheet, saveQueue: sheetSaveQueue });
       // The merged docs are no longer open. The ones open now haven't been merged.
       if (sheetRequest !== request) throw new Error("Another sheet has opened");
     } finally {
@@ -805,12 +888,16 @@ export type WorkspaceSession = ReturnType<typeof newWorkspaceSession>;
 
 function noop() {}
 
-function newUndoManagers(sheet: OpenSheet): UndoManagers {
-  // Must be ones in the same Y.Doc
-  const scopes = Object.values(sheet.stores).map((s) => s.getScope());
+/** They are in the same Y.Doc. */
+function getScopes(sheet: OpenSheet) {
+  return Object.values(sheet.stores).map((s) => s.getScope());
+}
+
+function newUndoManagers(sheet: OpenSheet, aiUndoManager?: Y.UndoManager): UndoManagers {
+  const scopes = getScopes(sheet);
   return {
     undoManager: new Y.UndoManager(scopes, { captureTimeout: 0 }),
-    aiUndoManager: newLocalMcpUndoManager(scopes),
+    aiUndoManager: aiUndoManager ?? newLocalMcpUndoManager(scopes),
   };
 }
 

@@ -28,3 +28,43 @@ export function stringToUint8Array(data: string): Uint8Array {
   }
   return uint8ArrayDecoded;
 }
+
+/**
+ * Updates waiting for others that haven't arrived yet are left out. They stay in the original doc.
+ */
+export function cloneDoc(src: Y.Doc): Y.Doc {
+  const doc = new Y.Doc();
+  Y.applyUpdate(doc, Y.encodeStateAsUpdate(src));
+  doc.store.pendingStructs = null;
+  doc.store.pendingDs = null;
+  return doc;
+}
+
+/**
+ * Returns false when the update depends on content that the doc doesn't have.
+ * e.g. the content has been replaced since the update was created
+ */
+export function isApplicable(doc: Y.Doc, update: Uint8Array): boolean {
+  const cloned = cloneDoc(doc);
+  try {
+    Y.applyUpdate(cloned, update);
+    return !cloned.store.pendingStructs && !cloned.store.pendingDs;
+  } finally {
+    cloned.destroy();
+  }
+}
+
+/**
+ * Returns true when applying updates to the doc wouldn't change it.
+ */
+export function hasUpdates(doc: Y.Doc, updates: Uint8Array[]): boolean {
+  const cloned = cloneDoc(doc);
+  try {
+    let changed = false;
+    cloned.on("update", () => (changed = true));
+    updates.forEach((update) => Y.applyUpdate(cloned, update));
+    return !changed;
+  } finally {
+    cloned.destroy();
+  }
+}

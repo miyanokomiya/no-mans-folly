@@ -358,6 +358,7 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
 
   return {
     name: "goggle-drive",
+    isRemote: true,
     hasHandle,
     openDirectory,
     openDiagram,

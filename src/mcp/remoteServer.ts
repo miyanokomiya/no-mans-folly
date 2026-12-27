@@ -5,6 +5,7 @@ import type { RemoteMcpTarget } from "../composables/realtime/remoteMcpTarget";
 import type { Sheet } from "../models";
 import { newSheetStore } from "../stores/sheets";
 import { base64ToBlob } from "../utils/fileAccess";
+import { cloneDoc, isApplicable } from "../utils/yjs";
 import { type IconLibrary, newIconLibrary } from "./iconLibrary";
 import { newMcpServer, type ToolBridge } from "./mcpServer";
 
@@ -213,20 +214,6 @@ function newInAppBridge(option: Option, icons: IconLibrary): ToolBridge {
  * The doc is replaced when the user cleans the sheet up, and updates for the previous one can't be applied to it.
  */
 function assertApplicable(sheetDoc: Y.Doc, update: Uint8Array) {
-  const doc = cloneDoc(sheetDoc);
-  Y.applyUpdate(doc, update);
-  const applicable = !doc.store.pendingStructs && !doc.store.pendingDs;
-  doc.destroy();
-  if (!applicable) throw new Error("The sheet was replaced, so nothing was changed. Read it before trying again.");
-}
-
-/**
- * Updates waiting for others that haven't arrived yet are left out. They stay in the original doc.
- */
-function cloneDoc(src: Y.Doc): Y.Doc {
-  const doc = new Y.Doc();
-  Y.applyUpdate(doc, Y.encodeStateAsUpdate(src));
-  doc.store.pendingStructs = null;
-  doc.store.pendingDs = null;
-  return doc;
+  if (isApplicable(sheetDoc, update)) return;
+  throw new Error("The sheet was replaced, so nothing was changed. Read it before trying again.");
 }

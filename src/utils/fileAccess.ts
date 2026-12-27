@@ -22,6 +22,8 @@ export function getSheetIdFromThumbnailFileName(fileName: string): string | unde
 
 export interface FileAccess {
   name: string;
+  /** Set true when files can be changed from other devices at any time. */
+  isRemote?: boolean;
   hasHandle: () => boolean;
   openDirectory: () => Promise<true | undefined>;
   openDiagram: (diagramDoc: Y.Doc) => Promise<true | undefined>;
