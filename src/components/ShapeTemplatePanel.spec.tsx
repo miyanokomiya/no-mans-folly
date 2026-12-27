@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ShapeTemplatePanel } from "./ShapeTemplatePanel";
 import { AppStateMachineContext, GetAppStateContext } from "../contexts/AppContext";
 import { createInitialAppCanvasStateContext } from "../contexts/AppCanvasContext";
@@ -92,7 +92,11 @@ describe("ShapeTemplatePanel", () => {
     );
     fireEvent.click(screen.getByText("Misc"));
     const item = await screen.findByAltText("image.folly.svg");
-    fireEvent.load(item);
+    // The item can appear before its "onload" is set. Items can't be clicked until they are loaded.
+    await waitFor(() => {
+      fireEvent.load(item);
+      expect(item.className).not.toContain("hidden");
+    });
 
     return {
       item,
