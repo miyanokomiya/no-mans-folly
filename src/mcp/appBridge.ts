@@ -23,7 +23,13 @@ type Option = {
   loadAsset?: (assetId: string) => Promise<{ data: string; type: string } | undefined>;
 };
 
-type AppRequest = { key: string; resolve: (data: any) => void; reject: (e: Error) => void };
+type AppRequest = {
+  key: string;
+  /** Added to errors when the app hasn't responded. */
+  unansweredNote?: string;
+  resolve: (data: any) => void;
+  reject: (e: Error) => void;
+};
 
 type AppConnection = {
   ws: WebSocket;
@@ -186,7 +192,7 @@ export function newAppBridge(option: Option) {
   function disposeConnection(target: AppConnection) {
     if (connection === target) connection = undefined;
     for (const req of [...target.requests]) {
-      req.reject(new Error("The app was disconnected."));
+      req.reject(new Error(withNote("The app was disconnected.", req.unansweredNote)));
     }
     target.diagramDoc.destroy();
   }
@@ -210,7 +216,12 @@ export function newAppBridge(option: Option) {
   /**
    * Sends the message, and waits for the response having the same key.
    */
-  function request<T>(key: string, message: RTMessageData, timeout = requestTimeout): Promise<T> {
+  function request<T>(
+    key: string,
+    message: RTMessageData,
+    timeout = requestTimeout,
+    unansweredNote?: string,
+  ): Promise<T> {
     const current = getReadyConnection();
     return new Promise((resolve, reject) => {
       const finish = () => {
@@ -219,6 +230,7 @@ export function newAppBridge(option: Option) {
       };
       const req: AppRequest = {
         key,
+        unansweredNote,
         resolve: (val) => {
           finish();
           resolve(val);
@@ -229,7 +241,12 @@ export function newAppBridge(option: Option) {
         },
       };
       const timer = setTimeout(
-        () => req.reject(new Error("The app didn't respond in time. Reload the page of the app if this continues.")),
+        () =>
+          req.reject(
+            new Error(
+              withNote("The app didn't respond in time. Reload the page of the app if this continues.", unansweredNote),
+            ),
+          ),
         timeout,
       );
       current.requests.add(req);
@@ -311,7 +328,11 @@ export function newAppBridge(option: Option) {
     const id = `${++requestCount}`;
     // It takes time to load sheets from remote storages.
     const timeout = action.action === "rename" ? requestTimeout : requestTimeout * 3;
-    return request(getSheetActionRequestKey(id), { type: "local-mcp-sheet-req", id, ...action }, timeout);
+    const note =
+      action.action === "update"
+        ? "The change may have been applied, so read the sheet before trying again."
+        : undefined;
+    return request(getSheetActionRequestKey(id), { type: "local-mcp-sheet-req", id, ...action }, timeout, note);
   }
 
   /**
@@ -365,6 +386,10 @@ export function newAppBridge(option: Option) {
   };
 }
 export type AppBridge = ReturnType<typeof newAppBridge>;
+
+function withNote(message: string, note?: string): string {
+  return note ? `${message} ${note}` : message;
+}
 
 function getSheetRequestKey(sheetId: string): string {
   return `sheet:${sheetId}`;

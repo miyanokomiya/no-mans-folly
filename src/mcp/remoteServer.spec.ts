@@ -16,7 +16,7 @@ async function setup() {
   const sheetDoc = new Y.Doc();
   sheetDoc.meta = { sheetId: "s" };
 
-  const state = { canEdit: true, blocked: false, sheetDoc, ready: true, loadFailed: false };
+  const state = { canEdit: true, blocked: false, diagramDoc, sheetDoc, ready: true, loadFailed: false };
   const assetAPI = newMemoryAssetAPI();
   const abort = new AbortController();
   // This one isn't open.
@@ -43,7 +43,7 @@ async function setup() {
   });
   const server = await newRemoteMcpServer({
     getTarget: () => ({
-      diagramDoc,
+      diagramDoc: state.diagramDoc,
       sheetDoc: state.sheetDoc,
       ready: state.ready,
       loadFailed: state.loadFailed,
@@ -184,6 +184,30 @@ describe("newRemoteMcpServer", () => {
     });
     expect((await call("add_shapes", { sheetId: "t", shapes: [rectangle] })).error).toContain("hasn't allowed editing");
     expect(getOtherShapes()).toEqual([]);
+  });
+
+  test("should not edit the same sheet of another diagram opened in the middle of the call", async () => {
+    const { call, state, loadSheet, updateUnopenedSheet, getOtherShapes } = await setup();
+    const copied = new Y.Doc();
+    Y.applyUpdate(copied, Y.encodeStateAsUpdate(state.diagramDoc));
+    loadSheet.mockImplementationOnce(async () => {
+      state.diagramDoc = copied;
+      return new Y.Doc();
+    });
+    const res = await call("add_shapes", { sheetId: "t", shapes: [rectangle] });
+    expect(res.error).toContain("another diagram");
+    expect(updateUnopenedSheet).not.toHaveBeenCalled();
+    expect(getOtherShapes()).toEqual([]);
+
+    expect((await call("add_shapes", { sheetId: "t", shapes: [rectangle] })).error).toBeUndefined();
+  });
+
+  test("should tell that the content may be missing when the sheet that isn't open is empty", async () => {
+    const { call } = await setup();
+    expect((await call("read_sheet", { sheetId: "t" })).note).toContain("isn't in this browser yet");
+    expect((await call("read_sheet", { sheetId: "s" })).note).toBeUndefined();
+    await call("add_shapes", { sheetId: "t", shapes: [rectangle] });
+    expect((await call("read_sheet", { sheetId: "t" })).note).toBeUndefined();
   });
 
   test("should only read unless the user allows editing", async () => {

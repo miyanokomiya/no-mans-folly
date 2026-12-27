@@ -338,13 +338,7 @@ describe("sheets that aren't open in a room", () => {
     getSent = (type: string) => this.sent.filter((d) => d.type === type && d.id === "other");
   }
 
-  async function setupRoom(workspace = false) {
-    const base = await setup();
-    const { session, fileAccess } = base;
-    if (workspace) session.setWorkspace("local", fileAccess);
-    const { sheetStore } = session.getState().diagram.stores;
-    sheetStore.addEntity({ ...sheetStore.getSelectedSheet()!, id: "other" });
-
+  async function joinRoom(workspace = false) {
     const ws = new FakeWebSocket();
     vi.stubGlobal(
       "WebSocket",
@@ -357,13 +351,31 @@ describe("sheets that aren't open in a room", () => {
     await joining;
     ws.receive({ type: "initial", id: "me" });
     ws.receive({ type: "room", count: 3 });
-    const target = getRemoteMcpTarget()!;
     const respond = (doc: Y.Doc) =>
       ws.receive({ type: "sheet-sync-res", id: "other", update: uint8ArrayToString(Y.encodeStateAsUpdate(doc)) });
-    return { ...base, ws, target, respond };
+    return { ws, respond };
   }
 
-  afterEach(() => closeWSClient());
+  const stops: (() => void)[] = [];
+  async function setupSheet(workspace = false) {
+    const base = await setup();
+    stops.push(base.stop);
+    const { session, fileAccess } = base;
+    if (workspace) session.setWorkspace("local", fileAccess);
+    const { sheetStore } = session.getState().diagram.stores;
+    sheetStore.addEntity({ ...sheetStore.getSelectedSheet()!, id: "other" });
+    return { ...base, target: getRemoteMcpTarget()! };
+  }
+
+  async function setupRoom(workspace = false) {
+    return { ...(await setupSheet(workspace)), ...(await joinRoom(workspace)) };
+  }
+
+  afterEach(() => {
+    closeWSClient();
+    // Sessions react to rooms that following tests join, unless they're stopped.
+    stops.splice(0).forEach((stop) => stop());
+  });
 
   test("should get the content from others, then send edits to them", async () => {
     const { ws, target, respond } = await setupRoom();
@@ -410,10 +422,50 @@ describe("sheets that aren't open in a room", () => {
     expect(await target.updateUnopenedSheet("other", createEdit(doc, "b"))).toEqual({ saved: true });
   });
 
-  test("should trust the workspace, and send nothing after leaving the room", async () => {
-    const { ws, target, fileAccess } = await setupRoom(true);
+  test("should get changes that others made while this browser was out of the room", async () => {
+    const { target, respond } = await setupRoom();
+    const host = new Y.Doc();
+    newShapeStore({ ydoc: host }).addEntity(getShape("a"));
+    const loading = target.loadSheet("other");
+    await vi.advanceTimersByTimeAsync(1);
+    respond(host);
+    expect(getIds(await loading)).toEqual(["a"]);
+
+    closeWSClient();
+    newShapeStore({ ydoc: host }).addEntity(getShape("b"));
+    const room = await joinRoom();
+    const reloading = target.loadSheet("other");
+    await vi.advanceTimersByTimeAsync(1);
+    // The one not having the sheet doesn't settle it, even though this browser has the content.
+    room.respond(new Y.Doc());
+    await vi.advanceTimersByTimeAsync(1);
+    room.respond(host);
+    expect(getIds(await reloading)).toEqual(["a", "b"]);
+    expect(room.ws.getSent("sheet-sync-req")).toHaveLength(1);
+  });
+
+  test("should send edits made out of the room when joining it", async () => {
+    const { target } = await setupSheet(true);
     const doc = await target.loadSheet("other");
-    expect(ws.getSent("sheet-sync-req")).toEqual([]);
+    expect(await target.updateUnopenedSheet("other", createEdit(doc, "a"))).toEqual({ saved: true });
+
+    const { ws } = await joinRoom(true);
+    await vi.advanceTimersByTimeAsync(1);
+    const requests = ws.getSent("sheet-sync-req");
+    expect(requests).toHaveLength(1);
+    const host = new Y.Doc();
+    Y.applyUpdate(host, stringToUint8Array(requests[0].update));
+    expect(getIds(host)).toEqual(["a"]);
+  });
+
+  test("should trust the workspace, and send nothing after leaving the room", async () => {
+    const { ws, target, fileAccess, respond } = await setupRoom(true);
+    const loading = target.loadSheet("other");
+    await vi.advanceTimersByTimeAsync(1);
+    // Nobody has the content.
+    respond(new Y.Doc());
+    respond(new Y.Doc());
+    const doc = await loading;
     const save = fileAccess.overwriteSheetDoc;
     vi.spyOn(fileAccess, "overwriteSheetDoc").mockImplementationOnce(async (...args) => {
       closeWSClient();

@@ -208,7 +208,11 @@ describe("newAppBridge", () => {
 
     const request = expect(bridge.fetchSheetDoc("s0")).rejects.toThrow("disconnected");
     app.ws.close();
-    await request;
+    // The app may have applied the change before the disconnection.
+    const update = expect(bridge.sendSheetUpdate("s1", new Uint8Array([0, 0]))).rejects.toThrow(
+      "disconnected. The change may have been applied",
+    );
+    await Promise.all([request, update]);
     expect(bridge.isConnected()).toBe(false);
   });
 

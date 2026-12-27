@@ -371,11 +371,17 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
       const doc = await bridge.fetchSheetDoc(targetId);
       try {
         const summary = await summarizeSheetWithTextIssues(doc, bridge.measureText, offset, limit);
+        // Empty sheets can't be told from ones that haven't been synced. e.g. guests of a room have only sheets they've opened
+        const note =
+          summary.total === 0 && targetId !== openSheetId
+            ? "This sheet is empty, or its content isn't in this browser yet. In the latter case, it's synced when the user opens the sheet."
+            : summary.note;
         const iconNames = await icons.getNames(summary.shapes.flatMap((s) => s.assetId ?? []));
         return toResult({
           id: sheet.id,
           name: sheet.name,
           ...summary,
+          note,
           shapes: summary.shapes.map(({ assetId, ...s }) => ({ ...s, icon: assetId && iconNames.get(assetId) })),
         });
       } finally {

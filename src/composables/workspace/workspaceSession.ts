@@ -19,12 +19,14 @@ import { newLocalMcpUndoKeeper } from "../realtime/localMcpUndoKeeper";
 import { setRemoteMcpTarget } from "../realtime/remoteMcpTarget";
 import {
   closeWSClient,
-  fetchSheetFromRoom,
   getRoomSheetPoster,
   hasRoomPeers,
   newWSChannel,
   postConnectionInfo,
   requestSheetSync,
+  shouldSyncSheetWithRoom,
+  syncSheetWithRoom,
+  websocketCallback,
 } from "../realtime/websocketChannel";
 import { newSheetSaveQueue } from "../sheetSaveQueue";
 import { applyUpdates, newSheetUpdateMerger } from "../sheetUpdateMerger";
@@ -222,9 +224,11 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     startChannel();
     connectRemoteMcp();
     postConnectionInfo(!!storage.workspaceType);
+    const unwatchRoom = websocketCallback.bind(syncAiChangesWithRoom);
 
     return () => {
       started = false;
+      unwatchRoom();
       stopRemoteMcp();
       stopChannel();
       stopDiagram();
@@ -419,22 +423,33 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
   }
 
   /** Members having no workspace may not have sheets that they've never opened. */
-  function shouldAskRoom(doc: Y.Doc): boolean {
+  function lacksContentInRoom(doc: Y.Doc): boolean {
     return !storage.workspaceType && hasRoomPeers() && isIncomplete(doc);
   }
 
-  /** Asks others in the room for the content that isn't in this browser. The returned doc can still lack it. */
+  /** Gets changes that others in the room have made. The returned doc can still lack them when nobody responds. */
   function getSharedSheetLoader() {
     const loadSheet = getLatestSheetLoader();
     return async (sheetId: string): Promise<Y.Doc> => {
       const doc = await loadSheet(sheetId);
-      if (!shouldAskRoom(doc)) return doc;
+      if (!shouldSyncSheetWithRoom(sheetId) && !lacksContentInRoom(doc)) return doc;
 
-      const fetched = await fetchSheetFromRoom(sheetId, doc, ROOM_FETCH_TIMEOUT);
-      if (!fetched) return doc;
+      await syncSheetWithRoom(sheetId, doc, ROOM_FETCH_TIMEOUT);
       doc.destroy();
       return loadSheet(sheetId);
     };
+  }
+
+  /** Others don't have changes that AI made before joining the room, unless their sheets are synced. */
+  function syncAiChangesWithRoom() {
+    const loadSheet = getSharedSheetLoader();
+    state.aiChangedSheetIds.forEach((sheetId) => {
+      if (!shouldSyncSheetWithRoom(sheetId)) return;
+      loadSheet(sheetId).then(
+        (doc) => doc.destroy(),
+        (e) => console.error("Failed to sync sheet: ", sheetId, e),
+      );
+    });
   }
 
   function updateUnopenedSheetByAI(
@@ -479,7 +494,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       try {
         // Nothing can interrupt from here until the update is passed to the merger.
         assertAvailable();
-        if (shouldAskRoom(latestDoc)) {
+        if (lacksContentInRoom(latestDoc)) {
           throw new Error(
             "This sheet is empty, or its content isn't in this browser yet, so nothing was changed. In the latter case, it's synced when the user opens the sheet.",
           );

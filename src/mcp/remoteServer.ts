@@ -116,6 +116,13 @@ export type RemoteMcpServer = Awaited<ReturnType<typeof newRemoteMcpServer>>;
 function newInAppBridge(option: Option, icons: IconLibrary): ToolBridge {
   const { getTarget, requestApp } = option;
   let count = 0;
+  // Copied diagrams can have the same sheet, so that IDs of sheets aren't enough to identify the target.
+  const diagramOfSheets = new Map<string, Y.Doc>();
+
+  function assertSameDiagram(sheetId: string) {
+    if (diagramOfSheets.get(sheetId) === getReadyTarget().diagramDoc) return;
+    throw new Error("The user opened another diagram. Call list_sheets to see what is open now.");
+  }
 
   function getReadyTarget() {
     const target = getTarget();
@@ -158,11 +165,19 @@ function newInAppBridge(option: Option, icons: IconLibrary): ToolBridge {
     isConnected: () => true,
     getSheets,
     fetchSheetDoc: async (sheetId) => {
-      const { sheetDoc, openSheetId, loadFailed, loadSheet } = getReadyTarget();
+      const { diagramDoc, sheetDoc, openSheetId, loadFailed, loadSheet } = getReadyTarget();
+      diagramOfSheets.set(sheetId, diagramDoc);
       if (sheetId !== openSheetId) {
-        return loadSheet(sheetId).catch((e) => {
+        const doc = await loadSheet(sheetId).catch((e) => {
           throw new Error("The app couldn't load this sheet from the storage.", { cause: e });
         });
+        try {
+          assertSameDiagram(sheetId);
+        } catch (e) {
+          doc.destroy();
+          throw e;
+        }
+        return doc;
       }
       // It looks empty, and changes on it would overwrite its content in the storage.
       if (loadFailed)
@@ -185,6 +200,7 @@ function newInAppBridge(option: Option, icons: IconLibrary): ToolBridge {
     sendSheetUpdate: async (sheetId, update) => {
       // The situation can change while the update is being created.
       assertEditable(option);
+      assertSameDiagram(sheetId);
       const { sheetDoc, openSheetId, loadFailed, updateUnopenedSheet } = getReadyTarget();
       if (sheetId !== openSheetId) return updateUnopenedSheet(sheetId, update, () => assertEditable(option));
       if (loadFailed) throw new Error("The app couldn't load this sheet from the storage. Nothing was changed.");

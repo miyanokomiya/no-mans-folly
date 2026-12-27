@@ -3,7 +3,13 @@ import { Size } from "../../models";
 import { DocOutput } from "../../models/document";
 import { RealtimeHandler, RTMessageData, SheetPreview, UserAwareness } from "./core";
 import { IRectangle } from "okageo";
-import { encodeStateAsUpdateWithGC, isIncomplete, stringToUint8Array, uint8ArrayToString } from "../../utils/yjs";
+import {
+  encodeStateAsUpdateWithGC,
+  isEmptyDoc,
+  isIncomplete,
+  stringToUint8Array,
+  uint8ArrayToString,
+} from "../../utils/yjs";
 import { newCallback } from "../../utils/stateful/reactives";
 import { base64ToBlob, blobToBase64 } from "../../utils/fileAccess";
 import { generateUIColorFromInteger } from "../../utils/color";
@@ -540,33 +546,55 @@ export function hasRoomPeers(): boolean {
   return client?.kind === "room" && client.count > 1;
 }
 
+// Sheets that aren't open and have been synced with others via the connection.
+const syncedSheets = new WeakMap<WebSocket, Set<string>>();
+
 /**
- * Requests the sheet that isn't open, and waits until someone returns its whole content.
- * The channel passes responses to "saveSheet" before this finishes. Returns false when nobody has the content.
+ * Members miss changes made while they are disconnected, so each sheet has to be synced once per connection.
  */
-export function fetchSheetFromRoom(id: string, doc: Y.Doc, timeout: number): Promise<boolean> {
+export function shouldSyncSheetWithRoom(id: string): boolean {
+  return !!client && hasRoomPeers() && !syncedSheets.get(client.client)?.has(id);
+}
+
+/**
+ * Exchanges the content of the sheet that isn't open with others, and waits until someone returns its whole content.
+ * The channel passes responses to "saveSheet" before this finishes.
+ * This gives up when nobody has the content. "doc" should have the current content in this browser.
+ */
+export function syncSheetWithRoom(id: string, doc: Y.Doc, timeout: number): Promise<void> {
+  const room = client?.client;
+  if (!room) return Promise.resolve();
+
+  const synced = syncedSheets.get(room) ?? new Set();
+  syncedSheets.set(room, synced.add(id));
+
   return new Promise((resolve) => {
-    const finish = (result: boolean) => {
+    let emptyCount = 0;
+    const finish = () => {
       clearTimeout(timer);
       unbindMessage();
       unbindClient();
-      resolve(result);
+      resolve();
     };
-    const timer = setTimeout(() => finish(false), timeout);
+    const timer = setTimeout(finish, timeout);
     const unbindMessage = messageCallback.bind((e) => {
       const data = JSON.parse(e.data) as RTMessageData;
       if (data.type !== "sheet-sync-res" || data.id !== id || !data.update) return;
 
-      // Members who don't have the sheet return an empty one.
       const received = new Y.Doc();
-      Y.applyUpdate(received, Y.encodeStateAsUpdate(doc));
       Y.applyUpdate(received, stringToUint8Array(data.update));
+      if (isEmptyDoc(received)) {
+        // Members who don't have the sheet return an empty one.
+        emptyCount++;
+      } else {
+        Y.applyUpdate(received, Y.encodeStateAsUpdate(doc));
+      }
       const complete = !isIncomplete(received);
       received.destroy();
-      if (complete) finish(true);
+      if (complete || (client && emptyCount >= client.count - 1)) finish();
     });
     const unbindClient = websocketCallback.bind(() => {
-      if (!hasRoomPeers()) finish(false);
+      if (client?.client !== room || !hasRoomPeers()) finish();
     });
     requestSheetSync(id, Y.encodeStateAsUpdate(doc));
   });
