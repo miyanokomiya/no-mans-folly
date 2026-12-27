@@ -53,7 +53,7 @@ test("newFakeRoom: should deliver messages in the same way as the actual server"
   a.leave();
   const messages = [
     { type: "awareness", closed: true, sender: a.id },
-    { type: "room", count: 3 },
+    { type: "room", count: 2 },
   ];
   expect([a, b, c].map((v) => v.take())).toEqual([[], messages, messages]);
 });

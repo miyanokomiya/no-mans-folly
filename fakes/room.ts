@@ -66,8 +66,7 @@ export function newFakeRoom() {
         if (!connections.includes(me)) return;
         connections = connections.filter((c) => c !== me);
         broadcast({ type: "awareness", closed: true, sender: me.id });
-        // The actual server counts the one that is leaving.
-        broadcast({ type: "room", count: connections.length + 1 });
+        broadcast({ type: "room", count: connections.length });
       },
     };
   }
