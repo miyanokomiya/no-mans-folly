@@ -120,8 +120,42 @@ describe("newAppUpdate", () => {
     target.update();
     target.update();
     expect(worker.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+    expect(worker.postMessage).toHaveBeenCalledTimes(1);
+    expect(target.getStatus()).toBe("updating");
     expect(reloadPage).not.toHaveBeenCalled();
     worker.changeState("activated");
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+    expect(target.getStatus()).toBe("available");
+    vi.advanceTimersByTime(HOUR);
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+  });
+
+  test("should give up when the browser doesn't switch the version soon, and let the user try again", () => {
+    const { target, registration, reloadPage } = setup();
+    const worker = registration.findAndInstall();
+    target.update();
+    vi.advanceTimersByTime(4999);
+    expect(target.getStatus()).toBe("updating");
+    vi.advanceTimersByTime(1);
+    expect(target.getStatus()).toBe("delayed");
+
+    // The page shouldn't reload out of the blue.
+    registration.waiting = null;
+    worker.changeState("activated");
+    expect(reloadPage).not.toHaveBeenCalled();
+    target.update();
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+  });
+
+  test("should switch to the newer version when it replaces the one being switched to", () => {
+    const { target, registration, reloadPage } = setup();
+    const worker = registration.findAndInstall();
+    target.update();
+    const newer = registration.findAndInstall();
+    worker.changeState("redundant");
+    expect(target.getStatus()).toBe("updating");
+    expect(newer.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+    newer.changeState("activated");
     expect(reloadPage).toHaveBeenCalledTimes(1);
   });
 

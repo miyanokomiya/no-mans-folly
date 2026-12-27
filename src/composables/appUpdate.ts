@@ -2,9 +2,13 @@ import { newCallback } from "../utils/stateful/reactives";
 
 const CHECK_INTERVAL = 60 * 60 * 1000;
 const TICK_INTERVAL = 10 * 60 * 1000;
+const SWITCH_TIMEOUT = 5000;
 
-/** "dismissed" turns into "available" when another version is found. */
-export type AppUpdateStatus = "none" | "available" | "dismissed";
+/**
+ * "dismissed" turns into "available" when another version is found.
+ * "delayed" means that the browser couldn't switch to the new version yet.
+ */
+export type AppUpdateStatus = "none" | "available" | "dismissed" | "updating" | "delayed";
 
 interface Option {
   reloadPage?: () => void;
@@ -20,7 +24,6 @@ export function newAppUpdate({ reloadPage = () => window.location.reload(), onRe
   const callback = newCallback();
   let status: AppUpdateStatus = "none";
   let registration: ServiceWorkerRegistration | undefined;
-  let requested: ServiceWorker | undefined;
 
   function setStatus(next: AppUpdateStatus) {
     if (status === next) return;
@@ -30,7 +33,7 @@ export function newAppUpdate({ reloadPage = () => window.location.reload(), onRe
 
   function handleReady() {
     onReady?.();
-    setStatus("available");
+    if (status !== "updating") setStatus("available");
   }
 
   /** Returns the function to stop checking. */
@@ -75,25 +78,48 @@ export function newAppUpdate({ reloadPage = () => window.location.reload(), onRe
 
   /** Switches to the new version by reloading this tab. Other tabs stay as they are. */
   function update() {
-    const worker = registration?.waiting;
-    if (!worker) {
+    if (status === "updating") return;
+
+    const current = registration?.waiting;
+    if (!current) {
       // Another tab has already switched the version.
       reloadPage();
       return;
     }
 
-    if (requested !== worker) {
-      requested = worker;
-      worker.addEventListener("statechange", () => {
-        // Later changes come from other tabs, such as being replaced by a newer version.
-        if (worker.state === "activated") reloadPage();
-      });
-    }
-    worker.postMessage({ type: "SKIP_WAITING" });
+    setStatus("updating");
+    const controller = new AbortController();
+    const stop = (next: AppUpdateStatus) => {
+      controller.abort();
+      clearTimeout(timer);
+      setStatus(next);
+    };
+    // Browsers put off switching for minutes while the current service worker has any request in progress.
+    // Reloading the page before that would bring back the current version.
+    const timer = setTimeout(() => stop("delayed"), SWITCH_TIMEOUT);
+
+    const request = (worker: ServiceWorker) => {
+      worker.addEventListener(
+        "statechange",
+        () => {
+          if (worker.state === "activated") {
+            // The user may stay on the page by canceling the reload.
+            stop("available");
+            reloadPage();
+          } else if (worker.state === "redundant" && registration?.waiting) {
+            // A newer version has replaced it.
+            request(registration.waiting);
+          }
+        },
+        { signal: controller.signal },
+      );
+      worker.postMessage({ type: "SKIP_WAITING" });
+    };
+    request(current);
   }
 
   function dismiss() {
-    if (status === "available") setStatus("dismissed");
+    if (status === "available" || status === "delayed") setStatus("dismissed");
   }
 
   return { start, update, dismiss, getStatus: () => status, watch: callback.bind };

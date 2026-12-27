@@ -19,6 +19,8 @@ const en = {
       "You can start with no workspace, but your data will be gone unless it's saved to a workspace before you leave this page.",
     "noworkspace.start": "Start with no workspace",
     update_sw: "New content available, click on reload button to update.",
+    "update_sw.delayed":
+      "The browser can't switch to the new version yet. Try again in a few minutes, or close all tabs of this app and open it again.",
     "emoji_picker.load_error": "The emoji picker couldn't be loaded. Reload the page to use it.",
     reload: "Reload",
     cancel: "Cancel",
@@ -350,6 +352,8 @@ const ja: TranslationResource = {
     "noworkspace.warning": "ワークスペースを選択しないままページを離脱すると全ての変更は失われます。",
     "noworkspace.start": "ワークスペースなし",
     update_sw: "アプリケーションに更新があります。リロードボタン押下で更新します。",
+    "update_sw.delayed":
+      "まだ新しいバージョンに切り替えられません。数分後にもう一度試すか、このアプリのタブをすべて閉じてから開き直してください。",
     "emoji_picker.load_error": "絵文字の一覧を読み込めませんでした。使用するにはページをリロードしてください。",
     reload: "リロード",
     cancel: "キャンセル",

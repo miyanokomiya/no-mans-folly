@@ -8,6 +8,7 @@ import googleDriveLogo from "../../assets/externals/google_drive_logo.png";
 import folderColoredIcon from "../../assets/icons/folder_colored.svg";
 import { usePageShowBackEffect } from "../../hooks/window";
 import { useTranslation, Trans } from "react-i18next";
+import { AppUpdateStatus } from "../../composables/appUpdate";
 import { LangSelection } from "../molecules/LangSelection";
 
 interface Props {
@@ -16,7 +17,7 @@ interface Props {
   onOpenWorkspace: () => void;
   onGoogleFolderSelect?: (folder: GoogleDriveFolder, token: string) => void;
   onRevoke?: () => void;
-  updateAvailable?: boolean;
+  updateStatus?: AppUpdateStatus;
   onUpdate?: () => void;
 }
 
@@ -26,7 +27,7 @@ export const EntranceDialog: React.FC<Props> = ({
   onOpenWorkspace,
   onGoogleFolderSelect,
   onRevoke,
-  updateAvailable,
+  updateStatus = "none",
   onUpdate,
 }) => {
   const { t } = useTranslation();
@@ -93,19 +94,19 @@ export const EntranceDialog: React.FC<Props> = ({
   return (
     <Dialog open={open} title={t("open_workspace")} onClose={onNoWorkspaceClick}>
       <div className="w-96">
-        {updateAvailable ? (
+        {updateStatus !== "none" ? (
           <div className="mb-4 p-2 bg-green-100 border-2 rounded-xs">
             <p>
-              <Trans i18nKey="update_sw" />
+              <Trans i18nKey={updateStatus === "delayed" ? "update_sw.delayed" : "update_sw"} />
             </p>
             <div className="mt-2 flex justify-center">
               <button
                 type="button"
                 className="w-40 py-1 px-2 rounded-xs flex items-center justify-center bg-white border border-gray-500 font-semibold"
                 onClick={onUpdate}
-                disabled={loading}
+                disabled={loading || updateStatus === "updating"}
               >
-                {t("reload")}
+                {t(updateStatus === "updating" ? "loading" : "reload")}
               </button>
             </div>
           </div>

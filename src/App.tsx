@@ -390,7 +390,7 @@ function App() {
         onOpenWorkspace={handleOpenWorkspaceOnEntrance}
         onGoogleFolderSelect={handleGoogleFolderSelectOnEntrace}
         onRevoke={handleRevokeExternalConnections}
-        updateAvailable={appUpdate.status !== "none"}
+        updateStatus={appUpdate.status}
         onUpdate={appUpdate.update}
       />
       <WorkspacePickerDialog
@@ -417,10 +417,10 @@ function App() {
             <SheetLoadError onRetry={retryOpenSheet} />
           </div>
         ) : undefined}
-        {appUpdate.status === "available" && !openDialog ? (
+        {appUpdate.status !== "none" && appUpdate.status !== "dismissed" && !openDialog ? (
           // Keep the space of AI undo buttons between this and the footbar.
           <div className="absolute bottom-28 right-8">
-            <AppUpdateNotice onUpdate={appUpdate.update} onClose={appUpdate.dismiss} />
+            <AppUpdateNotice status={appUpdate.status} onUpdate={appUpdate.update} onClose={appUpdate.dismiss} />
           </div>
         ) : undefined}
       </div>
