@@ -13,6 +13,7 @@ import { DocSaver, mergeAndSave, newDocSaver } from "../docSaver";
 import { newFileInMemoryAccess } from "../fileInMemoryAccess";
 import { newOpenDiagram, newOpenSheet, OpenDiagram, OpenSheet } from "../openDocs";
 import { newLocalMcpUndoManager } from "../realtime/localMcpUndo";
+import { newLocalMcpUndoKeeper } from "../realtime/localMcpUndoKeeper";
 import { setRemoteMcpTarget } from "../realtime/remoteMcpTarget";
 import { closeWSClient, newWSChannel, postConnectionInfo, requestSheetSync } from "../realtime/websocketChannel";
 import { applyUpdates, newSheetUpdateMerger } from "../sheetUpdateMerger";
@@ -95,6 +96,8 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
   const appliedUpdatesMap = new WeakMap<Y.Doc, Uint8Array[]>();
   // Mergers of previous workspaces can still have changes to save.
   const pendingMergers = new Set<object>();
+  // The history of AI edits outlives the sheet being open, unlike the one of the user.
+  const aiUndoKeeper = newLocalMcpUndoKeeper();
 
   let sheetUpdateMerger = createSheetUpdateMerger();
   let diagramSaver = createDiagramSaver();
@@ -156,7 +159,9 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
         ? { workspaceType: storage.workspaceType, assetAPI: newFileAssetAPI(storage.fileAccess) }
         : undefined),
       ...(next.diagram ? { diagram: next.diagram } : undefined),
-      ...(next.sheet ? { sheet: next.sheet, ...newUndoManagers(next.sheet) } : undefined),
+      ...(next.sheet
+        ? { sheet: next.sheet, ...newUndoManagers(next.sheet, aiUndoKeeper.take(next.sheet.doc)) }
+        : undefined),
     };
     if (diagramChanged) diagramSaver = createDiagramSaver();
     if (sheetChanged) sheetSaver = createSheetSaver();
@@ -172,11 +177,21 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
 
     // Dispose previous ones after telling that they've been replaced.
     if (next.sheet) {
+      const { doc, loadFailed } = previous.sheet;
+      const sheetId = getSheetId(doc);
+      const kept =
+        !loadFailed &&
+        !detachedDocs.has(doc) &&
+        sheetId !== getSheetId(next.sheet.doc) &&
+        aiUndoKeeper.keep(sheetId, doc, previous.aiUndoManager);
       previous.undoManager.destroy();
-      previous.aiUndoManager.destroy();
-      previous.sheet.dispose();
+      if (!kept) previous.aiUndoManager.destroy();
+      previous.sheet.dispose(kept);
     }
-    if (next.diagram) previous.diagram.dispose();
+    if (next.diagram) {
+      aiUndoKeeper.clear();
+      previous.diagram.dispose();
+    }
   }
 
   /**
@@ -433,6 +448,9 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
 
     let nextDoc = createSheetDoc(sheetId);
     let failed = false;
+    const discardNextDoc = () => {
+      if (!aiUndoKeeper.has(nextDoc)) nextDoc.destroy();
+    };
 
     if (!blank && fileAccess.hasHandle()) {
       patchState({ ready: false });
@@ -453,11 +471,24 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       patchState({ ready: true });
     }
 
+    if (!isLatest()) {
+      discardNextDoc();
+      return;
+    }
+
+    if (!blank && !failed) {
+      const keptDoc = aiUndoKeeper.restore(sheetId, nextDoc, merger.get(sheetId));
+      if (keptDoc) {
+        nextDoc.destroy();
+        nextDoc = keptDoc;
+      }
+    }
+
     const provider = newIndexeddbPersistence(sheetId, nextDoc);
     await provider?.whenSynced;
     if (!isLatest()) {
       await provider?.destroy();
-      nextDoc.destroy();
+      discardNextDoc();
       return;
     }
 
@@ -805,12 +836,12 @@ export type WorkspaceSession = ReturnType<typeof newWorkspaceSession>;
 
 function noop() {}
 
-function newUndoManagers(sheet: OpenSheet): UndoManagers {
+function newUndoManagers(sheet: OpenSheet, aiUndoManager?: Y.UndoManager): UndoManagers {
   // Must be ones in the same Y.Doc
   const scopes = Object.values(sheet.stores).map((s) => s.getScope());
   return {
     undoManager: new Y.UndoManager(scopes, { captureTimeout: 0 }),
-    aiUndoManager: newLocalMcpUndoManager(scopes),
+    aiUndoManager: aiUndoManager ?? newLocalMcpUndoManager(scopes),
   };
 }
 

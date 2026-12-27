@@ -45,8 +45,9 @@ export function newOpenSheet(doc: Y.Doc, attachment?: Attachment, loadFailed = f
     attach(val: Attachment) {
       attachment = val;
     },
-    dispose() {
-      doc.destroy();
+    /** Set "keepDoc" true when the doc will be open again. */
+    dispose(keepDoc = false) {
+      if (!keepDoc) doc.destroy();
       attachment?.destroy();
       stores.layerStore.dispose();
       stores.shapeStore.dispose();
