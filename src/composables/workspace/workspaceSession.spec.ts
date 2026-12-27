@@ -268,29 +268,41 @@ describe("updateUnopenedSheet", () => {
   });
 });
 
-test("should keep changes that another tab saved when the sheet is cleaned up", async () => {
-  const { session, fileAccess } = await setup();
-  session.setWorkspace("local", fileAccess);
-  const { sheet } = session.getState();
-  const sheetId = sheet.doc.meta.sheetId;
-  const getShape = (id: string) =>
-    createShape<RectangleShape>(getCommonStruct, "rectangle", { id, findex: id, p: { x: 0, y: 0 } });
-  sheet.stores.shapeStore.addEntity(getShape("a"));
-  await session.flush();
+test.each([false, true])(
+  "should keep changes that another tab saved when the sheet is cleaned up: switching %s",
+  async (switching) => {
+    const { session, fileAccess } = await setup();
+    session.setWorkspace("local", fileAccess);
+    const { sheet } = session.getState();
+    const sheetId = sheet.doc.meta.sheetId;
+    const getShape = (id: string) =>
+      createShape<RectangleShape>(getCommonStruct, "rectangle", { id, findex: id, p: { x: 0, y: 0 } });
+    sheet.stores.shapeStore.addEntity(getShape("a"));
+    await session.flush();
 
-  const lock = vi.fn((_: string, fn: () => Promise<unknown>) => fn());
-  vi.stubGlobal("navigator", { locks: { request: lock } });
-  const doc = new Y.Doc();
-  await fileAccess.openSheet(sheetId, doc);
-  newShapeStore({ ydoc: doc }).addEntity(getShape("b"));
-  await fileAccess.overwriteSheetDoc(sheetId, doc);
+    const lock = vi.fn((_: string, fn: () => Promise<unknown>) => fn());
+    vi.stubGlobal("navigator", { locks: { request: lock } });
+    const doc = new Y.Doc();
+    await fileAccess.openSheet(sheetId, doc);
+    newShapeStore({ ydoc: doc }).addEntity(getShape("b"));
+    await fileAccess.overwriteSheetDoc(sheetId, doc);
 
-  await session.cleanCurrentSheet();
-  const getIds = (store: ReturnType<typeof newShapeStore>) => store.getEntities().map((s) => s.id);
-  expect(session.getState().sheet).not.toBe(sheet);
-  expect(getIds(session.getState().sheet.stores.shapeStore)).toEqual(["a", "b"]);
-  const saved = new Y.Doc();
-  await fileAccess.openSheet(sheetId, saved);
-  expect(getIds(newShapeStore({ ydoc: saved }))).toEqual(["a", "b"]);
-  expect(lock).toHaveBeenCalledWith(`merge-sheet-${sheetId}`, expect.any(Function));
-});
+    const getIds = (store: ReturnType<typeof newShapeStore>) => store.getEntities().map((s) => s.id);
+    const open = fileAccess.openSheet.bind(fileAccess);
+    vi.spyOn(fileAccess, "openSheet").mockImplementation(async (...args) => {
+      if (args[0] === sheetId) await new Promise((resolve) => setTimeout(resolve, 100));
+      return open(...args);
+    });
+    const cleaning = session.cleanCurrentSheet();
+    const opening = switching ? session.openSheet("another") : undefined;
+    await vi.advanceTimersByTimeAsync(1000);
+    await Promise.all([cleaning, opening]);
+    vi.mocked(fileAccess.openSheet).mockRestore();
+    expect(session.getState().sheet).not.toBe(sheet);
+    if (!switching) expect(getIds(session.getState().sheet.stores.shapeStore)).toEqual(["a", "b"]);
+    const saved = new Y.Doc();
+    await fileAccess.openSheet(sheetId, saved);
+    expect(getIds(newShapeStore({ ydoc: saved }))).toEqual(["a", "b"]);
+    expect(lock).toHaveBeenCalledWith(`merge-sheet-${sheetId}`, expect.any(Function));
+  },
+);

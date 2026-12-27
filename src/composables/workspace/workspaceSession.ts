@@ -510,7 +510,8 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     // Flush save throttles on new sheet opens
     await flush(sheetId);
     // Saves that already started aren't covered by the flush. The sheet to open can be one of their targets.
-    await sheetSaveQueue.settle(sheetId);
+    // The current sheet should stay open until it's saved, otherwise its file would be read without the latest changes.
+    await Promise.all([sheetSaveQueue.settle(sheetId), sheetSaveQueue.settle(getSheetId(state.sheet.doc))]);
     if (!isLatest()) return;
 
     let nextDoc = createSheetDoc(sheetId);
