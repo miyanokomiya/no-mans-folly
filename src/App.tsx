@@ -418,8 +418,8 @@ function App() {
           </div>
         ) : undefined}
         {appUpdate.status !== "none" && appUpdate.status !== "dismissed" && !openDialog ? (
-          // Keep the space of AI undo buttons between this and the footbar.
-          <div className="absolute bottom-28 right-8">
+          // Keep the space of AI undo buttons between this and the footbar, and that of the toolbar on the right.
+          <div className="absolute bottom-28 right-20">
             <AppUpdateNotice status={appUpdate.status} onUpdate={appUpdate.update} onClose={appUpdate.dismiss} />
           </div>
         ) : undefined}
