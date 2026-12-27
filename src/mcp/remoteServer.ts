@@ -182,27 +182,28 @@ function newInAppBridge(option: Option, icons: IconLibrary): ToolBridge {
       const id = `${++count}`;
       return (await request({ type: "local-mcp-text-size-req", id, doc, maxWidth }, "local-mcp-text-size-res")).size!;
     },
-    sendSheetUpdate: (sheetId, update) => {
+    sendSheetUpdate: async (sheetId, update) => {
       // The situation can change while the update is being created.
       assertEditable(option);
-      const { sheetDoc, openSheetId, loadFailed } = getReadyTarget();
-      if (sheetId !== openSheetId || loadFailed) throw new Error("The user switched sheets. Nothing was changed.");
+      const { sheetDoc, openSheetId, loadFailed, updateUnopenedSheet } = getReadyTarget();
+      if (sheetId !== openSheetId) return updateUnopenedSheet(sheetId, update, () => assertEditable(option));
+      if (loadFailed) throw new Error("The app couldn't load this sheet from the storage. Nothing was changed.");
       assertApplicable(sheetDoc, update);
       // This origin lets the user undo it by "Undo AI edit".
       Y.applyUpdate(sheetDoc, update, LOCAL_MCP_UPDATE_ORIGIN);
+      return {};
     },
     addSheet: (name) => requestSheetAction({ action: "add", name }),
     renameSheet: (sheetId, name) => requestSheetAction({ action: "rename", sheetId, name }),
     openSheet: (sheetId) => requestSheetAction({ action: "open", sheetId }),
-    saveAssets: async (assetIds) => {
-      const { assetAPI, openSheetId } = getReadyTarget();
+    saveAssets: async (_, assetIds) => {
+      const { assetAPI } = getReadyTarget();
       for (const assetId of new Set(assetIds)) {
         const file = await icons.getFileByAssetId(assetId);
         if (!file) continue;
         assertEditable(option);
-        const current = getReadyTarget();
-        if (current.assetAPI !== assetAPI || current.openSheetId !== openSheetId) {
-          throw new Error("The user opened another sheet. Nothing was changed.");
+        if (getReadyTarget().assetAPI !== assetAPI) {
+          throw new Error("The user opened another workspace. Nothing was changed.");
         }
         await assetAPI.saveAsset(assetId, base64ToBlob(file.data, file.type));
       }

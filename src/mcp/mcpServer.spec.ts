@@ -41,7 +41,11 @@ async function setup() {
       if (name === "slow") throw new Error("Still loading");
       return `new ${name}`;
     },
-    sendSheetUpdate: (_: string, update: Uint8Array) => Y.applyUpdate(sheet, update),
+    sendSheetUpdate: async (_: string, update: Uint8Array) => {
+      Y.applyUpdate(sheet, update);
+      return {};
+    },
+    saveAssets: async () => {},
   } as unknown as AppBridge;
   const icons = newIconLibrary({
     fetch: async (url) => {

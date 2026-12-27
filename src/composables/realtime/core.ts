@@ -129,12 +129,14 @@ type RTLocalMcpSheetRequest = {
   | { action: "add"; name: string }
   | { action: "rename"; sheetId: string; name: string }
   | { action: "open"; sheetId: string }
+  | { action: "update"; sheetId: string; update: string } // Only for sheets that aren't open. Old apps don't have this
 );
 
 type RTLocalMcpSheetResponse = {
   type: "local-mcp-sheet-res";
   id: string; // ID of the request
   sheetId?: string; // ID of the target
+  saved?: boolean; // Only for "update"
   error?: string;
 };
 

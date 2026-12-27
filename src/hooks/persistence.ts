@@ -42,6 +42,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     clearDiagram: session.clearDiagram,
     undoManager: state.undoManager,
     aiUndoManager: state.aiUndoManager,
+    aiChangedSheetIds: state.aiChangedSheetIds,
     ready: state.ready,
     savePending: state.savePending,
     mergePending: state.mergePending,

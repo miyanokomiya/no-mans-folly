@@ -71,6 +71,8 @@ export type WorkspaceSessionState = UndoManagers & {
   mergePending: boolean;
   saving: { diagram: boolean; sheet: boolean };
   syncStatus: SyncStatus;
+  /** Sheets that AI clients changed and the user hasn't opened since then. */
+  aiChangedSheetIds: ReadonlySet<string>;
 };
 
 /**
@@ -96,6 +98,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       mergePending: false,
       saving: { diagram: false, sheet: false },
       syncStatus: "ok",
+      aiChangedSheetIds: new Set(),
     };
   })();
 
@@ -179,6 +182,12 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
         ? { sheet: next.sheet, ...newUndoManagers(next.sheet, aiUndoKeeper.take(next.sheet.doc)) }
         : undefined),
     };
+    if (next.diagram) {
+      state.aiChangedSheetIds = new Set();
+    } else if (next.sheet && !next.sheet.loadFailed) {
+      const ids = new Set(state.aiChangedSheetIds);
+      if (ids.delete(getSheetId(next.sheet.doc))) state.aiChangedSheetIds = ids;
+    }
     if (diagramChanged) diagramSaver = createDiagramSaver();
     if (sheetChanged) sheetSaver = createSheetSaver();
 
@@ -428,7 +437,11 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     };
   }
 
-  function updateUnopenedSheetByAI(sheetId: string, update: Uint8Array): Promise<{ saved: boolean }> {
+  function updateUnopenedSheetByAI(
+    sheetId: string,
+    update: Uint8Array,
+    assertAllowed?: () => void,
+  ): Promise<{ saved: boolean }> {
     const { diagram } = state;
     const { fileAccess } = storage;
     const merger = sheetUpdateMerger;
@@ -436,6 +449,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     const replacedMessage = "The sheet was replaced, so nothing was changed. Read it before trying again.";
 
     function assertAvailable() {
+      assertAllowed?.();
       if (state.diagram !== diagram || storage.fileAccess !== fileAccess || !fileAccess.hasHandle()) {
         throw new Error("The user opened another diagram, so nothing was changed.");
       }
@@ -450,7 +464,9 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
 
     return aiEditQueue.run(sheetId, async () => {
       assertAvailable();
-      const loading = loadSheet(sheetId);
+      const loading = loadSheet(sheetId).catch((e) => {
+        throw new Error("The app couldn't load this sheet from the storage, so nothing was changed.", { cause: e });
+      });
       const latestDoc = await raceWithTimeout(loading, AI_LOAD_TIMEOUT);
       if (!latestDoc) {
         loading.then(
@@ -490,6 +506,10 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       }
       // Others who open the same workspace save it as well. Sending this after saving avoids doing it at the same time.
       postToRoom(sheetId, update);
+      // The user may have opened it or another diagram while it was being saved.
+      if (state.diagram === diagram && getSheetId(state.sheet.doc) !== sheetId) {
+        patchState({ aiChangedSheetIds: new Set(state.aiChangedSheetIds).add(sheetId) });
+      }
       return { saved: result === "saved" };
     });
   }

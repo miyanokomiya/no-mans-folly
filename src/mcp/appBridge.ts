@@ -154,9 +154,13 @@ export function newAppBridge(option: Option) {
         return;
       }
       case "local-mcp-sheet-res": {
-        const { sheetId, error } = data;
+        const { sheetId, saved, error } = data;
         getRequests(current, getSheetActionRequestKey(data.id)).forEach((req) =>
-          sheetId ? req.resolve(sheetId) : req.reject(new Error(error ?? "Failed to handle the sheet.")),
+          sheetId
+            ? req.resolve({ sheetId, saved })
+            : req.reject(
+                new Error(error ?? "The app couldn't handle the request. Ask the user to reload the app to update it."),
+              ),
         );
         return;
       }
@@ -286,36 +290,52 @@ export function newAppBridge(option: Option) {
    * Adds new sheet next to the open one, and opens it.
    */
   async function addSheet(name: string): Promise<string> {
-    return requestSheetAction({ action: "add", name });
+    return (await requestSheetAction({ action: "add", name })).sheetId;
   }
 
   async function renameSheet(sheetId: string, name: string): Promise<string> {
-    return requestSheetAction({ action: "rename", sheetId, name });
+    return (await requestSheetAction({ action: "rename", sheetId, name })).sheetId;
   }
 
   async function openSheet(sheetId: string): Promise<string> {
-    return requestSheetAction({ action: "open", sheetId });
+    return (await requestSheetAction({ action: "open", sheetId })).sheetId;
   }
 
   function requestSheetAction(
     action:
       | { action: "add"; name: string }
       | { action: "rename"; sheetId: string; name: string }
-      | { action: "open"; sheetId: string },
-  ): Promise<string> {
+      | { action: "open"; sheetId: string }
+      | { action: "update"; sheetId: string; update: string },
+  ): Promise<{ sheetId: string; saved?: boolean }> {
     const id = `${++requestCount}`;
     // It takes time to load sheets from remote storages.
     const timeout = action.action === "rename" ? requestTimeout : requestTimeout * 3;
     return request(getSheetActionRequestKey(id), { type: "local-mcp-sheet-req", id, ...action }, timeout);
   }
 
-  function sendSheetUpdate(sheetId: string, update: Uint8Array) {
-    send(getReadyConnection(), {
-      type: "sheet-update",
-      id: sheetId,
-      update: uint8ArrayToString(update),
-      sender: SERVER_CONNECTION_ID,
-    });
+  /**
+   * Returns whether the change has been saved when the sheet isn't open.
+   */
+  async function sendSheetUpdate(sheetId: string, update: Uint8Array): Promise<{ saved?: boolean }> {
+    const current = getReadyConnection();
+    const encoded = uint8ArrayToString(update);
+    if (current.openSheetId !== sheetId) {
+      const { saved } = await requestSheetAction({ action: "update", sheetId, update: encoded });
+      return { saved };
+    }
+
+    send(current, { type: "sheet-update", id: sheetId, update: encoded, sender: SERVER_CONNECTION_ID });
+    return {};
+  }
+
+  /**
+   * The app requests missing assets when it opens the sheet, but this server may not be running then.
+   */
+  async function saveAssets(sheetId: string, assetIds: string[]) {
+    const current = getReadyConnection();
+    if (current.openSheetId === sheetId) return;
+    await Promise.all(Array.from(new Set(assetIds), (id) => sendAsset(current, id)));
   }
 
   function send(target: AppConnection, data: RTMessageData) {
@@ -338,6 +358,7 @@ export function newAppBridge(option: Option) {
     fetchPreview,
     measureText,
     sendSheetUpdate,
+    saveAssets,
     addSheet,
     renameSheet,
     openSheet,

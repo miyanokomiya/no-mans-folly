@@ -87,7 +87,9 @@ async function connectApp(port: number, respondSheet = true) {
           ? { sheetId: `new ${data.name}` }
           : action === "open"
             ? { sheetId: data.sheetId }
-            : { error: "Sheet not found" }),
+            : action === "update" && data.sheetId === "s1"
+              ? { sheetId: data.sheetId, saved: true }
+              : { error: "Sheet not found" }),
       });
     }
     if (data.type === "local-mcp-text-size-req" && respondSheet) {
@@ -128,6 +130,24 @@ describe("newAppBridge", () => {
 
     app.send({ type: "sheet-sync-req", id: "s1", update: "" });
     await expect.poll(() => bridge.getSheets().openSheetId).toBe("s1");
+  });
+
+  test("should save assets and wait for the result when the sheet isn't open", async () => {
+    const { bridge, port } = await startBridge();
+    const { ws } = await connectApp(port);
+    const assets: string[] = [];
+    ws.on("message", (raw) => {
+      const data = JSON.parse(raw.toString()) as RTMessageData;
+      if (data.type === "asset-res") assets.push(data.id);
+    });
+    await expect.poll(() => bridge.isConnected() && bridge.getSheets().openSheetId).toBe("s0");
+    // The app requests them by itself when the sheet is open.
+    await bridge.saveAssets("s0", ["icon"]);
+    await bridge.saveAssets("s1", ["icon", "icon"]);
+    expect(await bridge.sendSheetUpdate("s1", new Uint8Array([0, 0]))).toEqual({ saved: true });
+    expect(assets).toEqual(["icon"]);
+    // Old apps don't have this action.
+    await expect(bridge.sendSheetUpdate("s2", new Uint8Array([0, 0]))).rejects.toThrow("Sheet not found");
   });
 
   test("should request SVG to the app", async () => {

@@ -17,8 +17,9 @@ export type RemoteMcpTarget = {
   /**
    * Changes the sheet that isn't open. "saved" is false when the change is still waiting to be saved.
    * This throws when nothing was changed. e.g. the user has opened the sheet
+   * "assertAllowed" is called right before the change, because the situation can change while the sheet is being loaded.
    */
-  updateUnopenedSheet: (sheetId: string, update: Uint8Array) => Promise<{ saved: boolean }>;
+  updateUnopenedSheet: (sheetId: string, update: Uint8Array, assertAllowed?: () => void) => Promise<{ saved: boolean }>;
   assetAPI: AssetAPI;
 };
 let target: RemoteMcpTarget | undefined;

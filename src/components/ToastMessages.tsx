@@ -9,9 +9,7 @@ interface Props {
 
 export const ToastMessages: React.FC<Props> = ({ messages, closeToastMessage }) => {
   const messageElm = useMemo(() => {
-    return messages.map((m) => (
-      <ToastItem key={m.text} text={m.text} type={m.type} timeout={m.timeout} closeToastMessage={closeToastMessage} />
-    ));
+    return messages.map((m) => <ToastItem {...m} key={m.text} closeToastMessage={closeToastMessage} />);
   }, [messages, closeToastMessage]);
   return (
     <div className="z-50 fixed top-2 left-1/2" style={{ transform: "translateX(-50%)" }}>
@@ -24,7 +22,7 @@ interface ToastItemProps extends ToastMessage {
   closeToastMessage?: (text: string) => void;
 }
 
-export const ToastItem: React.FC<ToastItemProps> = ({ text, type, closeToastMessage }) => {
+export const ToastItem: React.FC<ToastItemProps> = ({ text, type, action, closeToastMessage }) => {
   const [fade, setFade] = useState(true);
 
   useEffect(() => {
@@ -46,6 +44,18 @@ export const ToastItem: React.FC<ToastItemProps> = ({ text, type, closeToastMess
       }
     >
       <span className="py-2">{text}</span>
+      {action ? (
+        <button
+          type="button"
+          onClick={() => {
+            action.onClick();
+            closeToastMessage?.(text);
+          }}
+          className="ml-2 px-2 py-0.5 border border-black/40 rounded-xs text-sm hover:bg-black/10"
+        >
+          {action.label}
+        </button>
+      ) : undefined}
       <button
         type="button"
         onClick={() => closeToastMessage?.(text)}

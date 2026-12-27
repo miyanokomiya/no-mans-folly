@@ -86,8 +86,9 @@ const en = {
         "Let AI apps you allow, such as Claude, read all sheets of the diagrams you open in this tab. What they read is sent to them through our server, which doesn't store it.",
       editable: "Allow editing",
       editable_off: "AI can only read while this is off.",
-      editable_on: '"Undo AI edit" appears at the bottom after AI changes the open sheet.',
-      editable_already: '"Allow editing" is on, so they can change the open sheet as well.',
+      editable_on:
+        '"Undo AI edit" appears at the bottom after AI changes the open sheet. When AI changes another sheet, its name is marked with "AI", and the button appears after you open it.',
+      editable_already: '"Allow editing" is on, so they can change any sheet of the diagram as well.',
       how_to_connect: "How to connect",
       setup: "Add this address to your AI app.",
       setup_off: "Turn on AI access first. Then add this address to your AI app.",
@@ -100,6 +101,11 @@ const en = {
       disconnect_description: "They can't access any tab of this browser until you allow them again.",
       disconnected: "AI apps were disconnected.",
       disconnect_failed: "Failed to disconnect AI apps. They may still have access. Try again.",
+    },
+    ai_changed_sheet: {
+      message: 'AI changed "{{name}}".',
+      open: "Open the sheet",
+      mark: "AI changed this sheet",
     },
     connect_ai: {
       title: "Allow {{name}} to access No-man's folly?",
@@ -123,7 +129,7 @@ const en = {
       title: "Local MCP server",
       advanced: "Advanced: local MCP server",
       description:
-        "AI apps on this device can read this diagram and edit the open sheet via the local MCP server. What they read is sent to their AI models.",
+        "AI apps on this device can read and edit all sheets of this diagram via the local MCP server. What they read is sent to their AI models.",
       port: "Port",
       token: "Token",
       exclusive: "Connecting to the local MCP server disconnects the realtime room, and vice versa.",
@@ -411,8 +417,9 @@ const ja: TranslationResource = {
         "Claudeなど、許可したAIアプリが、このタブで開いた図のすべてのシートを読み取れるようになります。読み取られた内容は当サービスのサーバーを経由してAIアプリに送信されますが、サーバーには保存されません。",
       editable: "編集を許可",
       editable_off: "オフの間、AIは読み取りしかできません。",
-      editable_on: "AIが開いているシートを変更すると、画面下部に「AIの変更を元に戻す」が表示されます。",
-      editable_already: "「編集を許可」がオンのため、AIアプリは開いているシートを変更することもできます。",
+      editable_on:
+        "AIが開いているシートを変更すると、画面下部に「AIの変更を元に戻す」が表示されます。AIが他のシートを変更した場合は、シート名に「AI」の印が付き、そのシートを開くとボタンが表示されます。",
+      editable_already: "「編集を許可」がオンのため、AIアプリは図のどのシートでも変更できます。",
       how_to_connect: "接続方法",
       setup: "次のアドレスをAIアプリに追加してください。",
       setup_off: "先にAIアクセスをオンにしてから、次のアドレスをAIアプリに追加してください。",
@@ -425,6 +432,11 @@ const ja: TranslationResource = {
       disconnect_description: "再び許可するまで、このブラウザのどのタブにもアクセスできなくなります。",
       disconnected: "AIアプリを切断しました。",
       disconnect_failed: "AIアプリを切断できませんでした。まだアクセスできる可能性があります。もう一度お試しください。",
+    },
+    ai_changed_sheet: {
+      message: "AIが「{{name}}」を変更しました。",
+      open: "シートを開く",
+      mark: "AIがこのシートを変更しました",
     },
     connect_ai: {
       title: "{{name}}にNo-man's follyへのアクセスを許可しますか？",
@@ -448,7 +460,7 @@ const ja: TranslationResource = {
       title: "ローカルMCPサーバー",
       advanced: "Advanced: local MCP server",
       description:
-        "このデバイス上のAIアプリが、ローカルMCPサーバーを介してこの図を読み取り、開いているシートを編集できるようになります。読み取られた内容はAIモデルに送信されます。",
+        "このデバイス上のAIアプリが、ローカルMCPサーバーを介してこの図のすべてのシートを読み取り、編集できるようになります。読み取られた内容はAIモデルに送信されます。",
       port: "ポート",
       token: "トークン",
       exclusive: "ローカルMCPサーバーに接続するとリアルタイムのルームは切断されます。逆の場合も同様です。",

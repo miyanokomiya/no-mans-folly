@@ -19,7 +19,19 @@ async function setup() {
   const state = { canEdit: true, blocked: false, sheetDoc, ready: true, loadFailed: false };
   const assetAPI = newMemoryAssetAPI();
   const abort = new AbortController();
-  const loadSheet = vi.fn(async () => new Y.Doc());
+  // This one isn't open.
+  const otherDoc = new Y.Doc();
+  const loadSheet = vi.fn(async () => {
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(otherDoc));
+    return doc;
+  });
+  const updateUnopenedSheet = vi.fn(async (_: string, update: Uint8Array, assertAllowed?: () => void) => {
+    await Promise.resolve();
+    assertAllowed?.();
+    Y.applyUpdate(otherDoc, update);
+    return { saved: true };
+  });
   const requestApp = vi.fn(async (data: RTMessageData): Promise<RTMessageData> => {
     if (data.type === "local-mcp-text-size-req") {
       return { type: "local-mcp-text-size-res", id: data.id, size: { width: 20, height: 17 } };
@@ -36,7 +48,7 @@ async function setup() {
       ready: state.ready,
       loadFailed: state.loadFailed,
       loadSheet,
-      updateUnopenedSheet: async () => ({ saved: true }),
+      updateUnopenedSheet,
       assetAPI,
     }),
     requestApp,
@@ -59,7 +71,19 @@ async function setup() {
     return isError ? { error: text } : JSON.parse(text);
   }
   const getShapes = () => newShapeStore({ ydoc: sheetDoc }).getEntities();
-  return { server, state, abort, loadSheet, call, sheetDoc, assetAPI, getShapes };
+  const getOtherShapes = () => newShapeStore({ ydoc: otherDoc }).getEntities();
+  return {
+    server,
+    state,
+    abort,
+    loadSheet,
+    updateUnopenedSheet,
+    call,
+    sheetDoc,
+    assetAPI,
+    getShapes,
+    getOtherShapes,
+  };
 }
 
 const rectangle = { ref: "a", type: "rectangle", x: 0, y: 0, width: 100, height: 100 };
@@ -107,8 +131,8 @@ describe("newRemoteMcpServer", () => {
     expect(new Set(origins)).toEqual(new Set([LOCAL_MCP_UPDATE_ORIGIN]));
   });
 
-  test("should change nothing unless the call names the open sheet", async () => {
-    const { call, state, getShapes } = await setup();
+  test("should change nothing unless the call names an existing sheet", async () => {
+    const { call, getShapes, getOtherShapes } = await setup();
     expect((await call("add_shapes", { shapes: [rectangle] })).error).toContain("sheetId");
     for (const [name, args] of [
       ["add_shapes", { shapes: [rectangle] }],
@@ -116,17 +140,50 @@ describe("newRemoteMcpServer", () => {
       ["update_table", { id: "a", deleteRows: [0] }],
       ["update_board", { id: "a", moveCards: [{ id: "b" }] }],
       ["delete_shapes", { ids: ["a"] }],
-      ["add_sheet", { name: "a" }],
     ] as const) {
-      expect((await call(name, { ...args, sheetId: "t" })).error).toContain("This sheet isn't open");
+      expect((await call(name, { ...args, sheetId: "u" })).error).toContain("Sheet not found: u");
     }
+    expect((await call("add_sheet", { name: "a", sheetId: "t" })).error).toContain("This sheet isn't open");
+    expect([...getShapes(), ...getOtherShapes()]).toEqual([]);
+  });
 
-    // The user moves to another sheet in the middle of the call.
+  test("should edit the sheet that isn't open", async () => {
+    const { call, updateUnopenedSheet, assetAPI, getShapes, getOtherShapes } = await setup();
+    const icons = [{ ref: "i", icon: "aws/AWS-Lambda", x: 200, y: 0 }];
+    const res = await call("add_shapes", { sheetId: "t", shapes: [rectangle], icons });
+    expect(res.sheetId).toBe("t");
+    expect(res.note).toBe(undefined);
+    expect(assetAPI.getAssetList()).toHaveLength(1);
+    await call("update_shapes", { sheetId: "t", shapes: [{ id: res.shapeIds.a, x: 50 }] });
+    expect(getOtherShapes().map((s) => s.p.x)).toEqual([50, 200]);
+    updateUnopenedSheet.mockResolvedValueOnce({ saved: false });
+    expect((await call("delete_shapes", { sheetId: "t", ids: [res.shapeIds.a] })).note).toContain("hasn't been saved");
+    updateUnopenedSheet.mockRejectedValueOnce(new Error("The user opened this sheet"));
+    expect((await call("delete_shapes", { sheetId: "t", ids: [res.shapeIds.a] })).error).toContain("opened this sheet");
+    expect(getShapes()).toEqual([]);
+  });
+
+  test("should keep editing the target when the user switches sheets in the middle of the call", async () => {
+    const { call, state, getShapes, getOtherShapes, updateUnopenedSheet } = await setup();
     const promise = call("add_shapes", { sheetId: "s", shapes: [{ ...rectangle, text: "a", fitText: true }] });
     state.sheetDoc = new Y.Doc();
     state.sheetDoc.meta = { sheetId: "t" };
-    expect((await promise).error).toBeTruthy();
+    expect((await promise).error).toBe(undefined);
+    expect(updateUnopenedSheet.mock.calls.map(([id]) => id)).toEqual(["s"]);
     expect(getShapes()).toEqual([]);
+    expect(getOtherShapes()).toHaveLength(1);
+  });
+
+  test("should stop editing the sheet that isn't open when the user disallows it in the middle of the call", async () => {
+    const { call, state, updateUnopenedSheet, getOtherShapes } = await setup();
+    const update = updateUnopenedSheet.getMockImplementation()!;
+    updateUnopenedSheet.mockImplementationOnce((...args) => {
+      const ret = update(...args);
+      state.canEdit = false;
+      return ret;
+    });
+    expect((await call("add_shapes", { sheetId: "t", shapes: [rectangle] })).error).toContain("hasn't allowed editing");
+    expect(getOtherShapes()).toEqual([]);
   });
 
   test("should only read unless the user allows editing", async () => {

@@ -31,6 +31,8 @@ import { useToastMessages } from "./hooks/toastMessage";
 import { ToastMessages } from "./components/ToastMessages";
 import { useLocalStorageAdopter } from "./hooks/localStorage";
 import "./i18n";
+import { AiChangedSheetsContext } from "./contexts/AiChangedSheetsContext";
+import { useAiChangedSheetNotice } from "./hooks/aiChangedSheets";
 import { createAppUndoManager } from "./hooks/undoManager";
 import { newThrottle } from "./utils/stateful/throttle";
 import { useWebsocketClient } from "./hooks/realtimeHooks";
@@ -56,6 +58,7 @@ function App() {
     documentStore,
     undoManager,
     aiUndoManager,
+    aiChangedSheetIds,
     ready,
     savePending,
     mergePending,
@@ -112,6 +115,7 @@ function App() {
   }, [userSetting]);
 
   const { toastMessages, closeToastMessage, pushToastMessage } = useToastMessages();
+  useAiChangedSheetNotice({ aiChangedSheetIds, sheetStore, pushToastMessage });
 
   const acctx = useMemo<IAppCanvasContext>(() => {
     const context = {
@@ -426,7 +430,9 @@ function App() {
         <AppRightPanel selected={rightPanel} onSelect={handleRightPanel} sheetLoadFailed={sheetLoadFailed} />
       </div>
       <div className="fixed top-10 flex">
-        <SheetList />
+        <AiChangedSheetsContext value={aiChangedSheetIds}>
+          <SheetList />
+        </AiChangedSheetsContext>
       </div>
       <div className="fixed left-0 top-0 flex">
         <AppHeader

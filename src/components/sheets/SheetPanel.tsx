@@ -9,6 +9,7 @@ import { OutsideObserver } from "../atoms/OutsideObserver";
 import { ListButton, ListIconButton, ListSpacer } from "../atoms/buttons/ListButton";
 import { rednerRGBA } from "../../utils/color";
 import { renderImageAtCenter } from "../../utils/renderer";
+import { AiChangedMark } from "./AiChangedMark";
 import { AppText } from "../molecules/AppText";
 
 interface Props {
@@ -18,6 +19,7 @@ interface Props {
   canDeleteSheet?: boolean;
   thumbnail?: HTMLImageElement;
   awarenessCount?: number;
+  aiChanged?: boolean;
   onClickSheet?: (id: string) => void;
   onChangeName?: (id: string, name: string) => void;
   onDelete?: (id: string) => void;
@@ -31,6 +33,7 @@ export const SheetPanel: React.FC<Props> = ({
   index,
   thumbnail,
   awarenessCount,
+  aiChanged,
   onChangeName,
   onDelete,
   onAddSheetImage,
@@ -138,7 +141,10 @@ export const SheetPanel: React.FC<Props> = ({
   return (
     <div className={rootClass}>
       <div className="flex items-center justify-between gap-1">
-        <div className="w-28 truncate text-sm">{nameContent}</div>
+        <div className="w-28 text-sm flex items-center gap-1">
+          <div className="min-w-0 flex-1 truncate">{nameContent}</div>
+          {aiChanged ? <AiChangedMark /> : undefined}
+        </div>
         <OutsideObserver onClick={closePopup}>
           <FixedPopupButton
             name="sheet"

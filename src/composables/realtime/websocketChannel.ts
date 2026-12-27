@@ -448,24 +448,31 @@ export function watchLocalMcpSheetRequests(handlers: {
   addSheet: (name: string) => Promise<string>;
   renameSheet: (sheetId: string, name: string) => Promise<void>;
   openSheet: (sheetId: string) => Promise<void>;
+  updateUnopenedSheet: (sheetId: string, update: Uint8Array) => Promise<{ saved: boolean }>;
 }): () => void {
-  async function handleRequest(data: RTMessageData & { type: "local-mcp-sheet-req" }): Promise<string> {
+  async function handleRequest(
+    data: RTMessageData & { type: "local-mcp-sheet-req" },
+  ): Promise<{ sheetId: string; saved?: boolean }> {
     switch (data.action) {
       case "add":
-        return handlers.addSheet(data.name);
+        return { sheetId: await handlers.addSheet(data.name) };
       case "rename":
         await handlers.renameSheet(data.sheetId, data.name);
-        return data.sheetId;
+        return { sheetId: data.sheetId };
       case "open":
         await handlers.openSheet(data.sheetId);
-        return data.sheetId;
+        return { sheetId: data.sheetId };
+      case "update": {
+        const { saved } = await handlers.updateUnopenedSheet(data.sheetId, stringToUint8Array(data.update));
+        return { sheetId: data.sheetId, saved };
+      }
     }
   }
 
   return bindLocalMcpRequests(async (data) => {
     if (data.type !== "local-mcp-sheet-req") return;
     try {
-      return { type: "local-mcp-sheet-res", id: data.id, sheetId: await handleRequest(data) };
+      return { type: "local-mcp-sheet-res", id: data.id, ...(await handleRequest(data)) };
     } catch (e: any) {
       return { type: "local-mcp-sheet-res", id: data.id, error: e?.message || "Failed to handle the sheet." };
     }

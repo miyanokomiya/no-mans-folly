@@ -141,8 +141,10 @@ describe("updateUnopenedSheet", () => {
       expect([await readX("a"), await readX("b")]).toEqual([1, undefined]);
       expect(getAiUndo().canUndo()).toBe(false);
       expect(session.getState().mergePending).toBe(false);
+      expect(session.getState().aiChangedSheetIds).toEqual(new Set([first]));
 
       await session.openSheet(first);
+      expect(session.getState().aiChangedSheetIds).toEqual(new Set());
       expect([getX("a"), getX("b")]).toEqual([1, undefined]);
       getAiUndo().undo();
       expect([getX("a"), getX("b")]).toEqual([1, 0]);

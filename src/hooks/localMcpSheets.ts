@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { addSheetNextToSelected } from "../composables/sheets";
+import { getRemoteMcpTarget } from "../composables/realtime/remoteMcpTarget";
 import { getWebsocketClient, watchLocalMcpSheetRequests } from "../composables/realtime/websocketChannel";
 import { SheetStore } from "../stores/sheets";
 import { ShapeStore } from "../stores/shapes";
@@ -125,6 +126,13 @@ export function useLocalMcpSheetRequests(option: Option) {
         await waitForSheet();
         assertSheet(id);
         await openSheet(id);
+      },
+      updateUnopenedSheet: async (id, update) => {
+        const { assertAvailable } = newRequest();
+        assertAvailable();
+        const target = getRemoteMcpTarget();
+        if (!target) throw new Error("The app isn't ready. Try again in a few seconds.");
+        return target.updateUnopenedSheet(id, update, assertAvailable);
       },
     });
   }, []);

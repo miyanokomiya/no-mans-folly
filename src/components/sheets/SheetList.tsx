@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { AppCanvasContext } from "../../contexts/AppCanvasContext";
+import { AiChangedMark } from "./AiChangedMark";
 import { SheetPanel } from "./SheetPanel";
 import { generateUuid } from "../../utils/random";
 import iconAdd from "../../assets/icons/add_filled.svg";
@@ -11,6 +12,7 @@ import { generateKeyBetweenAllowSame } from "../../utils/findex";
 import { addSheetNextToSelected } from "../../composables/sheets";
 import { useLocalStorageAdopter } from "../../hooks/localStorage";
 import { useUserSetting } from "../../hooks/storeHooks";
+import { AiChangedSheetsContext } from "../../contexts/AiChangedSheetsContext";
 import { AppStateContext, GetAppStateContext } from "../../contexts/AppContext";
 import { getSheetThumbnailFileName } from "../../utils/fileAccess";
 import { createShape } from "../../shapes";
@@ -29,6 +31,7 @@ export const SheetList: React.FC = () => {
   const imageStore = useContext(AppStateContext).getImageStore();
   const getSmctx = useContext(GetAppStateContext);
   const awareness = useWebsocketAwareness();
+  const aiChangedSheetIds = useContext(AiChangedSheetsContext);
 
   const sheetAwareness = useMemo<Map<string, UserAwareness[]>>(() => {
     const ret = new Map<string, UserAwareness[]>();
@@ -145,6 +148,7 @@ export const SheetList: React.FC = () => {
           canDeleteSheet={canDeleteSheet}
           thumbnail={getThumbnail(s.id)}
           awarenessCount={sheetAwareness.get(s.id)?.length}
+          aiChanged={aiChangedSheetIds.has(s.id)}
           onChangeName={handleNameChange}
           onDelete={handleSheetDeleteConfirm}
           onAddSheetImage={handleAddSheetImage}
@@ -158,6 +162,7 @@ export const SheetList: React.FC = () => {
     canDeleteSheet,
     getThumbnail,
     sheetAwareness,
+    aiChangedSheetIds,
     handleNameChange,
     handleSheetDeleteConfirm,
     handleSheetSelect,
@@ -206,6 +211,7 @@ export const SheetList: React.FC = () => {
                   id={sheet.id}
                   index={i}
                   highlight={sheet.id === selectedSheet?.id}
+                  aiChanged={aiChangedSheetIds.has(sheet.id)}
                   onClick={handleSheetSelect}
                 />
               </Tooltip>
@@ -253,10 +259,11 @@ interface MinSheetButtonProps {
   id: string;
   index: number;
   highlight?: boolean;
+  aiChanged?: boolean;
   onClick: (id: string) => void;
 }
 
-const MinSheetButton: React.FC<MinSheetButtonProps> = ({ id, index, highlight, onClick }) => {
+const MinSheetButton: React.FC<MinSheetButtonProps> = ({ id, index, highlight, aiChanged, onClick }) => {
   const handleClick = useCallback(() => {
     onClick(id);
   }, [id, onClick]);
@@ -264,11 +271,12 @@ const MinSheetButton: React.FC<MinSheetButtonProps> = ({ id, index, highlight, o
   return (
     <button
       type="button"
-      className={"min-w-6 px-1 border rounded-xs" + (highlight ? " border-sky-400" : "")}
+      className={"relative min-w-6 px-1 border rounded-xs" + (highlight ? " border-sky-400" : "")}
       key={id}
       onClick={handleClick}
     >
       {index + 1}
+      {aiChanged ? <AiChangedMark small /> : undefined}
     </button>
   );
 };

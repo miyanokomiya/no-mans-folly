@@ -256,6 +256,7 @@ describe("watchLocalMcpSheetRequests", () => {
       openSheet: vi.fn(async () => {
         throw new Error("Switched");
       }),
+      updateUnopenedSheet: vi.fn(async () => ({ saved: true })),
     };
     const unwatch = watchLocalMcpSheetRequests(handlers);
     const request = async (connect: () => Promise<unknown>) => {
@@ -266,6 +267,7 @@ describe("watchLocalMcpSheetRequests", () => {
       ws.receive({ type: "local-mcp-sheet-req", id: "1", action: "add", name: "A" });
       ws.receive({ type: "local-mcp-sheet-req", id: "2", action: "rename", sheetId: "s", name: "B" });
       ws.receive({ type: "local-mcp-sheet-req", id: "3", action: "open", sheetId: "s" });
+      ws.receive({ type: "local-mcp-sheet-req", id: "4", action: "update", sheetId: "s", update: getUpdate() });
       await new Promise((resolve) => setTimeout(resolve));
       return ws.sent.filter((data) => data.type === "local-mcp-sheet-res");
     };
@@ -277,6 +279,7 @@ describe("watchLocalMcpSheetRequests", () => {
         { type: "local-mcp-sheet-res", id: "1", sheetId: "new" },
         { type: "local-mcp-sheet-res", id: "2", sheetId: "s" },
         { type: "local-mcp-sheet-res", id: "3", error: "Switched" },
+        { type: "local-mcp-sheet-res", id: "4", sheetId: "s", saved: true },
       ]),
     );
     expect(handlers.renameSheet).toHaveBeenCalledWith("s", "B");

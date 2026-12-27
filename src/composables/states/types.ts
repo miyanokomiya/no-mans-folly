@@ -34,6 +34,8 @@ export type ContextMenuSeparatorItem = { separator: true };
 export type CommandExam = { command?: string; title: string };
 
 export type ToastMessage = {
+  /** The message closes after this is called. */
+  action?: { label: string; onClick: () => void };
   text: string; // When set empty, all messages having the specified key will be removed.
   type: "info" | "warn" | "error";
   timeout?: number;
