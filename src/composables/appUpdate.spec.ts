@@ -151,8 +151,8 @@ describe("newAppUpdate", () => {
     const { target, registration, reloadPage } = setup();
     const worker = registration.findAndInstall();
     target.update();
-    const newer = registration.findAndInstall();
     worker.changeState("redundant");
+    const newer = registration.findAndInstall();
     expect(target.getStatus()).toBe("updating");
     expect(newer.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
     newer.changeState("activated");

@@ -24,6 +24,8 @@ export function newAppUpdate({ reloadPage = () => window.location.reload(), onRe
   const callback = newCallback();
   let status: AppUpdateStatus = "none";
   let registration: ServiceWorkerRegistration | undefined;
+  /** Exists only while updating. */
+  let switchTo: ((worker: ServiceWorker) => void) | undefined;
 
   function setStatus(next: AppUpdateStatus) {
     if (status === next) return;
@@ -31,9 +33,14 @@ export function newAppUpdate({ reloadPage = () => window.location.reload(), onRe
     callback.dispatch();
   }
 
-  function handleReady() {
+  function handleReady(worker: ServiceWorker) {
     onReady?.();
-    if (status !== "updating") setStatus("available");
+    if (switchTo) {
+      // This version has replaced the one being switched to.
+      switchTo(worker);
+    } else {
+      setStatus("available");
+    }
   }
 
   /** Returns the function to stop checking. */
@@ -48,13 +55,13 @@ export function newAppUpdate({ reloadPage = () => window.location.reload(), onRe
         "statechange",
         () => {
           // Nothing is active when the app is installed for the first time.
-          if (worker.state === "installed" && target.active) handleReady();
+          if (worker.state === "installed" && target.active) handleReady(worker);
         },
         { signal },
       );
     };
     target.addEventListener("updatefound", watchInstalling, { signal });
-    if (target.waiting && target.active) handleReady();
+    if (target.waiting && target.active) handleReady(target.waiting);
     watchInstalling();
 
     let checkedAt = -Infinity;
@@ -92,30 +99,27 @@ export function newAppUpdate({ reloadPage = () => window.location.reload(), onRe
     const stop = (next: AppUpdateStatus) => {
       controller.abort();
       clearTimeout(timer);
+      switchTo = undefined;
       setStatus(next);
     };
     // Browsers put off switching for minutes while the current service worker has any request in progress.
     // Reloading the page before that would bring back the current version.
     const timer = setTimeout(() => stop("delayed"), SWITCH_TIMEOUT);
 
-    const request = (worker: ServiceWorker) => {
+    switchTo = (worker) => {
       worker.addEventListener(
         "statechange",
         () => {
-          if (worker.state === "activated") {
-            // The user may stay on the page by canceling the reload.
-            stop("available");
-            reloadPage();
-          } else if (worker.state === "redundant" && registration?.waiting) {
-            // A newer version has replaced it.
-            request(registration.waiting);
-          }
+          if (worker.state !== "activated") return;
+          // The user may stay on the page by canceling the reload.
+          stop("available");
+          reloadPage();
         },
         { signal: controller.signal },
       );
       worker.postMessage({ type: "SKIP_WAITING" });
     };
-    request(current);
+    switchTo(current);
   }
 
   function dismiss() {
