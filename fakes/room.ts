@@ -56,7 +56,7 @@ export function newFakeRoom() {
             connections.find((c) => c.id === data.author)?.socket.send(message);
             return;
           case "connection":
-            // The actual server saves this as well, but doesn't refer to it until it wakes up from hibernation.
+            me.canHost = data.canHost;
             return;
           default:
             broadcast(withSender, (c) => c === me);
