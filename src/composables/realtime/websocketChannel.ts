@@ -3,7 +3,7 @@ import { Size } from "../../models";
 import { DocOutput } from "../../models/document";
 import { RealtimeHandler, RTMessageData, SheetPreview, UserAwareness } from "./core";
 import { IRectangle } from "okageo";
-import { encodeStateAsUpdateWithGC, stringToUint8Array, uint8ArrayToString } from "../../utils/yjs";
+import { encodeStateAsUpdateWithGC, isIncomplete, stringToUint8Array, uint8ArrayToString } from "../../utils/yjs";
 import { newCallback } from "../../utils/stateful/reactives";
 import { base64ToBlob, blobToBase64 } from "../../utils/fileAccess";
 import { generateUIColorFromInteger } from "../../utils/color";
@@ -524,6 +524,57 @@ export function requestSheetSync(id: string, update: Uint8Array) {
     id,
     update: uint8ArrayToString(update),
   });
+}
+
+/**
+ * Returns true when others are in the same realtime room.
+ */
+export function hasRoomPeers(): boolean {
+  return client?.kind === "room" && client.count > 1;
+}
+
+/**
+ * Requests the sheet that isn't open, and waits until someone returns its whole content.
+ * The channel passes responses to "saveSheet" before this finishes. Returns false when nobody has the content.
+ */
+export function fetchSheetFromRoom(id: string, doc: Y.Doc, timeout: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const finish = (result: boolean) => {
+      clearTimeout(timer);
+      unbindMessage();
+      unbindClient();
+      resolve(result);
+    };
+    const timer = setTimeout(() => finish(false), timeout);
+    const unbindMessage = messageCallback.bind((e) => {
+      const data = JSON.parse(e.data) as RTMessageData;
+      if (data.type !== "sheet-sync-res" || data.id !== id || !data.update) return;
+
+      // Members who don't have the sheet return an empty one.
+      const received = new Y.Doc();
+      Y.applyUpdate(received, Y.encodeStateAsUpdate(doc));
+      Y.applyUpdate(received, stringToUint8Array(data.update));
+      const complete = !isIncomplete(received);
+      received.destroy();
+      if (complete) finish(true);
+    });
+    const unbindClient = websocketCallback.bind(() => {
+      if (!hasRoomPeers()) finish(false);
+    });
+    requestSheetSync(id, Y.encodeStateAsUpdate(doc));
+  });
+}
+
+/**
+ * Returns a function to send the update of the sheet that isn't open to others in the current room.
+ * It does nothing after leaving the room.
+ */
+export function getRoomSheetPoster(): (id: string, update: Uint8Array) => void {
+  const room = client?.kind === "room" ? client.client : undefined;
+  return (id, update) => {
+    if (!room || client?.client !== room) return;
+    postWSMessage({ type: "sheet-update", id, update: uint8ArrayToString(update) });
+  };
 }
 
 export function postConnectionInfo(canHost: boolean) {

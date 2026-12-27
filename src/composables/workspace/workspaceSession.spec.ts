@@ -4,11 +4,13 @@ import { createShape, getCommonStruct } from "../../shapes";
 import { RectangleShape } from "../../shapes/rectangle";
 import { newShapeStore } from "../../stores/shapes";
 import { newFileInMemoryAccess } from "../fileInMemoryAccess";
+import { stringToUint8Array, uint8ArrayToString } from "../../utils/yjs";
 import { getRemoteMcpTarget } from "../realtime/remoteMcpTarget";
 
 // The endpoint is derived from this when the module is loaded.
 vi.stubEnv("API_HOST", "http://localhost/");
 const { newWorkspaceSession } = await import("./workspaceSession");
+const { closeWSClient, initWSClient } = await import("../realtime/websocketChannel");
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -306,3 +308,116 @@ test.each([false, true])(
     expect(lock).toHaveBeenCalledWith(`merge-sheet-${sheetId}`, expect.any(Function));
   },
 );
+
+describe("sheets that aren't open in a room", () => {
+  const getShape = (id: string) =>
+    createShape<RectangleShape>(getCommonStruct, "rectangle", { id, findex: id, p: { x: 0, y: 0 } });
+  const getIds = (doc: Y.Doc) =>
+    newShapeStore({ ydoc: doc })
+      .getEntities()
+      .map((s) => s.id);
+  const createEdit = (src: Y.Doc, id: string) => {
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(src));
+    const vector = Y.encodeStateVector(doc);
+    newShapeStore({ ydoc: doc }).addEntity(getShape(id));
+    return Y.encodeStateAsUpdate(doc, vector);
+  };
+
+  class FakeWebSocket extends EventTarget {
+    sent: any[] = [];
+    send(data: string) {
+      this.sent.push(JSON.parse(data));
+    }
+    close() {}
+    receive(data: unknown) {
+      this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(data) }));
+    }
+    getSent = (type: string) => this.sent.filter((d) => d.type === type && d.id === "other");
+  }
+
+  async function setupRoom(workspace = false) {
+    const base = await setup();
+    const { session, fileAccess } = base;
+    if (workspace) session.setWorkspace("local", fileAccess);
+    const { sheetStore } = session.getState().diagram.stores;
+    sheetStore.addEntity({ ...sheetStore.getSelectedSheet()!, id: "other" });
+
+    const ws = new FakeWebSocket();
+    vi.stubGlobal(
+      "WebSocket",
+      vi.fn(function () {
+        return ws;
+      }),
+    );
+    const joining = initWSClient({ canHost: workspace, roomId: "room" });
+    ws.dispatchEvent(new Event("open"));
+    await joining;
+    ws.receive({ type: "initial", id: "me" });
+    ws.receive({ type: "room", count: 3 });
+    const target = getRemoteMcpTarget()!;
+    const respond = (doc: Y.Doc) =>
+      ws.receive({ type: "sheet-sync-res", id: "other", update: uint8ArrayToString(Y.encodeStateAsUpdate(doc)) });
+    return { ...base, ws, target, respond };
+  }
+
+  afterEach(() => closeWSClient());
+
+  test("should get the content from others, then send edits to them", async () => {
+    const { ws, target, respond } = await setupRoom();
+    const loading = target.loadSheet("other");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ws.getSent("sheet-sync-req")).toHaveLength(1);
+    // The one not having the sheet responds first.
+    respond(new Y.Doc());
+    const host = new Y.Doc();
+    newShapeStore({ ydoc: host }).addEntity(getShape("a"));
+    respond(host);
+    const doc = await loading;
+    expect(getIds(doc)).toEqual(["a"]);
+
+    expect(await target.updateUnopenedSheet("other", createEdit(doc, "b"))).toEqual({ saved: true });
+    const [sent, ...rest] = ws.getSent("sheet-update");
+    expect(rest).toEqual([]);
+    Y.applyUpdate(host, stringToUint8Array(sent.update));
+    expect(getIds(host)).toEqual(["a", "b"]);
+
+    // No need to ask again.
+    expect(getIds(await target.loadSheet("other"))).toEqual(["a", "b"]);
+    expect(ws.getSent("sheet-sync-req")).toHaveLength(1);
+  });
+
+  test("should refuse edits when nobody has the content", async () => {
+    const { ws, target, respond } = await setupRoom();
+    const loading = target.loadSheet("other");
+    await vi.advanceTimersByTimeAsync(1);
+    respond(new Y.Doc());
+    await vi.advanceTimersByTimeAsync(5000);
+    const doc = await loading;
+    expect(getIds(doc)).toEqual([]);
+    await expect(target.updateUnopenedSheet("other", createEdit(doc, "b"))).rejects.toThrow("nothing was changed");
+    expect(ws.getSent("sheet-update")).toEqual([]);
+  });
+
+  test("should stop waiting when others leave the room", async () => {
+    const { ws, target } = await setupRoom();
+    const loading = target.loadSheet("other");
+    await vi.advanceTimersByTimeAsync(1);
+    ws.receive({ type: "room", count: 1 });
+    const doc = await loading;
+    expect(await target.updateUnopenedSheet("other", createEdit(doc, "b"))).toEqual({ saved: true });
+  });
+
+  test("should trust the workspace, and send nothing after leaving the room", async () => {
+    const { ws, target, fileAccess } = await setupRoom(true);
+    const doc = await target.loadSheet("other");
+    expect(ws.getSent("sheet-sync-req")).toEqual([]);
+    const save = fileAccess.overwriteSheetDoc;
+    vi.spyOn(fileAccess, "overwriteSheetDoc").mockImplementationOnce(async (...args) => {
+      closeWSClient();
+      return save(...args);
+    });
+    expect(await target.updateUnopenedSheet("other", createEdit(doc, "b"))).toEqual({ saved: true });
+    expect(ws.getSent("sheet-update")).toEqual([]);
+  });
+});

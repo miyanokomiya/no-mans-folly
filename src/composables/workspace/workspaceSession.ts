@@ -7,7 +7,7 @@ import { generateKeyBetween } from "../../utils/findex";
 import { getSheetIdFromQuery } from "../../utils/route";
 import { newKeyedQueue } from "../../utils/stateful/keyedQueue";
 import { newCallback } from "../../utils/stateful/reactives";
-import { isApplicable } from "../../utils/yjs";
+import { isApplicable, isIncomplete } from "../../utils/yjs";
 import { i18n } from "../../i18n";
 import { AssetAPI, newFileAssetAPI } from "../assetAPI";
 import { DocSaver, mergeAndSave, newDocSaver } from "../docSaver";
@@ -17,7 +17,15 @@ import { LOCAL_MCP_UPDATE_ORIGIN } from "../realtime/localMcp";
 import { newLocalMcpUndoManager } from "../realtime/localMcpUndo";
 import { newLocalMcpUndoKeeper } from "../realtime/localMcpUndoKeeper";
 import { setRemoteMcpTarget } from "../realtime/remoteMcpTarget";
-import { closeWSClient, newWSChannel, postConnectionInfo, requestSheetSync } from "../realtime/websocketChannel";
+import {
+  closeWSClient,
+  fetchSheetFromRoom,
+  getRoomSheetPoster,
+  hasRoomPeers,
+  newWSChannel,
+  postConnectionInfo,
+  requestSheetSync,
+} from "../realtime/websocketChannel";
 import { newSheetSaveQueue } from "../sheetSaveQueue";
 import { applyUpdates, newSheetUpdateMerger } from "../sheetUpdateMerger";
 import {
@@ -36,6 +44,7 @@ const WORKSPACE_MERGE_ORIGIN = "workspace-merge";
 const SYNC_THROTTLE_INTERVALS = [5000, 20000, 40000, 60000];
 // AI clients shouldn't wait for slow storages forever.
 const AI_LOAD_TIMEOUT = 10000;
+const ROOM_FETCH_TIMEOUT = 5000;
 const AI_SAVE_TIMEOUT = 10000;
 
 type SyncStatus = "ok" | "autherror" | "unknownerror";
@@ -377,7 +386,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       sheetDoc: sheet.doc,
       ready: ready && !cleaning,
       loadFailed: sheet.loadFailed,
-      loadSheet: getLatestSheetLoader(),
+      loadSheet: getSharedSheetLoader(),
       updateUnopenedSheet: updateUnopenedSheetByAI,
       assetAPI,
     });
@@ -397,6 +406,25 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       const doc = await loadIndependentSheet(sheetId);
       applyUpdates(doc, Array.from(new Set([...updates, ...merger.get(sheetId)])));
       return doc;
+    };
+  }
+
+  /** Members having no workspace may not have sheets that they've never opened. */
+  function shouldAskRoom(doc: Y.Doc): boolean {
+    return !storage.workspaceType && hasRoomPeers() && isIncomplete(doc);
+  }
+
+  /** Asks others in the room for the content that isn't in this browser. The returned doc can still lack it. */
+  function getSharedSheetLoader() {
+    const loadSheet = getLatestSheetLoader();
+    return async (sheetId: string): Promise<Y.Doc> => {
+      const doc = await loadSheet(sheetId);
+      if (!shouldAskRoom(doc)) return doc;
+
+      const fetched = await fetchSheetFromRoom(sheetId, doc, ROOM_FETCH_TIMEOUT);
+      if (!fetched) return doc;
+      doc.destroy();
+      return loadSheet(sheetId);
     };
   }
 
@@ -435,6 +463,11 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       try {
         // Nothing can interrupt from here until the update is passed to the merger.
         assertAvailable();
+        if (shouldAskRoom(latestDoc)) {
+          throw new Error(
+            "This sheet is empty, or its content isn't in this browser yet, so nothing was changed. In the latter case, it's synced when the user opens the sheet.",
+          );
+        }
         doc = aiUndoKeeper.restore(sheetId, latestDoc) ?? latestDoc;
         if (!isApplicable(doc, update)) throw new Error(replacedMessage);
 
@@ -449,11 +482,14 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       }
 
       updatesDuringSave?.push({ sheetId, update });
+      const postToRoom = getRoomSheetPoster();
       const result = await raceWithTimeout(merger.save(sheetId, update), AI_SAVE_TIMEOUT);
       if (result === "refused") {
         if (aiUndoKeeper.has(doc)) aiUndoKeeper.drop(sheetId);
         throw new Error(replacedMessage);
       }
+      // Others who open the same workspace save it as well. Sending this after saving avoids doing it at the same time.
+      postToRoom(sheetId, update);
       return { saved: result === "saved" };
     });
   }
