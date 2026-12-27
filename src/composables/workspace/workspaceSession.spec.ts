@@ -603,6 +603,38 @@ describe("sheets that aren't open in a room", () => {
     expect(room.ws.getSent("sheet-sync-req")).toHaveLength(1);
   });
 
+  test("should get changes that others made while opening a workspace was canceled", async () => {
+    const { session, ws, respond } = await setupRoom();
+    const load = () => getRemoteMcpTarget()!.loadSheet("other");
+    const host = new Y.Doc();
+    newShapeStore({ ydoc: host }).addEntity(getShape("a"));
+    const loading = load();
+    await vi.advanceTimersByTimeAsync(1);
+    respond(host);
+    await vi.advanceTimersByTimeAsync(500);
+    await loading;
+
+    const { fileAccess, finish } = newOpeningAccess();
+    session.setWorkspace("local", fileAccess);
+    const opening = session.openDiagramFromWorkspace();
+    await vi.advanceTimersByTimeAsync(1);
+    const update = createEdit(host, "b");
+    Y.applyUpdate(host, update);
+    ws.receive({ type: "sheet-update", id: "other", update: uint8ArrayToString(update), sender: "x" });
+    finish(false);
+    await opening;
+    session.setWorkspace("", fileAccess);
+
+    const reloading = load();
+    await vi.advanceTimersByTimeAsync(1);
+    respond(host);
+    await vi.advanceTimersByTimeAsync(500);
+    const doc = await reloading;
+    expect(getIds(doc)).toEqual(["a", "b"]);
+    const { updateUnopenedSheet } = getRemoteMcpTarget()!;
+    expect(await updateUnopenedSheet("other", createEdit(doc, "c"))).toEqual({ saved: true });
+  });
+
   test("should send edits made out of the room when joining it", async () => {
     const { target, session } = await setupSheet(true);
     const doc = await target.loadSheet("other");

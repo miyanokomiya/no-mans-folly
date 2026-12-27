@@ -24,6 +24,7 @@ import {
   postConnectionInfo,
   postUnopenedSheetUpdate,
   requestSheetSync,
+  resetSyncedSheets,
   shouldSyncSheetWithRoom,
   syncSheetWithRoom,
   websocketCallback,
@@ -801,6 +802,8 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       savers.forEach((saver) => saver.clear());
       detachedDocs.delete(diagramDoc);
       detachedDocs.delete(sheetDoc);
+      // Changes of sheets that aren't open have been ignored in the meantime.
+      resetSyncedSheets();
       // Keep updates that arrived in the meantime, because the app goes back to having no workspace.
       await fileInMemoryAccess.overwriteDiagramDoc(diagramDoc);
       if (!loadFailed) await fileInMemoryAccess.overwriteSheetDoc(getSheetId(sheetDoc), sheetDoc);

@@ -584,6 +584,14 @@ export function shouldSyncSheetWithRoom(diagramId: string | undefined, sheetId: 
 }
 
 /**
+ * Lets sheets be synced again. Call this when messages from the room may have been ignored.
+ */
+export function resetSyncedSheets() {
+  // Ones in progress shouldn't be regarded as synced either.
+  if (client) syncedSheetsMap.delete(client.client);
+}
+
+/**
  * Exchanges the content of the sheet that isn't open with others, and waits for their responses.
  * The channel passes responses to "saveSheet" before this finishes.
  * "doc" should have the current content in this browser.
