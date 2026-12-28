@@ -34,8 +34,6 @@ const en = {
       delete_file: "Delete its file as well",
       delete_file_desc: "The file can't be restored. Images in the sheet stay in the folder.",
       trash_file: "Move its file to the trash as well",
-      trash_file_desc:
-        "Google Drive keeps the file in the trash for 30 days. Restoring it doesn't bring the sheet back, but you can drop it onto another sheet to get its shapes. Images in the sheet stay in the folder.",
       file_error: 'The file "{{name}}" of the deleted sheet couldn\'t be deleted. It remains in the workspace.',
       file_error_owner:
         'The file "{{name}}" of the deleted sheet remains in the workspace. Only its owner can move it to the trash.',
@@ -378,8 +376,6 @@ const ja: TranslationResource = {
       delete_file: "ファイルも削除する",
       delete_file_desc: "ファイルは元に戻せません。シート内の画像はフォルダに残ります。",
       trash_file: "ファイルもゴミ箱に移動する",
-      trash_file_desc:
-        "ファイルは Google ドライブのゴミ箱に30日間残ります。復元してもシートは元に戻りませんが、ファイルを別のシートにドロップすると図形を取り込めます。シート内の画像はフォルダに残ります。",
       file_error:
         "削除したシートのファイル「{{name}}」を削除できませんでした。ファイルはワークスペースに残っています。",
       file_error_owner:
