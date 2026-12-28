@@ -566,6 +566,21 @@ describe("sheets that aren't open in a room", () => {
     expect(ws.getSent("sheet-update")).toEqual([]);
   });
 
+  test("should accept edits on the blank sheet created in this tab", async () => {
+    const { ws, target, respond } = await setupRoom();
+    target.markSheetAsNew("other");
+    const loading = target.loadSheet("other");
+    await vi.advanceTimersByTimeAsync(1);
+    respond(new Y.Doc());
+    respond(new Y.Doc());
+    const doc = await loading;
+    expect(await target.updateUnopenedSheet("other", createEdit(doc, "a"))).toEqual({ saved: true });
+    expect(ws.getSent("sheet-update")).toHaveLength(1);
+    expect(getIds(await target.loadSheet("other"))).toEqual(["a"]);
+    // No need to ask again even though it was blank.
+    expect(ws.getSent("sheet-sync-req")).toHaveLength(1);
+  });
+
   test("should stop waiting when others leave the room", async () => {
     const { ws, target } = await setupRoom();
     const loading = target.loadSheet("other");

@@ -2,16 +2,21 @@ import { SheetStore } from "../stores/sheets";
 import { generateKeyBetweenAllowSame } from "../utils/findex";
 
 /**
- * Adds new sheet next to the selected one. This doesn't select it.
+ * Adds new sheet next to the specified one, or the selected one by default. This doesn't select it.
  */
-export function addSheetNextToSelected(sheetStore: SheetStore, id: string, name = "New Sheet") {
+export function addSheetNextTo(
+  sheetStore: SheetStore,
+  id: string,
+  name = "New Sheet",
+  previousId = sheetStore.getSelectedSheet()?.id,
+) {
   const sheets = sheetStore.getEntities();
-  const selected = sheetStore.getSelectedSheet();
-  const selectedIndex = sheets.findIndex((s) => s.id === selected?.id);
+  const previousIndex = sheets.findIndex((s) => s.id === previousId);
+  const previous = previousIndex === -1 ? undefined : sheets[previousIndex];
   sheetStore.addEntity({
     id,
-    findex: generateKeyBetweenAllowSame(selected?.findex ?? null, sheets[selectedIndex + 1]?.findex ?? null),
+    findex: generateKeyBetweenAllowSame(previous?.findex ?? null, sheets[previousIndex + 1]?.findex ?? null),
     name,
-    bgcolor: selected?.bgcolor,
+    bgcolor: previous?.bgcolor,
   });
 }

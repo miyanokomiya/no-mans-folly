@@ -9,7 +9,7 @@ import { SortableListV } from "../atoms/SortableListV";
 import { useSelectedSheet, useSheets } from "../../hooks/storeHooks";
 import { Dialog, DialogButtonAlert, DialogButtonPlain } from "../atoms/Dialog";
 import { generateKeyBetweenAllowSame } from "../../utils/findex";
-import { addSheetNextToSelected } from "../../composables/sheets";
+import { addSheetNextTo } from "../../composables/sheets";
 import { useLocalStorageAdopter } from "../../hooks/localStorage";
 import { useUserSetting } from "../../hooks/storeHooks";
 import { AiChangedSheetsContext } from "../../contexts/AiChangedSheetsContext";
@@ -85,7 +85,7 @@ export const SheetList: React.FC = () => {
 
   const handleSheetAdd = useCallback(() => {
     const id = generateUuid();
-    addSheetNextToSelected(sheetStore, id);
+    addSheetNextTo(sheetStore, id);
     sheetStore.selectSheet(id);
   }, [sheetStore]);
 

@@ -7,7 +7,7 @@ import { generateKeyBetween } from "../../utils/findex";
 import { getSheetIdFromQuery } from "../../utils/route";
 import { newKeyedQueue } from "../../utils/stateful/keyedQueue";
 import { newCallback } from "../../utils/stateful/reactives";
-import { isApplicable, isIncomplete } from "../../utils/yjs";
+import { hasPendingUpdates, isApplicable, isIncomplete } from "../../utils/yjs";
 import { i18n } from "../../i18n";
 import { AssetAPI, newFileAssetAPI } from "../assetAPI";
 import { DocSaver, mergeAndSave, newDocSaver } from "../docSaver";
@@ -117,6 +117,8 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
   const aiUndoKeeper = newLocalMcpUndoKeeper();
   // Sheets of the current diagram that AI clients have edited while they weren't open.
   const aiEditedSheetIds = new Set<string>();
+  // Sheets of the current diagram that AI clients have created in this tab.
+  const newSheetIds = new Set<string>();
   // Docs that shouldn't be saved anymore, because they're being replaced and may not belong to the current workspace.
   const detachedDocs = new WeakSet<Y.Doc>();
   // Updates of the merger that were applied to the doc. They have to be kept in the merger until the doc is saved.
@@ -196,6 +198,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     if (next.diagram) {
       state.aiChangedSheetIds = new Set();
       aiEditedSheetIds.clear();
+      newSheetIds.clear();
     } else if (next.sheet && !next.sheet.loadFailed) {
       const ids = new Set(state.aiChangedSheetIds);
       if (ids.delete(getSheetId(next.sheet.doc))) state.aiChangedSheetIds = ids;
@@ -425,6 +428,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       loadFailed: sheet.loadFailed,
       loadSheet: getSharedSheetLoader(),
       updateUnopenedSheet: updateUnopenedSheetByAI,
+      markSheetAsNew: (sheetId) => newSheetIds.add(sheetId),
       assetAPI,
     });
     stopRemoteMcp = () => {
@@ -449,8 +453,10 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
   }
 
   /** Members having no workspace may not have sheets that they've never opened. */
-  function lacksContentInRoom(doc: Y.Doc): boolean {
-    return !readableStorage.workspaceType && hasRoomPeers() && isIncomplete(doc);
+  function lacksContentInRoom(sheetId: string, doc: Y.Doc): boolean {
+    if (readableStorage.workspaceType || !hasRoomPeers()) return false;
+    // Sheets created in this tab can be just blank.
+    return newSheetIds.has(sheetId) ? hasPendingUpdates(doc) : isIncomplete(doc);
   }
 
   /** Gets changes that others in the room have made. The returned doc can still lack them when nobody responds. */
@@ -459,7 +465,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     const diagramId = state.diagram.doc.meta?.diagramId;
     return async (sheetId: string): Promise<Y.Doc> => {
       const doc = await loadSheet(sheetId);
-      if (!shouldSyncSheetWithRoom(diagramId, sheetId) && !lacksContentInRoom(doc)) return doc;
+      if (!shouldSyncSheetWithRoom(diagramId, sheetId) && !lacksContentInRoom(sheetId, doc)) return doc;
 
       await syncSheetWithRoom(diagramId, sheetId, doc);
       doc.destroy();
@@ -525,7 +531,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       try {
         // Nothing can interrupt from here until the update is passed to the merger.
         assertAvailable();
-        if (lacksContentInRoom(latestDoc)) {
+        if (lacksContentInRoom(sheetId, latestDoc)) {
           throw new Error(
             "This sheet is empty, or its content isn't in this browser yet, so nothing was changed. In the latter case, it's synced when the user opens the sheet.",
           );

@@ -19,19 +19,23 @@
     {
       "name": "add_sheet",
       "title": "Add a sheet",
-      "description": "Add an empty sheet next to the open one, and open it. Use this to put each diagram on its own sheet when the user wants two or more. The user can no longer undo changes in the previous sheet after another one opens, so finish and check it first. The user can delete sheets by themselves.",
+      "description": "Add an empty sheet. Use this to put each diagram on its own sheet when the user wants two or more. The user keeps looking at the current sheet unless open is true. Pass the returned sheetId to other tools to draw on the new sheet. The user can delete sheets by themselves.",
       "inputSchema": {
         "type": "object",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
           "sheetId": {
             "type": "string",
-            "description": "ID of the sheet that is open now. The call fails when another sheet is open"
+            "description": "The new sheet is added next to this one, and takes its background color. To add sheets in order, add them one by one and pass the ID of the previous one."
           },
           "name": {
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "open": {
+            "description": "false by default. true switches the sheet that the user is looking at to the new one. The user can no longer undo changes in the previous sheet after that, so use it only when the user wants to see the new sheet now",
+            "type": "boolean"
           }
         },
         "required": [

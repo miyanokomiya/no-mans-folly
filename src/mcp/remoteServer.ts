@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import type { RTMessageData } from "../composables/realtime/core";
+import type { AddSheetOption, RTMessageData } from "../composables/realtime/core";
 import { LOCAL_MCP_UPDATE_ORIGIN } from "../composables/realtime/localMcp";
 import type { RemoteMcpTarget } from "../composables/realtime/remoteMcpTarget";
 import type { Sheet } from "../models";
@@ -152,7 +152,7 @@ function newInAppBridge(option: Option, icons: IconLibrary): ToolBridge {
 
   async function requestSheetAction(
     action:
-      | { action: "add"; name: string }
+      | ({ action: "add"; name: string } & AddSheetOption)
       | { action: "rename"; sheetId: string; name: string }
       | { action: "open"; sheetId: string },
   ): Promise<string> {
@@ -211,7 +211,7 @@ function newInAppBridge(option: Option, icons: IconLibrary): ToolBridge {
       Y.applyUpdate(sheetDoc, update, LOCAL_MCP_UPDATE_ORIGIN);
       return {};
     },
-    addSheet: (name) => requestSheetAction({ action: "add", name }),
+    addSheet: (name, sheetOption) => requestSheetAction({ action: "add", name, ...sheetOption }),
     renameSheet: (sheetId, name) => requestSheetAction({ action: "rename", sheetId, name }),
     openSheet: (sheetId) => requestSheetAction({ action: "open", sheetId }),
     saveAssets: async (_, assetIds) => {

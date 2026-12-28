@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import * as Y from "yjs";
 import type { AppBridge } from "./appBridge";
+import type { AddSheetOption } from "../composables/realtime/core";
 import { newIconLibrary } from "./iconLibrary";
 import { newMcpServer } from "./mcpServer";
 
@@ -9,7 +10,9 @@ import { newMcpServer } from "./mcpServer";
  */
 async function setup() {
   const sheet = new Y.Doc();
+  let openSheetId = "s";
   const wait = () => new Promise((resolve) => setTimeout(resolve, 1));
+  const addSheetOptions: AddSheetOption[] = [];
   const bridge = {
     listen: async () => {},
     isConnected: () => true,
@@ -17,8 +20,9 @@ async function setup() {
       sheets: [
         { id: "s", name: "Sheet" },
         { id: "t", name: "Sheet 2" },
+        { id: "new a", name: "a" },
       ],
-      openSheetId: "s",
+      openSheetId,
     }),
     fetchSheetDoc: async () => {
       await wait();
@@ -36,9 +40,11 @@ async function setup() {
       if (sheetId === "t") return { data: "bb", mimeType: "image/png", scale: 2 };
       return { data: "aa", mimeType: "image/png", area: target.area, scale: 1, shapeIds: target.shapeIds };
     },
-    addSheet: async (name: string) => {
+    addSheet: async (name: string, option: AddSheetOption) => {
       await wait();
       if (name === "slow") throw new Error("Still loading");
+      addSheetOptions.push(option);
+      if (!option.background || name === "old") openSheetId = `new ${name}`;
       return `new ${name}`;
     },
     sendSheetUpdate: async (_: string, update: Uint8Array) => {
@@ -82,12 +88,13 @@ async function setup() {
   });
   transport.onmessage({ jsonrpc: "2.0", method: "notifications/initialized" });
 
-  return async (name: string, args: unknown) => {
+  const call = async (name: string, args: unknown) => {
     const { result } = await request("tools/call", { name, arguments: args });
     const { text } = result.content.at(-1);
     if (result.isError) return { error: text };
     return { ...JSON.parse(text), ...(result.content.length > 1 ? { image: result.content[0] } : {}) };
   };
+  return Object.assign(call, { addSheetOptions });
 }
 
 describe("newMcpServer", () => {
@@ -207,12 +214,44 @@ describe("newMcpServer", () => {
   test("should cancel waiting edits when the preceding call fails to open the sheet", async () => {
     const call = await setup();
     const add = () => call("add_shapes", { texts: [{ ref: "a", x: 0, y: 0, text: "a" }] });
-    expect(await call("add_sheet", { name: " a " })).toEqual({ sheetId: "new a", name: "a", isOpen: true });
-    const [first, slow, ...waiting] = await Promise.all([add(), call("add_sheet", { name: "slow" }), add(), add()]);
+    expect(await call("add_sheet", { name: " a ", open: true })).toEqual({ sheetId: "new a", name: "a", isOpen: true });
+    const [first, slow, ...waiting] = await Promise.all([
+      add(),
+      call("add_sheet", { name: "slow", open: true }),
+      add(),
+      add(),
+    ]);
     expect(first.error).toBe(undefined);
     expect(slow.error).toBe("Still loading");
     waiting.forEach((res) => expect(res.error).toContain("Nothing was changed"));
     expect((await add()).error).toBe(undefined);
     expect((await call("read_sheet", {})).total).toBe(2);
+  });
+
+  test("should add a sheet without opening it by default", async () => {
+    const call = await setup();
+    expect(await call("add_sheet", { name: "a" })).toEqual({ sheetId: "new a", name: "a", isOpen: false });
+    expect(await call("add_sheet", { name: "b", sheetId: "t" })).toEqual({
+      sheetId: "new b",
+      name: "b",
+      isOpen: false,
+    });
+    expect(call.addSheetOptions).toEqual([
+      { nextTo: "s", background: true },
+      { nextTo: "t", background: true },
+    ]);
+    expect((await call("add_sheet", { name: "c", sheetId: "x" })).error).toContain("Sheet not found");
+    // Old apps ignore the option.
+    expect(await call("add_sheet", { name: "old" })).toMatchObject({ isOpen: true });
+  });
+
+  test("should not cancel waiting edits when adding a sheet without opening it fails", async () => {
+    const call = await setup();
+    const [slow, add] = await Promise.all([
+      call("add_sheet", { name: "slow" }),
+      call("add_shapes", { texts: [{ ref: "a", x: 0, y: 0, text: "a" }] }),
+    ]);
+    expect(slow.error).toBe("Still loading");
+    expect(add.error).toBe(undefined);
   });
 });

@@ -48,7 +48,7 @@ export function isApplicable(doc: Y.Doc, update: Uint8Array): boolean {
   const cloned = cloneDoc(doc);
   try {
     Y.applyUpdate(cloned, update);
-    return !cloned.store.pendingStructs && !cloned.store.pendingDs;
+    return !hasPendingUpdates(cloned);
   } finally {
     cloned.destroy();
   }
@@ -59,7 +59,14 @@ export function isApplicable(doc: Y.Doc, update: Uint8Array): boolean {
  * Docs whose content has been deleted aren't regarded as empty.
  */
 export function isIncomplete(doc: Y.Doc): boolean {
-  return doc.store.clients.size === 0 || !!doc.store.pendingStructs || !!doc.store.pendingDs;
+  return doc.store.clients.size === 0 || hasPendingUpdates(doc);
+}
+
+/**
+ * Returns true when the doc has received updates depending on content that it doesn't have.
+ */
+export function hasPendingUpdates(doc: Y.Doc): boolean {
+  return !!doc.store.pendingStructs || !!doc.store.pendingDs;
 }
 
 /**

@@ -264,7 +264,7 @@ describe("watchLocalMcpSheetRequests", () => {
       const ws = FakeWebSocket.list.at(-1)!;
       ws.open();
       await promise;
-      ws.receive({ type: "local-mcp-sheet-req", id: "1", action: "add", name: "A" });
+      ws.receive({ type: "local-mcp-sheet-req", id: "1", action: "add", name: "A", nextTo: "s", background: true });
       ws.receive({ type: "local-mcp-sheet-req", id: "2", action: "rename", sheetId: "s", name: "B" });
       ws.receive({ type: "local-mcp-sheet-req", id: "3", action: "open", sheetId: "s" });
       ws.receive({ type: "local-mcp-sheet-req", id: "4", action: "update", sheetId: "s", update: getUpdate() });
@@ -282,6 +282,7 @@ describe("watchLocalMcpSheetRequests", () => {
         { type: "local-mcp-sheet-res", id: "4", sheetId: "s", saved: true },
       ]),
     );
+    expect(handlers.addSheet).toHaveBeenCalledWith("A", { nextTo: "s", background: true });
     expect(handlers.renameSheet).toHaveBeenCalledWith("s", "B");
     unwatch();
   });

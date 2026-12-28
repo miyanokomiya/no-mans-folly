@@ -119,6 +119,14 @@ type RTLocalMcpTextSizeResponse = {
   error?: string;
 };
 
+/** Old apps ignore these. Old servers never send them, and expect the new sheet to be opened. */
+export type AddSheetOption = {
+  /** The new sheet is added next to this one, or the open one by default. */
+  nextTo?: string;
+  /** Set true to keep the current sheet open. */
+  background?: boolean;
+};
+
 /**
  * The app has to edit sheets by itself, since diagram updates from others aren't always saved by it.
  */
@@ -126,7 +134,7 @@ type RTLocalMcpSheetRequest = {
   type: "local-mcp-sheet-req";
   id: string; // ID of the request
 } & (
-  | { action: "add"; name: string }
+  | ({ action: "add"; name: string } & AddSheetOption)
   | { action: "rename"; sheetId: string; name: string }
   | { action: "open"; sheetId: string }
   | { action: "update"; sheetId: string; update: string } // Only for sheets that aren't open. Old apps don't have this

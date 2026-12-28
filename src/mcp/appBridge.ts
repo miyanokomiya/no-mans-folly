@@ -3,7 +3,7 @@ import type { IncomingMessage } from "node:http";
 import type { IRectangle } from "okageo";
 import { WebSocketServer, type WebSocket } from "ws";
 import * as Y from "yjs";
-import type { RTMessageData, SheetPreview } from "../composables/realtime/core";
+import type { AddSheetOption, RTMessageData, SheetPreview } from "../composables/realtime/core";
 import { getTokenFromLocalMcpProtocols, LOCAL_MCP_PROTOCOL } from "../composables/realtime/localMcp";
 import type { Sheet, Size } from "../models";
 import type { DocOutput } from "../models/document";
@@ -304,10 +304,10 @@ export function newAppBridge(option: Option) {
   }
 
   /**
-   * Adds new sheet next to the open one, and opens it.
+   * Old apps ignore the option. They always add the sheet next to the open one, and open it.
    */
-  async function addSheet(name: string): Promise<string> {
-    return (await requestSheetAction({ action: "add", name })).sheetId;
+  async function addSheet(name: string, sheetOption: AddSheetOption = {}): Promise<string> {
+    return (await requestSheetAction({ action: "add", name, ...sheetOption })).sheetId;
   }
 
   async function renameSheet(sheetId: string, name: string): Promise<string> {
@@ -320,7 +320,7 @@ export function newAppBridge(option: Option) {
 
   function requestSheetAction(
     action:
-      | { action: "add"; name: string }
+      | ({ action: "add"; name: string } & AddSheetOption)
       | { action: "rename"; sheetId: string; name: string }
       | { action: "open"; sheetId: string }
       | { action: "update"; sheetId: string; update: string },

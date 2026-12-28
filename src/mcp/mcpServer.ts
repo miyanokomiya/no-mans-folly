@@ -232,10 +232,6 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
   // Following calls that are already waiting are likely to be intended for the sheet to open.
   const switchSheet = <T>(task: () => Promise<T>) =>
     queueEdit(task, "Nothing was changed because the preceding call failed to open the sheet.");
-  // This is always undefined on the local server, because it controls only one tab that the user connected.
-  const openSheetSchema = (remote
-    ? { sheetId: z.string().describe("ID of the sheet that is open now. The call fails when another sheet is open") }
-    : {}) as unknown as { sheetId: z.ZodOptional<z.ZodString> };
   const targetSchema = {
     sheetId: (remote
       ? z.string().describe("The sheet to change. It doesn't have to be open")
@@ -301,15 +297,28 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
     {
       title: "Add a sheet",
       description:
-        "Add an empty sheet next to the open one, and open it. Use this to put each diagram on its own sheet when the user wants two or more. The user can no longer undo changes in the previous sheet after another one opens, so finish and check it first. The user can delete sheets by themselves.",
-      inputSchema: z.strictObject({ ...openSheetSchema, name: sheetNameSchema }),
+        "Add an empty sheet. Use this to put each diagram on its own sheet when the user wants two or more. The user keeps looking at the current sheet unless open is true. Pass the returned sheetId to other tools to draw on the new sheet. The user can delete sheets by themselves.",
+      inputSchema: z.strictObject({
+        sheetId: (remote ? z.string() : z.string().optional()).describe(
+          `The new sheet is added next to this one, and takes its background color. To add sheets in order, add them one by one and pass the ID of the previous one.${remote ? "" : " The open sheet by default"}`,
+        ) as z.ZodOptional<z.ZodString>,
+        name: sheetNameSchema,
+        open: z
+          .boolean()
+          .optional()
+          .describe(
+            "false by default. true switches the sheet that the user is looking at to the new one. The user can no longer undo changes in the previous sheet after that, so use it only when the user wants to see the new sheet now",
+          ),
+      }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ sheetId, name }) =>
-      switchSheet(async () => {
+    async ({ sheetId, name, open }) =>
+      (open ? switchSheet : queueEdit)(async () => {
         await bridge.listen();
-        assertOpenSheet(bridge, sheetId);
-        return toResult({ sheetId: await bridge.addSheet(name), name, isOpen: true });
+        const nextTo = getTargetSheetId(bridge, sheetId);
+        const id = await bridge.addSheet(name, { nextTo, background: !open });
+        // Old apps always open the new sheet.
+        return toResult({ sheetId: id, name, isOpen: bridge.getSheets().openSheetId === id });
       }),
   );
 
@@ -1010,13 +1019,6 @@ async function resolveIcons<T extends { icon: string }>(
     ...input,
     assetId: (results[i] as PromiseFulfilledResult<{ assetId: string }>).value.assetId,
   }));
-}
-
-function assertOpenSheet(bridge: ToolBridge, sheetId?: string) {
-  if (sheetId === undefined || bridge.getSheets().openSheetId === sheetId) return;
-  throw new Error(
-    "This sheet isn't open, so nothing was changed. The user may have switched sheets, or moved the AI access to another tab. Call list_sheets to see what is open now. Call open_sheet only when the user still wants this one.",
-  );
 }
 
 /**

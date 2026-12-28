@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { Size } from "../../models";
 import { DocOutput } from "../../models/document";
-import { RealtimeHandler, RTMessageData, SheetPreview, UserAwareness } from "./core";
+import { AddSheetOption, RealtimeHandler, RTMessageData, SheetPreview, UserAwareness } from "./core";
 import { IRectangle } from "okageo";
 import {
   cloneDoc,
@@ -469,7 +469,7 @@ export function watchLocalMcpRequests(handlers: {
  * Sheets should be ready to be edited when these handlers finish.
  */
 export function watchLocalMcpSheetRequests(handlers: {
-  addSheet: (name: string) => Promise<string>;
+  addSheet: (name: string, option: AddSheetOption) => Promise<string>;
   renameSheet: (sheetId: string, name: string) => Promise<void>;
   openSheet: (sheetId: string) => Promise<void>;
   updateUnopenedSheet: (sheetId: string, update: Uint8Array) => Promise<{ saved: boolean }>;
@@ -479,7 +479,7 @@ export function watchLocalMcpSheetRequests(handlers: {
   ): Promise<{ sheetId: string; saved?: boolean }> {
     switch (data.action) {
       case "add":
-        return { sheetId: await handlers.addSheet(data.name) };
+        return { sheetId: await handlers.addSheet(data.name, { nextTo: data.nextTo, background: data.background }) };
       case "rename":
         await handlers.renameSheet(data.sheetId, data.name);
         return { sheetId: data.sheetId };

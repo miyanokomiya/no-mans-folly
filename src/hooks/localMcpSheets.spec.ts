@@ -4,6 +4,7 @@ import * as Y from "yjs";
 import { newSheetStore } from "../stores/sheets";
 import { newShapeStore } from "../stores/shapes";
 import { generateKeyBetween } from "../utils/findex";
+import { type RemoteMcpTarget, setRemoteMcpTarget } from "../composables/realtime/remoteMcpTarget";
 import { useLocalMcpSheetRequests } from "./localMcpSheets";
 import { watchLocalMcpSheetRequests } from "../composables/realtime/websocketChannel";
 
@@ -56,7 +57,7 @@ function track<T>(promise: Promise<T>) {
 describe("useLocalMcpSheetRequests", () => {
   test("should add a sheet and wait until it's loaded", async () => {
     const { sheetStore, handlers, load } = setup();
-    const result = track(handlers.addSheet("C"));
+    const result = track(handlers.addSheet("C", {}));
     await vi.advanceTimersByTimeAsync(1);
     const sheet = sheetStore.getSelectedSheet()!;
     expect(sheet.name).toBe("C");
@@ -64,6 +65,22 @@ describe("useLocalMcpSheetRequests", () => {
     expect(result.done).toBe(false);
     await load(sheet.id);
     expect(result.value).toBe(sheet.id);
+  });
+
+  test("should add sheets in order without opening them", async () => {
+    const { sheetStore, handlers, load } = setup();
+    // It doesn't matter whether the open sheet is loaded.
+    await load("a", { ready: false });
+    const markSheetAsNew = vi.fn();
+    const unset = setRemoteMcpTarget({ markSheetAsNew } as unknown as RemoteMcpTarget);
+    const c = await handlers.addSheet("C", { background: true });
+    const d = await handlers.addSheet("D", { background: true, nextTo: c });
+    unset();
+    expect(sheetStore.getEntities().map((s) => s.name)).toEqual(["A", "C", "D", "B"]);
+    expect(sheetStore.getSelectedSheet()?.id).toBe("a");
+    expect(markSheetAsNew.mock.calls).toEqual([[c], [d]]);
+    await expect(handlers.addSheet("E", { background: true, nextTo: "x" })).rejects.toThrow("not found");
+    expect(sheetStore.getEntities()).toHaveLength(4);
   });
 
   test("should not switch sheets until the current one is loaded", async () => {
@@ -120,7 +137,7 @@ describe("useLocalMcpSheetRequests", () => {
   test("should not touch the diagram opened after the request", async () => {
     const { sheetStore, handlers, load } = setup();
     await load("a", { ready: false });
-    const result = track(handlers.addSheet("C"));
+    const result = track(handlers.addSheet("C", {}));
     const another = newSheetStore({ ydoc: new Y.Doc() });
     another.addEntity({ id: "x", findex: generateKeyBetween(null, null), name: "X" });
     await load("x", { sheetStore: another });
@@ -132,7 +149,8 @@ describe("useLocalMcpSheetRequests", () => {
     const { handlers, load } = setup();
     await load("a", { blocked: true });
     await expect(handlers.openSheet("b")).rejects.toThrow("workspace");
-    await expect(handlers.addSheet("C")).rejects.toThrow("workspace");
+    await expect(handlers.addSheet("C", {})).rejects.toThrow("workspace");
+    await expect(handlers.addSheet("C", { background: true })).rejects.toThrow("workspace");
     await expect(handlers.renameSheet("b", "C")).rejects.toThrow("workspace");
   });
 

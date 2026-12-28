@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { addSheetNextToSelected } from "../composables/sheets";
+import { addSheetNextTo } from "../composables/sheets";
 import { getRemoteMcpTarget } from "../composables/realtime/remoteMcpTarget";
 import { getWebsocketClient, watchLocalMcpSheetRequests } from "../composables/realtime/websocketChannel";
 import { SheetStore } from "../stores/sheets";
@@ -103,11 +103,19 @@ export function useLocalMcpSheetRequests(option: Option) {
     }
 
     return watchLocalMcpSheetRequests({
-      addSheet: async (name) => {
-        const { sheetStore, waitForSheet, openSheet } = newRequest();
-        await waitForSheet();
+      addSheet: async (name, { nextTo, background }) => {
+        const { sheetStore, assertAvailable, waitForSheet, openSheet, assertSheet } = newRequest();
+        if (background) {
+          assertAvailable();
+        } else {
+          await waitForSheet();
+        }
+        if (nextTo !== undefined) assertSheet(nextTo);
         const id = generateUuid();
-        addSheetNextToSelected(sheetStore, id, name);
+        addSheetNextTo(sheetStore, id, name, nextTo);
+        getRemoteMcpTarget()?.markSheetAsNew(id);
+        if (background) return id;
+
         try {
           await openSheet(id);
         } catch (e: any) {

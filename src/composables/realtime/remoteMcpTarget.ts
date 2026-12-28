@@ -20,6 +20,8 @@ export type RemoteMcpTarget = {
    * "assertAllowed" is called right before the change, because the situation can change while the sheet is being loaded.
    */
   updateUnopenedSheet: (sheetId: string, update: Uint8Array, assertAllowed?: () => void) => Promise<{ saved: boolean }>;
+  /** Tells that the sheet has just been created in this tab, so that being empty doesn't mean lacking its content. */
+  markSheetAsNew: (sheetId: string) => void;
   assetAPI: AssetAPI;
 };
 let target: RemoteMcpTarget | undefined;

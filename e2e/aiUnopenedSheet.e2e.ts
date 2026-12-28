@@ -62,6 +62,30 @@ test("should tell that AI changed the sheet that isn't open, and undo it after o
   await expect(redo).toBeHidden();
 });
 
+test("should let AI add a sheet and draw on it without moving the user to it", async ({ page }) => {
+  await connectFakeServices(page, newFakeServices(), "user");
+  const mcp = await routeLocalMcp(page);
+  await startWithoutWorkspace(page);
+  await addRectangle(page, A);
+  await page.getByText("AI", { exact: true }).click();
+  await page.getByPlaceholder("TOKEN").fill("token");
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect.poll(mcp.getShapeCount).toBe(1);
+  const openSheetId = mcp.getOpenSheetId();
+  const drawing = Y.encodeStateAsUpdate(mcp.getDoc());
+  await addRectangle(page, B);
+
+  const { sheetId } = await mcp.addSheet("Drawn by AI");
+  expect(await mcp.updateSheet(sheetId, drawing)).toMatchObject({ sheetId, saved: true });
+  await expect(page.getByText('AI changed "Drawn by AI".')).toBeVisible();
+  expect(mcp.getOpenSheetId()).toBe(openSheetId);
+  await expectPainted(page, B);
+
+  await page.getByRole("button", { name: "Open the sheet" }).click();
+  await expectPainted(page, B, false);
+  await expectPainted(page, A);
+});
+
 /** Behaves as the local MCP server. */
 async function routeLocalMcp(page: Page) {
   let doc = new Y.Doc();
@@ -85,17 +109,24 @@ async function routeLocalMcp(page: Page) {
     send({ type: "initial", id: "app" });
   });
 
+  function request(data: object): Promise<any> {
+    const response = new Promise((resolve) => (onResponse = resolve));
+    send({ type: "local-mcp-sheet-req", id: "1", ...data });
+    return response;
+  }
+  const updateSheet = (sheetId: string, update: Uint8Array) =>
+    request({ action: "update", sheetId, update: Buffer.from(update).toString("base64") });
+
   return {
+    updateSheet,
+    addSheet: (name: string) => request({ action: "add", name, background: true }),
     getDoc: () => doc,
     getOpenSheetId: () => openSheetId,
     getShapeCount: () => doc.getMap("shape_store").size,
     deleteAllShapes(sheetId: string, sheetDoc: Y.Doc) {
       const vector = Y.encodeStateVector(sheetDoc);
       sheetDoc.getMap("shape_store").clear();
-      const update = Buffer.from(Y.encodeStateAsUpdate(sheetDoc, vector)).toString("base64");
-      const response = new Promise((resolve) => (onResponse = resolve));
-      send({ type: "local-mcp-sheet-req", id: "1", action: "update", sheetId, update });
-      return response;
+      return updateSheet(sheetId, Y.encodeStateAsUpdate(sheetDoc, vector));
     },
   };
 }

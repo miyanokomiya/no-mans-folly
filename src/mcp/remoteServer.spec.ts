@@ -39,6 +39,10 @@ async function setup() {
     if (data.type === "local-mcp-sheet-req" && data.action === "open") {
       return { type: "local-mcp-sheet-res", id: data.id, sheetId: data.sheetId };
     }
+    if (data.type === "local-mcp-sheet-req" && data.action === "add") {
+      sheetStore.addEntity({ id: "new", findex: "c", name: data.name });
+      return { type: "local-mcp-sheet-res", id: data.id, sheetId: "new" };
+    }
     return { type: "local-mcp-preview-res", id: "1", error: "Failed" };
   });
   const server = await newRemoteMcpServer({
@@ -49,6 +53,7 @@ async function setup() {
       loadFailed: state.loadFailed,
       loadSheet,
       updateUnopenedSheet,
+      markSheetAsNew: () => {},
       assetAPI,
     }),
     requestApp,
@@ -118,6 +123,16 @@ describe("newRemoteMcpServer", () => {
     expect(getShapes()).toEqual([]);
   });
 
+  test("should add a sheet next to any sheet and edit it without opening it", async () => {
+    const { call, requestApp, getShapes, getOtherShapes } = await setup();
+    const { sheetId, isOpen } = await call("add_sheet", { sheetId: "t", name: "New" });
+    expect(isOpen).toBe(false);
+    expect(requestApp.mock.lastCall![0]).toMatchObject({ action: "add", name: "New", nextTo: "t", background: true });
+    expect((await call("add_shapes", { sheetId, shapes: [rectangle] })).error).toBe(undefined);
+    expect(getShapes()).toHaveLength(0);
+    expect(getOtherShapes()).toHaveLength(1);
+  });
+
   test("should edit the open sheet so that AI changes can be undone separately", async () => {
     const { call, sheetDoc, getShapes } = await setup();
     const origins: unknown[] = [];
@@ -144,7 +159,7 @@ describe("newRemoteMcpServer", () => {
     ] as const) {
       expect((await call(name, { ...args, sheetId: "u" })).error).toContain("Sheet not found: u");
     }
-    expect((await call("add_sheet", { name: "a", sheetId: "t" })).error).toContain("This sheet isn't open");
+    expect((await call("add_sheet", { name: "a", sheetId: "u" })).error).toContain("Sheet not found");
     expect([...getShapes(), ...getOtherShapes()]).toEqual([]);
   });
 
