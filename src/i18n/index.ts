@@ -30,6 +30,17 @@ const en = {
     save_to_workspace_error:
       "The diagram couldn't be saved to the workspace, so the workspace hasn't opened. The diagram is still here, and nothing in the folder was lost.",
 
+    delete_sheet: {
+      delete_file: "Delete its file as well",
+      delete_file_desc: "The file can't be restored. Images in the sheet stay in the folder.",
+      trash_file: "Move its file to the trash as well",
+      trash_file_desc:
+        "Google Drive keeps the file in the trash for 30 days. Restoring it doesn't bring the sheet back, but you can drop it onto another sheet to get its shapes. Images in the sheet stay in the folder.",
+      file_error: 'The file "{{name}}" of the deleted sheet couldn\'t be deleted. It remains in the workspace.',
+      file_error_owner:
+        'The file "{{name}}" of the deleted sheet remains in the workspace. Only its owner can move it to the trash.',
+    },
+
     sheet_load_error: {
       title: "This sheet couldn't be loaded",
       description: "Its file is left as it is. You can edit this sheet after it's loaded.",
@@ -362,6 +373,18 @@ const ja: TranslationResource = {
 
     save_to_workspace_error:
       "ワークスペースに保存できなかったため、ワークスペースを開きませんでした。現在の図とフォルダ内のデータは失われていません。",
+
+    delete_sheet: {
+      delete_file: "ファイルも削除する",
+      delete_file_desc: "ファイルは元に戻せません。シート内の画像はフォルダに残ります。",
+      trash_file: "ファイルもゴミ箱に移動する",
+      trash_file_desc:
+        "ファイルは Google ドライブのゴミ箱に30日間残ります。復元してもシートは元に戻りませんが、ファイルを別のシートにドロップすると図形を取り込めます。シート内の画像はフォルダに残ります。",
+      file_error:
+        "削除したシートのファイル「{{name}}」を削除できませんでした。ファイルはワークスペースに残っています。",
+      file_error_owner:
+        "削除したシートのファイル「{{name}}」はワークスペースに残っています。ゴミ箱に移動できるのはファイルのオーナーのみです。",
+    },
 
     sheet_load_error: {
       title: "シートを読み込めませんでした",

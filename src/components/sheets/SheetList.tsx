@@ -17,16 +17,25 @@ import { AppStateContext, GetAppStateContext } from "../../contexts/AppContext";
 import { getSheetThumbnailFileName } from "../../utils/fileAccess";
 import { createShape } from "../../shapes";
 import { SheetImageShape } from "../../shapes/sheetImage";
+import { useTranslation } from "react-i18next";
+import { ToggleInput } from "../atoms/inputs/ToggleInput";
 import { Tooltip } from "../atoms/Tooltip";
 import { useWebsocketAwareness } from "../../hooks/realtimeHooks";
 import { UserAwareness } from "../../composables/realtime/core";
 
-export const SheetList: React.FC = () => {
-  const { sheetStore } = useContext(AppCanvasContext);
+interface Props {
+  /** Called after the sheet is deleted, when the user chooses to delete its file as well. */
+  onDeleteSheetFile: (sheetId: string) => void;
+}
+
+export const SheetList: React.FC<Props> = ({ onDeleteSheetFile }) => {
+  const { t } = useTranslation();
+  const { sheetStore, workspaceType } = useContext(AppCanvasContext);
   const selectedSheet = useSelectedSheet();
   const sheets = useSheets();
   const [userSetting] = useUserSetting();
   const [deleteTargetId, setDeleteTargetId] = useState<string>();
+  const [deleteFile, setDeleteFile] = useState(false);
   const canDeleteSheet = useMemo(() => sheets.length > 1, [sheets]);
   const imageStore = useContext(AppStateContext).getImageStore();
   const getSmctx = useContext(GetAppStateContext);
@@ -91,11 +100,14 @@ export const SheetList: React.FC = () => {
 
   const handleSheetDeleteConfirm = useCallback((id: string) => {
     setDeleteTargetId(id);
+    setDeleteFile(false);
   }, []);
 
   const handleSheetDelete = useCallback(() => {
     if (!deleteTargetId) return;
     setDeleteTargetId(undefined);
+    // Others may have deleted sheets while the dialog was open. At least one has to remain.
+    if (!sheetStore.getEntity(deleteTargetId) || sheetStore.getEntities().length <= 1) return;
 
     if (selectedSheet?.id === deleteTargetId) {
       const currentSheets = sheetStore.getEntities();
@@ -105,7 +117,8 @@ export const SheetList: React.FC = () => {
     }
 
     sheetStore.deleteEntities([deleteTargetId]);
-  }, [sheetStore, selectedSheet, deleteTargetId]);
+    if (workspaceType && deleteFile) onDeleteSheetFile(deleteTargetId);
+  }, [sheetStore, selectedSheet, deleteTargetId, workspaceType, deleteFile, onDeleteSheetFile]);
 
   const handleSheetDeleteCancel = useCallback(() => {
     setDeleteTargetId(undefined);
@@ -249,6 +262,16 @@ export const SheetList: React.FC = () => {
       >
         <div>
           <p>This action cannot be undone</p>
+          {workspaceType ? (
+            <div className="mt-3 max-w-80">
+              <ToggleInput value={deleteFile} onChange={setDeleteFile}>
+                {t(workspaceType === "google" ? "delete_sheet.trash_file" : "delete_sheet.delete_file")}
+              </ToggleInput>
+              <p className="mt-1 ml-6 text-sm text-gray-600">
+                {t(workspaceType === "google" ? "delete_sheet.trash_file_desc" : "delete_sheet.delete_file_desc")}
+              </p>
+            </div>
+          ) : undefined}
         </div>
       </Dialog>
     </div>

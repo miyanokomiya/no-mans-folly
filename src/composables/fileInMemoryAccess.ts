@@ -38,6 +38,10 @@ export function newFileInMemoryAccess(): FileAccess & {
     overwriteSheetDoc(sheetId, doc) {
       return overwriteDoc(getSheetFileName(sheetId), doc);
     },
+    deleteSheetFile(sheetId) {
+      docMap.delete(getSheetFileName(sheetId));
+      return Promise.resolve();
+    },
 
     saveAsset(assetId, blob) {
       assetMap.set(assetId, blob);

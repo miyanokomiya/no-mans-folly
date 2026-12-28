@@ -4,6 +4,7 @@ import { FakeServices, newFakeServices } from "../fakes/services.ts";
 import {
   addRectangle,
   addSheet,
+  deleteSheet,
   dropImage,
   expectPainted,
   expectRed,
@@ -232,4 +233,55 @@ test("should merge changes made by others who open the same folder", async ({ pa
 
   await openDriveWorkspace(page, FOLDER);
   for (const p of [A, B, C]) await expectPainted(page, p);
+});
+
+test("should move the file of the deleted sheet to the trash only when it's chosen", async ({ page }) => {
+  const [folder] = services.drive.getChildren(ROOT_ID);
+  const getSheetFiles = () =>
+    services.drive
+      .getChildren(folder.id)
+      .map((f) => f.name)
+      .filter((name) => name.endsWith(".folly") && name !== "diagram.folly");
+  await openDriveWorkspace(page, FOLDER);
+  await addRectangle(page, A);
+  for (const p of [B, C]) {
+    await addSheet(page);
+    await addRectangle(page, p);
+  }
+  await save(page);
+  expect(getSheetFiles()).toHaveLength(3);
+
+  await test.step("the file stays by default", async () => {
+    await deleteSheet(page, 3);
+    await save(page);
+    expect(getSheetFiles()).toHaveLength(3);
+    expect(services.drive.getTrash()).toHaveLength(0);
+  });
+
+  const sheetId = new URL(page.url()).searchParams.get("sheet");
+  await test.step("the change that isn't saved yet doesn't bring the file back", async () => {
+    await addRectangle(page, C);
+    await deleteSheet(page, 2, "Move its file to the trash as well");
+    await expect.poll(() => services.drive.getTrash().map((f) => f.name)).toEqual([`${sheetId}.folly`]);
+    await expectPainted(page, A);
+    await save(page);
+    expect(getSheetFiles()).toHaveLength(2);
+    expect(getSheetFiles()).not.toContain(`${sheetId}.folly`);
+  });
+
+  await openDriveWorkspace(page, FOLDER);
+  await expectPainted(page, A);
+  await expect(page.getByRole("button", { name: "Menu" })).toHaveCount(1);
+});
+
+test("should tell that the file remains when it can't be moved to the trash", async ({ page }) => {
+  await openDriveWorkspace(page, FOLDER);
+  await addSheet(page);
+  await addRectangle(page, A);
+  await save(page);
+  // Only owners can do it.
+  services.drive.failure = ({ type }) => (type === "trash" ? 403 : undefined);
+  await deleteSheet(page, 2, "Move its file to the trash as well");
+  await expect(page.getByText("Only its owner can move it to the trash.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Menu" })).toHaveCount(1);
 });

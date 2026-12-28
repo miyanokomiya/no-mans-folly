@@ -266,6 +266,30 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
     return overwriteDoc(getSheetFileName(sheetId), doc, replace);
   }
 
+  async function deleteSheetFile(sheetId: string): Promise<void> {
+    const name = getSheetFileName(sheetId);
+    return navigator.locks.request(`save-doc-${name}`, async () => {
+      if (!hasHandle()) throw new Error(`No file handler: ${name}`);
+
+      // Others may have added files having the same name.
+      await refreshFiles();
+      const errors: unknown[] = [];
+      for (const file of getKnownDocFiles(name)) {
+        try {
+          await requestWrapper(() => trashFile(file.id));
+        } catch (e: any) {
+          // Someone else has already deleted it.
+          if (e?.status !== 404) {
+            errors.push(e);
+            continue;
+          }
+        }
+        files = files?.filter((f) => f.id !== file.id);
+      }
+      if (errors.length > 0) throw errors[0];
+    });
+  }
+
   async function mergeDoc(name: string, doc: Y.Doc): Promise<void> {
     if (!hasHandle()) throw new Error(`No file handler: ${name}`);
 
@@ -367,6 +391,7 @@ export function newDriveAccess({ folderId, token }: Props): FileAccess {
 
     overwriteDiagramDoc,
     overwriteSheetDoc,
+    deleteSheetFile,
 
     saveAsset,
     loadAsset,
@@ -398,6 +423,16 @@ async function patchFile(googleFileId: string, data: Blob, metadata: { [key: str
     params: { uploadType: "multipart" },
     headers,
     body,
+  });
+}
+
+/** Files in the trash can be restored by the user. Only their owners can move them there. */
+async function trashFile(googleFileId: string) {
+  return gapi.client.request({
+    path: `/drive/v3/files/${googleFileId}`,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ trashed: true }),
   });
 }
 

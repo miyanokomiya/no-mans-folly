@@ -72,6 +72,18 @@ export async function addSheet(page: Page) {
   await expect(page).not.toHaveURL(url);
 }
 
+/** "index" starts with 1. Set "fileOption" to choose the option that also deletes the file. */
+export async function deleteSheet(page: Page, index: number, fileOption?: string) {
+  await page
+    .getByRole("button", { name: "Menu" })
+    .nth(index - 1)
+    .click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  const dialog = page.locator("dialog[open]", { hasText: "Delete sheet" });
+  if (fileOption) await dialog.getByRole("checkbox", { name: fileOption, checked: false }).click();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+}
+
 /** "index" starts with 1, as it's displayed. */
 export async function selectSheet(page: Page, index: number) {
   await page.getByRole("link", { name: `${index}. New Sheet` }).click();

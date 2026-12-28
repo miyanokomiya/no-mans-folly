@@ -24,10 +24,11 @@ export interface FakeDriveFile {
   parentId: string;
   content: Buffer;
   modifiedAt: number;
+  trashed?: boolean;
 }
 
 /** "list" and "read" don't change anything, and others do. "name" is undefined when it's "list". */
-export type FakeDriveOperation = { type: "list" | "read" | "create" | "update"; name?: string };
+export type FakeDriveOperation = { type: "list" | "read" | "create" | "update" | "trash"; name?: string };
 
 class DriveError extends Error {
   status: number;
@@ -69,9 +70,11 @@ export function newFakeDrive() {
     return addFile({ name, parentId, mimeType: FOLDER_MIME_TYPE });
   }
 
-  /** Modified ones come first. The actual one doesn't guarantee any order. */
+  /** Files in the trash are omitted. Modified ones come first. The actual one doesn't guarantee any order. */
   function getChildren(parentId: string): FakeDriveFile[] {
-    return [...files.values()].filter((f) => f.parentId === parentId).sort((a, b) => b.modifiedAt - a.modifiedAt);
+    return [...files.values()]
+      .filter((f) => f.parentId === parentId && !f.trashed)
+      .sort((a, b) => b.modifiedAt - a.modifiedAt);
   }
 
   function copyFolder(id: string, name: string): FakeDriveFile {
@@ -179,6 +182,16 @@ export function newFakeDrive() {
     return toJson(toResource(added));
   }
 
+  function handleTrash({ body }: FakeRequest, id: string, params: URLSearchParams): FakeResponse {
+    assertParams(params, ["key"]);
+    if (body?.toString() !== JSON.stringify({ trashed: true })) throw badRequest("Only trashing is supported.");
+    const file = getFile(id);
+    operate({ type: "trash", name: file.name });
+    const trashed = { ...file, trashed: true };
+    files.set(id, trashed);
+    return toJson(toResource(trashed));
+  }
+
   /** Handles requests to "https://www.googleapis.com". */
   async function handle(request: FakeRequest): Promise<FakeResponse> {
     if (drive.latency > 0) await new Promise((resolve) => setTimeout(resolve, drive.latency));
@@ -195,6 +208,8 @@ export function newFakeDrive() {
           return handleRead(id, searchParams);
         case "POST upload":
           return handleUpload(request, searchParams);
+        case "PATCH id":
+          return handleTrash(request, id, searchParams);
         case "PATCH upload id":
           return handleUpload(request, searchParams, id);
         default:
@@ -225,6 +240,7 @@ export function newFakeDrive() {
     copyFolder,
     deleteFile,
     getChildren,
+    getTrash: () => [...files.values()].filter((f) => f.trashed),
     clear() {
       files = new Map();
     },
@@ -258,7 +274,7 @@ function parseQuery(q: string): { parentId: string; mimeType?: string } {
     const mime = term.match(/^mimeType ?= ?'([^']+)'$/);
     if (parent) parentId = parent[1];
     else if (mime) mimeType = mime[1];
-    // Nothing goes to the trash.
+    // Files in the trash are always omitted.
     else if (!/^trashed ?= ?false$/.test(term)) throw badRequest(`Not supported by the fake: ${term}`);
   }
   if (!parentId) throw badRequest("Not supported by the fake: query without a parent");

@@ -48,6 +48,43 @@ describe("newDriveAccess", () => {
     vi.resetAllMocks();
   });
 
+  describe("deleteSheetFile", () => {
+    const name = getSheetFileName("s1");
+    const files = [assetFolder, { id: "f1", name }, { id: "f2", name }, { id: "f3", name: getSheetFileName("s2") }];
+    const pages = { root: { "": { files } }, asset_folder: { "": { files: [] } } };
+
+    test("should move all files of the sheet to the trash, and regard them as missing", async () => {
+      mockPages(pages);
+      const target = newDriveAccess({ folderId: "root", token: "token" });
+      await target.openDirectory();
+      await target.deleteSheetFile("s1");
+      expect(getWriteRequests().map(([arg]) => [arg.method, arg.path, arg.body])).toEqual([
+        ["PATCH", "/drive/v3/files/f1", '{"trashed":true}'],
+        ["PATCH", "/drive/v3/files/f2", '{"trashed":true}'],
+      ]);
+
+      await target.openSheet("s1", new Y.Doc());
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    test("should throw when any of them can't be moved, unless it's already missing", async () => {
+      mockPages(pages);
+      const target = newDriveAccess({ folderId: "root", token: "token" });
+      await target.openDirectory();
+      const respond = request.getMockImplementation()!;
+      const mockStatus = (status: number) =>
+        request.mockImplementation(async (arg) => {
+          if (arg.path.endsWith("/f1")) throw { status };
+          return respond(arg);
+        });
+      mockStatus(403);
+      await expect(target.deleteSheetFile("s1")).rejects.toEqual({ status: 403 });
+      expect(getWriteRequests().at(-1)![0].path, "others are still moved").toBe("/drive/v3/files/f2");
+      mockStatus(404);
+      await target.deleteSheetFile("s1");
+    });
+  });
+
   describe("openDirectory", () => {
     test("should load files in all pages of the folder", async () => {
       const srcDoc = new Y.Doc();

@@ -228,6 +228,89 @@ describe("newWorkspaceSession", () => {
   });
 });
 
+describe("deleteSheetFile", () => {
+  /** "second" is open, and has a change that isn't saved. */
+  async function setupSheets() {
+    const base = await setup();
+    const { session, fileAccess } = base;
+    await session.saveToWorkspace("local", fileAccess);
+    const { sheetStore } = session.getState().diagram.stores;
+    const selected = sheetStore.getSelectedSheet()!;
+    sheetStore.addEntity({ ...selected, id: "second", name: "second" });
+    await session.openSheet("second");
+    await session.flush();
+    const edit = () =>
+      session
+        .getState()
+        .sheet.stores.shapeStore.addEntity(createShape(getCommonStruct, "rectangle", { id: "a", findex: "a" }));
+    edit();
+    const hasContent = async () => {
+      const doc = new Y.Doc();
+      await fileAccess.openSheet("second", doc);
+      return newShapeStore({ ydoc: doc }).getEntities().length > 0;
+    };
+    const deleteFile = vi.spyOn(fileAccess, "deleteSheetFile");
+    return { ...base, first: selected.id, sheetStore, hasContent, deleteFile, edit };
+  }
+
+  test("should delete the file after another sheet opens and the diagram is saved", async () => {
+    const { session, first, sheetStore, hasContent, deleteFile, readSheetNames } = await setupSheets();
+    sheetStore.deleteEntities(["second"]);
+    const deleting = session.deleteSheetFile("second");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deleteFile, "the sheet is still open").not.toHaveBeenCalled();
+    expect(session.getState().deletingFileCount).toBe(1);
+
+    await session.openSheet(first);
+    await deleting;
+    expect(deleteFile).toHaveBeenCalledWith("second");
+    expect(session.getState().deletingFileCount).toBe(0);
+    expect(await readSheetNames()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(await hasContent()).toBe(false);
+  });
+
+  test("should keep the file when the diagram can't be saved", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { session, first, sheetStore, hasContent, deleteFile, fileAccess } = await setupSheets();
+    vi.spyOn(fileAccess, "overwriteDiagramDoc").mockRejectedValue(new Error("unavailable"));
+    sheetStore.deleteEntities(["second"]);
+    const deleting = session.deleteSheetFile("second");
+    await Promise.all([expect(deleting).rejects.toThrow("hasn't been saved"), session.openSheet(first)]);
+    expect(deleteFile).not.toHaveBeenCalled();
+    expect(await hasContent()).toBe(true);
+  });
+
+  test("should keep the file when the diagram file is missing", async () => {
+    const { session, first, sheetStore, deleteFile, fileAccess } = await setupSheets();
+    sheetStore.deleteEntities(["second"]);
+    await session.openSheet(first);
+    vi.spyOn(fileAccess, "openDoc").mockResolvedValue(true);
+    await expect(session.deleteSheetFile("second")).rejects.toThrow("hasn't been saved");
+    expect(deleteFile).not.toHaveBeenCalled();
+  });
+
+  test("should discard changes that couldn't be saved, rather than create the file again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { session, first, sheetStore, hasContent, fileAccess } = await setupSheets();
+    const save = vi.spyOn(fileAccess, "overwriteSheetDoc").mockRejectedValue(new Error("unavailable"));
+    sheetStore.deleteEntities(["second"]);
+    const deleting = session.deleteSheetFile("second");
+    await session.openSheet(first);
+    await deleting;
+    save.mockRestore();
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(await hasContent()).toBe(false);
+    expect(session.getState().mergePending).toBe(false);
+  });
+
+  test("should refuse to delete the file of the sheet in the diagram", async () => {
+    const { session, deleteFile } = await setupSheets();
+    await expect(session.deleteSheetFile("second")).rejects.toThrow("hasn't been deleted");
+    expect(deleteFile).not.toHaveBeenCalled();
+  });
+});
+
 describe("updateUnopenedSheet", () => {
   type EditShapes = (store: ReturnType<typeof newShapeStore>) => void;
   const getShape = (id: string) =>

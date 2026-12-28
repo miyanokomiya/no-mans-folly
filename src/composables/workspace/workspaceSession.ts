@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import { DiagramStore } from "../../stores/diagram";
-import { SheetStore } from "../../stores/sheets";
+import { newSheetStore, SheetStore } from "../../stores/sheets";
 import { DIAGRAM_FILE_NAME, FileAccess } from "../../utils/fileAccess";
 import { COLORS } from "../../utils/color";
 import { generateKeyBetween } from "../../utils/findex";
@@ -72,6 +72,8 @@ export type WorkspaceSessionState = UndoManagers & {
   /** True while changes of sheets that aren't open haven't been saved. */
   mergePending: boolean;
   saving: { diagram: boolean; sheet: boolean };
+  /** The number of files of deleted sheets that are being deleted. */
+  deletingFileCount: number;
   syncStatus: SyncStatus;
   /** Sheets that AI clients changed and the user hasn't opened since then. */
   aiChangedSheetIds: ReadonlySet<string>;
@@ -101,6 +103,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
       savePending: { diagram: false, sheet: false },
       mergePending: false,
       saving: { diagram: false, sheet: false },
+      deletingFileCount: 0,
       syncStatus: "ok",
       aiChangedSheetIds: new Set(),
     };
@@ -747,6 +750,74 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     replace({ sheet: nextSheet });
   }
 
+  /**
+   * Deletes the file of the sheet that has been deleted from the diagram. Assets stay because other sheets can use them.
+   * When this throws an error, the file may remain.
+   */
+  async function deleteSheetFile(sheetId: string): Promise<void> {
+    patchState({ deletingFileCount: state.deletingFileCount + 1 });
+    try {
+      await deleteSheetFileAfterSaving(sheetId);
+    } finally {
+      patchState({ deletingFileCount: state.deletingFileCount - 1 });
+    }
+  }
+
+  async function deleteSheetFileAfterSaving(sheetId: string): Promise<void> {
+    const target = storage;
+    const { workspaceType, fileAccess } = target;
+    const { diagram } = state;
+    const saver = diagramSaver;
+    const merger = sheetUpdateMerger;
+    if (!workspaceType) return;
+    if (diagram.stores.sheetStore.getEntity(sheetId)) throw new Error(`The sheet hasn't been deleted: ${sheetId}`);
+
+    // The open sheet is saved when another one opens. That would create the file again.
+    await waitUntil(() => storage !== target || getSheetId(state.sheet.doc) !== sheetId);
+
+    // The sheet would open without its content if it remained in the diagram file.
+    await saver.flush();
+    await saver.settle();
+    const savedDiagramDoc = new Y.Doc();
+    try {
+      if (!(await fileAccess.openDoc(DIAGRAM_FILE_NAME, savedDiagramDoc))) {
+        throw new Error("The workspace isn't available.");
+      }
+      const savedSheetStore = newSheetStore({ ydoc: savedDiagramDoc });
+      const savedSheets = savedSheetStore.getEntities();
+      savedSheetStore.dispose();
+      // It's blank when the file is missing.
+      if (savedSheets.length === 0 || savedSheets.some((s) => s.id === sheetId))
+        throw new Error("The diagram hasn't been saved.");
+    } finally {
+      savedDiagramDoc.destroy();
+    }
+
+    // Changes that couldn't be saved are passed to the merger after this.
+    await sheetSaveQueue.settle(sheetId);
+    if (state.diagram === diagram) {
+      // The sheet would be loaded when joining the room, and that could create its file again.
+      aiEditedSheetIds.delete(sheetId);
+      aiUndoKeeper.drop(sheetId);
+    }
+    await sheetSaveQueue.run(sheetId, async () => {
+      await fileAccess.deleteSheetFile(sheetId);
+      merger.remove(sheetId, merger.get(sheetId));
+    });
+  }
+
+  /** The condition is checked whenever the state changes. */
+  function waitUntil(isSatisfied: () => boolean): Promise<void> {
+    return new Promise((resolve) => {
+      if (isSatisfied()) return resolve();
+      const unwatch = callback.bind(() => {
+        if (!isSatisfied()) return;
+        unwatch();
+        resolve();
+      });
+    });
+  }
+
   async function cleanCurrentSheet() {
     patchState({ cleaning: true });
     try {
@@ -1016,6 +1087,7 @@ export function newWorkspaceSession({ generateUuid }: { generateUuid: () => stri
     openSheet,
     retryOpenSheet,
     cleanCurrentSheet,
+    deleteSheetFile,
     initDiagram,
     openDiagramFromWorkspace,
     clearDiagram,

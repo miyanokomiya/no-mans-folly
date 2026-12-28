@@ -16,7 +16,7 @@ import { IAppCanvasContext } from "./contexts/AppCanvasContext";
 import { isTouchDevice } from "./utils/devices";
 import { GoogleDriveFolder } from "./google/types";
 import { newDriveAccess } from "./google/composables/driveAccess";
-import { FileAccess } from "./utils/fileAccess";
+import { FileAccess, getSheetFileName } from "./utils/fileAccess";
 import { exportWorkspaceToAnother, newFileAccess } from "./composables/fileAccess";
 import { AppUpdateNotice } from "./components/AppUpdateNotice";
 import { SheetLoadError } from "./components/SheetLoadError";
@@ -63,10 +63,12 @@ function App() {
     savePending,
     mergePending,
     saving,
+    deletingFile,
     openSheet,
     sheetLoadFailed,
     retryOpenSheet,
     cleanCurrentSheet,
+    deleteSheetFile,
     initDiagram,
     openDiagramFromWorkspace,
     clearDiagram,
@@ -187,6 +189,20 @@ function App() {
   const handleCleanSheet = useCallback(async () => {
     await cleanCurrentSheet();
   }, [cleanCurrentSheet]);
+
+  const handleDeleteSheetFile = useCallback(
+    async (sheetId: string) => {
+      try {
+        await deleteSheetFile(sheetId);
+      } catch (e: any) {
+        console.error("Failed to delete the sheet file", e);
+        // Only owners can move files of Google Drive to the trash.
+        const key = e?.status === 403 ? "delete_sheet.file_error_owner" : "delete_sheet.file_error";
+        pushToastMessage({ text: t(key, { name: getSheetFileName(sheetId) }), type: "error" });
+      }
+    },
+    [deleteSheetFile, pushToastMessage, t],
+  );
 
   const savePendingFlag = useMemo(() => {
     return Object.values(savePending).some((v) => v);
@@ -368,7 +384,7 @@ function App() {
   const hasShape = useHasShape(shapeStore);
   const hasMultipleSheet = useHasMultipleSheet(sheetStore);
   const hasTemporaryDiagram = !workspaceType && (hasShape || hasMultipleSheet);
-  const saveProcessingFlag = !!workspaceType && (savePendingFlag || savingFlag || mergePending);
+  const saveProcessingFlag = !!workspaceType && (savePendingFlag || savingFlag || mergePending || deletingFile);
   const debug = useSyncExternalStore(userSetting.watch, () => userSetting.getState().debug);
   useUnloadWarning(!debug && (saveProcessingFlag || hasTemporaryDiagram));
 
@@ -432,7 +448,7 @@ function App() {
       </div>
       <div className="fixed top-10 flex">
         <AiChangedSheetsContext value={aiChangedSheetIds}>
-          <SheetList />
+          <SheetList onDeleteSheetFile={handleDeleteSheetFile} />
         </AiChangedSheetsContext>
       </div>
       <div className="fixed left-0 top-0 flex">

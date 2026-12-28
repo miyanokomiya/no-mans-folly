@@ -36,6 +36,11 @@ export interface FileAccess {
    * They're merged unless "replace" is true.
    */
   overwriteSheetDoc: (sheetId: string, doc: Y.Doc, replace?: boolean) => Promise<true | undefined>;
+  /**
+   * Deletes the file of the sheet, or moves it to the trash when the workspace has it.
+   * This succeeds when the file doesn't exist, and throws an error when it can't be deleted.
+   */
+  deleteSheetFile: (sheetId: string) => Promise<void>;
 
   saveAsset: (assetId: string, blob: Blob | File, ifPossible?: boolean) => Promise<void>;
   loadAsset: (assetId: string) => Promise<File | undefined>;

@@ -4,6 +4,7 @@ import { FakeServices, newFakeServices } from "../fakes/services.ts";
 import {
   addRectangle,
   addSheet,
+  deleteSheet,
   dropImage,
   expectPainted,
   expectRed,
@@ -290,3 +291,43 @@ function watchText(page: Page, text: string): Promise<JSHandle<{ count: number }
     return ret;
   }, text);
 }
+
+test("should delete the file of the sheet only when it's chosen", async ({ page }) => {
+  const getSheetFiles = () =>
+    page.evaluate(async () => {
+      const folder: any = await (window as any).showDirectoryPicker();
+      const names: string[] = [];
+      for await (const name of folder.keys()) names.push(name);
+      return names.filter((name) => name !== "assets" && name !== "diagram.folly");
+    });
+  await openLocalWorkspace(page, "folder");
+  await addRectangle(page, A);
+  await addSheet(page);
+  await addRectangle(page, B);
+  await addSheet(page);
+  await addRectangle(page, C);
+  await save(page);
+  expect(await getSheetFiles()).toHaveLength(3);
+
+  await deleteSheet(page, 3);
+  await save(page);
+  expect(await getSheetFiles()).toHaveLength(3);
+
+  const sheetId = new URL(page.url()).searchParams.get("sheet");
+  await addRectangle(page, C);
+  await deleteSheet(page, 2, "Delete its file as well");
+  await expect.poll(getSheetFiles).toHaveLength(2);
+  await expectPainted(page, A);
+  await save(page);
+  expect(await getSheetFiles()).toHaveLength(2);
+  expect(await getSheetFiles()).not.toContain(`${sheetId}.folly`);
+});
+
+test("should not offer to delete the file without a workspace", async ({ page }) => {
+  await startWithoutWorkspace(page);
+  await addSheet(page);
+  await page.getByRole("button", { name: "Menu" }).first().click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("This action cannot be undone")).toBeVisible();
+  await expect(page.getByText("its file")).toBeHidden();
+});

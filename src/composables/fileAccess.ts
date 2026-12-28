@@ -112,6 +112,20 @@ export function newFileAccess(): FileAccess {
     return overwriteDoc(getSheetFileName(sheetId), doc);
   }
 
+  async function deleteSheetFile(sheetId: string): Promise<void> {
+    const name = getSheetFileName(sheetId);
+    return navigator.locks.request(`save-doc-${name}`, async () => {
+      if (!handle) throw new Error(`No file handler: ${name}`);
+
+      try {
+        await handle.removeEntry(name);
+      } catch (e) {
+        if (e instanceof DOMException && e.name === "NotFoundError") return;
+        throw e;
+      }
+    });
+  }
+
   async function mergeDoc(name: string, doc: Y.Doc): Promise<void> {
     if (!handle) throw new Error(`No file handler: ${name}`);
 
@@ -161,6 +175,7 @@ export function newFileAccess(): FileAccess {
 
     overwriteDiagramDoc,
     overwriteSheetDoc,
+    deleteSheetFile,
 
     saveAsset,
     loadAsset,

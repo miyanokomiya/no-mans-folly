@@ -37,6 +37,7 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     sheetLoadFailed: state.sheet.loadFailed,
     retryOpenSheet: session.retryOpenSheet,
     cleanCurrentSheet: session.cleanCurrentSheet,
+    deleteSheetFile: session.deleteSheetFile,
     initDiagram: session.initDiagram,
     openDiagramFromWorkspace: session.openDiagramFromWorkspace,
     clearDiagram: session.clearDiagram,
@@ -54,5 +55,6 @@ export function usePersistence({ generateUuid, fileAccess }: PersistenceOption) 
     assetAPI: state.assetAPI,
     syncStatus: state.syncStatus,
     saving: state.saving,
+    deletingFile: state.deletingFileCount > 0,
   };
 }
