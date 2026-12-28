@@ -169,9 +169,12 @@ describe("newAppBridge", () => {
 
   test("should request changes of sheets to the app", async () => {
     const { bridge, port } = await startBridge();
-    await connectApp(port);
+    const app = await connectApp(port);
     await expect.poll(() => bridge.isConnected() && bridge.getSheets().openSheetId).toBe("s0");
-    await expect(bridge.addSheet("a")).resolves.toBe("new a");
+    const received: RTMessageData[] = [];
+    app.ws.on("message", (raw) => received.push(JSON.parse(raw.toString())));
+    await expect(bridge.addSheet("a", { nextTo: "s0", background: true })).resolves.toBe("new a");
+    expect(received).toMatchObject([{ action: "add", name: "a", nextTo: "s0", background: true }]);
     await expect(bridge.openSheet("s1")).resolves.toBe("s1");
     expect(bridge.getSheets().openSheetId).toBe("s1");
     await expect(bridge.renameSheet("x", "a")).rejects.toThrow("Sheet not found");

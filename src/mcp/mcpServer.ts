@@ -57,7 +57,7 @@ The user has to turn on "AI access" in the "AI" tab of the app. Changes are avai
 Call list_sheets first, and pass the ID of the target sheet to tools that change it. The user may switch sheets or move the AI access to another tab at any time.`;
 
 const INSTRUCTIONS = `Coordinates are in pixels. X grows to the right and Y grows downward.
-Any sheet can be read, viewed and edited without opening it. Edit the open sheet unless the user asks for another one.
+Any sheet can be read, viewed and edited without opening it. Edit the open sheet unless the user asks for another one or you added a sheet for the drawing.
 Read the sheet before adding or updating shapes to avoid overlapping existing ones.
 Prefer layouts to calculating coordinates when shapes are in rows or columns, treeNodes for org charts, mind maps and other trees, and boards for Kanban boards. The app arranges them, and keeps them arranged when their content changes.
 For cloud architectures, use icons of AWS and Google Cloud: find their names with find_icons, and place them with icons of add_shapes.
@@ -297,7 +297,7 @@ export function newMcpServer({ bridge, icons, version, local, remote }: Option):
     {
       title: "Add a sheet",
       description:
-        "Add an empty sheet. Use this to put each diagram on its own sheet when the user wants two or more. The user keeps looking at the current sheet unless open is true. Pass the returned sheetId to other tools to draw on the new sheet. The user can delete sheets by themselves.",
+        "Add an empty sheet. Use this to put each diagram on its own sheet when the user wants two or more. The user keeps looking at the current sheet unless open is true. Pass the returned sheetId to other tools to draw on the new sheet. It is blank, so there is no need to read or open it first. The user can delete sheets by themselves.",
       inputSchema: z.strictObject({
         sheetId: (remote ? z.string() : z.string().optional()).describe(
           `The new sheet is added next to this one, and takes its background color. To add sheets in order, add them one by one and pass the ID of the previous one.${remote ? "" : " The open sheet by default"}`,
