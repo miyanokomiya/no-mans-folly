@@ -267,9 +267,9 @@ export const SheetList: React.FC<Props> = ({ onDeleteSheetFile }) => {
               <ToggleInput value={deleteFile} onChange={setDeleteFile}>
                 {t(workspaceType === "google" ? "delete_sheet.trash_file" : "delete_sheet.delete_file")}
               </ToggleInput>
-              {workspaceType === "google" ? undefined : (
-                <p className="mt-1 ml-6 text-sm text-gray-600">{t("delete_sheet.delete_file_desc")}</p>
-              )}
+              <p className="mt-1 ml-6 text-sm text-gray-600">
+                {t(workspaceType === "google" ? "delete_sheet.trash_file_desc" : "delete_sheet.delete_file_desc")}
+              </p>
             </div>
           ) : undefined}
         </div>
